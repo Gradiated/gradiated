@@ -14,10 +14,6 @@ import {
 } from "../components/design";
 import { GoodForGlyph } from "../components/design/GoodForGlyphs";
 import { DocsToc } from "../components/docs/DocsPageNav";
-import {
-  CyberAccessRequestDialog,
-  type CyberAccessModelTarget,
-} from "../components/docs/CyberAccessRequestDialog";
 import { listModels } from "../api/queries";
 import type {
   ModelPageData,
@@ -27,7 +23,7 @@ import type {
   SizeLevel,
 } from "../models";
 import { SIZE_SCALE } from "../models";
-import { WAITLIST_URL } from "../urls";
+import { CONSOLE_BASE_URL, WAITLIST_URL } from "../urls";
 import { useRailBack } from "../components/design/RailShell";
 import "../styles/index.css";
 
@@ -284,12 +280,8 @@ export const ModelDetailPage = ({
   const articleRef = useRef<HTMLDivElement>(null);
   const ownTab = model.tabLabel ?? model.name;
   const [tab, setTab] = useState(ownTab);
-  const [requestModel, setRequestModel] =
-    useState<CyberAccessModelTarget | null>(null);
   const variant = model.variants?.find((entry) => entry.label === tab);
   const id = variant?.id ?? model.id;
-  const displayName =
-    variant?.name ?? `${model.name}${variant ? ` ${variant.label}` : ""}`;
   const link = variant?.link ?? model.link;
 
   const priceRows = useMemo<PriceRow[]>(
@@ -359,14 +351,13 @@ export const ModelDetailPage = ({
               {inPlayground || link ? (
                 <div className="gr-model-actions">
                   {variant?.requiresApproval ? (
-                    <button
+                    <a
                       className="gr-button gr-button--main gr-model-btn"
-                      onClick={() => setRequestModel({ id, name: displayName })}
-                      type="button"
+                      href={`${CONSOLE_BASE_URL}/settings/organization?requestCyberAccess=${encodeURIComponent(id)}`}
                     >
                       Request access
                       <Arrow />
-                    </button>
+                    </a>
                   ) : inPlayground ? (
                     <a
                       className="gr-button gr-button--main gr-model-btn"
@@ -515,11 +506,6 @@ export const ModelDetailPage = ({
       <Band>
         <Footer index={1} />
       </Band>
-
-      <CyberAccessRequestDialog
-        model={requestModel}
-        onClose={() => setRequestModel(null)}
-      />
     </Substrate>
   );
 };

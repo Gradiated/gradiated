@@ -394,17 +394,9 @@ impl ValkeyServingState {
             .arg(seed.balance)
             .arg(seed.ledger_head.created_at.timestamp_millis())
             .arg(seed.ledger_head.id.to_string())
+            .arg(record.cyber_access.to_string())
             .arg(replayed_ids)
             .invoke_async(&mut connection)
-            .await?;
-
-        let _: i64 = redis::cmd("HSET")
-            .arg(&keys.account)
-            .arg("cyber_access")
-            .arg(record.cyber_access.to_string())
-            .arg("cyber_access_refreshed_at")
-            .arg(Utc::now().timestamp_millis())
-            .query_async(&mut connection)
             .await?;
 
         Ok(())

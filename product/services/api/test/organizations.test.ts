@@ -501,3 +501,133 @@ describe("staff organization details", () => {
     }
   });
 });
+
+describe("cyber access requests", () => {
+  const endpoint = `/api/v1/organizations/${organizationSummary.id}/cyber-access-requests`;
+
+  const mockAnalytics = (delivered: unknown[], result = true) => ({
+    track: () => undefined,
+    deliver: async (...args: unknown[]) => {
+      delivered.push(args);
+      return result;
+    },
+    trackWorkspace: () => undefined,
+    flush: async () => undefined,
+  });
+
+  it("requires a session", async () => {
+    const response = await postJson(
+      createTestApp({ auth: anonymous, analytics: mockAnalytics([]) }),
+      endpoint,
+      {},
+    );
+
+    await expectProblem(response, unauthenticatedProblem);
+  });
+
+  it("rejects organizations the user does not belong to", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [],
+        },
+      },
+    });
+
+    const response = await postJson(app, endpoint, {
+      model_id: "kimi-k3.1-pro-cyber",
+    });
+
+    expect(response.status).toBe(404);
+    expect(delivered).toEqual([]);
+  });
+
+  it("delivers a cyber_access_requested PostHog event for an organization member", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    const withDetails = await postJson(app, endpoint, {
+      model_id: "  kimi-k3.1-pro-cyber  ",
+    });
+
+    expect(withDetails.status).toBe(200);
+    await expect(withDetails.json()).resolves.toEqual({ status: "ok" });
+
+    const minimal = await postJson(app, endpoint, {});
+
+    expect(minimal.status).toBe(200);
+    expect(delivered).toEqual([
+      [
+        user.id,
+        "cyber_access_requested",
+        {
+          organization_id: organizationSummary.id,
+          model_id: "kimi-k3.1-pro-cyber",
+        },
+        { email: user.email, name: user.name },
+      ],
+      [
+        user.id,
+        "cyber_access_requested",
+        {
+          organization_id: organizationSummary.id,
+        },
+        { email: user.email, name: user.name },
+      ],
+    ]);
+  });
+
+  it("returns 503 when analytics is unconfigured or delivery fails", async () => {
+    const noAnalytics = createTestApp({
+      auth: authenticated,
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+    expect((await postJson(noAnalytics, endpoint, {})).status).toBe(503);
+
+    const failedDelivery = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics([], false),
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+    expect((await postJson(failedDelivery, endpoint, {})).status).toBe(503);
+  });
+
+  it("rejects invalid payloads before delivering an event", async () => {
+    const delivered: unknown[] = [];
+    const app = createTestApp({
+      auth: authenticated,
+      analytics: mockAnalytics(delivered),
+      services: {
+        organizations: {
+          listForUser: async () => [organizationSummary],
+        },
+      },
+    });
+
+    const response = await postJson(app, endpoint, {
+      email: "spoofed@example.com",
+    });
+
+    await expectProblem(response, validationProblem);
+    expect(delivered).toEqual([]);
+  });
+});

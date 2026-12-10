@@ -59,27 +59,8 @@ export const CyberAccessRequestSchema = z
       .trim()
       .min(1)
       .max(200)
-      .describe("The approval-gated cyber model being requested."),
-    organization_id: UuidSchema.optional().describe(
-      "Organization to grant access to, when signed in.",
-    ),
-    organization_name: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
       .optional()
-      .describe("Organization or company name, when not signed in."),
-    email: z
-      .email()
-      .optional()
-      .describe("Contact email, required when not signed in."),
-    use_case: z
-      .string()
-      .trim()
-      .min(1, "Describe how you plan to use this model.")
-      .max(2000)
-      .describe("Brief description of the intended use case."),
+      .describe("Specific cyber model the user was viewing, if any."),
   })
   .openapi("CyberAccessRequest");
 export type CyberAccessRequest = z.infer<typeof CyberAccessRequestSchema>;

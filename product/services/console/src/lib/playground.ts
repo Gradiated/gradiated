@@ -116,6 +116,7 @@ export interface PlaygroundModel {
   task?: string;
   description?: string;
   available: boolean;
+  requiresApproval?: boolean;
   capabilities: ModelCapabilities;
 }
 
@@ -271,6 +272,7 @@ export const playgroundModels = (
         description: model.properties.description,
         available:
           model.status === "available" && (!requiresApproval || cyberAccess),
+        ...(requiresApproval && !cyberAccess ? { requiresApproval: true } : {}),
         capabilities: capabilities(model),
       };
     });

@@ -21,5 +21,5 @@ if redis.call('TYPE', KEYS[1]).ok ~= 'hash' then
   return fail('gateway account is missing or invalid')
 end
 
-redis.call('HSET', KEYS[1], 'metadata_refreshed_at', ARGV[1])
+redis.call('HSET', KEYS[1], 'metadata_refreshed_at', ARGV[1], 'cyber_access_refreshed_at', ARGV[1])
 return 1

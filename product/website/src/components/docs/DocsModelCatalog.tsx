@@ -3,10 +3,7 @@ import type { ReactElement } from "react";
 import { Link } from "react-router-dom";
 
 import { listModels, type Model } from "../../api/queries";
-import {
-  CyberAccessRequestDialog,
-  type CyberAccessModelTarget,
-} from "./CyberAccessRequestDialog";
+import { CONSOLE_BASE_URL } from "../../urls";
 
 type PriceType = "prompt" | "cached_prompt" | "completion";
 
@@ -114,21 +111,20 @@ const ApprovalRequiredBadge = (): ReactElement => (
 );
 
 const RequestAccess = ({
+  id,
   name,
-  onRequest,
 }: {
+  id: string;
   name: string;
-  onRequest: () => void;
 }): ReactElement => (
-  <button
+  <a
     aria-label={`Request access to ${name}`}
-    className={ROW_ACTION_CLASS}
+    className={`${ROW_ACTION_CLASS} inline-block no-underline`}
     data-row-action
-    onClick={onRequest}
-    type="button"
+    href={`${CONSOLE_BASE_URL}/settings/organization?requestCyberAccess=${encodeURIComponent(id)}`}
   >
     Request access
-  </button>
+  </a>
 );
 
 const CopyModelId = ({
@@ -213,8 +209,6 @@ export const DocsModelCatalog = ({
     "loading",
   );
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [requestModel, setRequestModel] =
-    useState<CyberAccessModelTarget | null>(null);
 
   const loadModels = useCallback(async (): Promise<void> => {
     setStatus("loading");
@@ -342,12 +336,14 @@ export const DocsModelCatalog = ({
                     {catalogUse(model) === "routing" ? (
                       <TrainRouter name={model.name} />
                     ) : requiresApproval(model) ? (
-                      <RequestAccess
-                        name={model.name}
-                        onRequest={() =>
-                          setRequestModel({ id: model.id, name: model.name })
-                        }
-                      />
+                      <div className="flex flex-col items-end gap-1.5">
+                        <RequestAccess id={model.id} name={model.name} />
+                        <CopyModelId
+                          copied={copiedId === model.id}
+                          id={model.id}
+                          onCopy={(id) => void copyModelId(id)}
+                        />
+                      </div>
                     ) : (
                       <CopyModelId
                         copied={copiedId === model.id}
@@ -383,12 +379,14 @@ export const DocsModelCatalog = ({
                 {catalogUse(model) === "routing" ? (
                   <TrainRouter name={model.name} />
                 ) : requiresApproval(model) ? (
-                  <RequestAccess
-                    name={model.name}
-                    onRequest={() =>
-                      setRequestModel({ id: model.id, name: model.name })
-                    }
-                  />
+                  <div className="flex shrink-0 items-center gap-2">
+                    <RequestAccess id={model.id} name={model.name} />
+                    <CopyModelId
+                      copied={copiedId === model.id}
+                      id={model.id}
+                      onCopy={(id) => void copyModelId(id)}
+                    />
+                  </div>
                 ) : (
                   <CopyModelId
                     copied={copiedId === model.id}
@@ -419,10 +417,6 @@ export const DocsModelCatalog = ({
           ))
         )}
       </div>
-      <CyberAccessRequestDialog
-        model={requestModel}
-        onClose={() => setRequestModel(null)}
-      />
     </div>
   );
 };

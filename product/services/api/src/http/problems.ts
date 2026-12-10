@@ -308,11 +308,12 @@ export const toApiProblem = (error: unknown): ApiProblem | undefined => {
   return undefined;
 };
 
-export const optionalUser = async (context: {
+export const requireUser = async (context: {
   get(key: "resolveUser"): () => Promise<SessionUser | null>;
-}): Promise<SessionUser | null> => {
+}): Promise<SessionUser> => {
+  let user: SessionUser | null;
   try {
-    return await context.get("resolveUser")();
+    user = await context.get("resolveUser")();
   } catch (error) {
     if (error instanceof StaffSessionRecoveryRequired)
       throw new ApiProblem(problems.staffSessionRecovery);
@@ -324,12 +325,7 @@ export const optionalUser = async (context: {
       error,
     );
   }
-};
 
-export const requireUser = async (context: {
-  get(key: "resolveUser"): () => Promise<SessionUser | null>;
-}): Promise<SessionUser> => {
-  const user = await optionalUser(context);
   if (!user) throw new ApiProblem(problems.unauthenticated);
 
   return user;

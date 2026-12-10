@@ -119,6 +119,17 @@ export const updateOrganization = (
     }),
   );
 
+export const requestCyberAccess = (
+  organizationId: string,
+  body: components["schemas"]["CyberAccessRequest"] = {},
+) =>
+  requireData(
+    api.POST("/api/v1/organizations/{organization_id}/cyber-access-requests", {
+      params: { path: { organization_id: organizationId } },
+      body,
+    }),
+  );
+
 const organizationPath = (organizationId: string) => ({
   params: { path: { organization_id: organizationId } },
 });

@@ -1011,7 +1011,7 @@ mod account {
     #[ignore = "requires the local one-node Valkey cluster"]
     async fn ensure_rejects_malformed_arguments_before_writing() {
         let fixture = Fixture::new().await;
-        let ensure = |organization_id: &str, extra: &[&str]| {
+        let ensure = |organization_id: &str, cyber_access: &str, extra: &[&str]| {
             let mut invocation = fixture
                 .state
                 .ensure_account_script
@@ -1025,6 +1025,7 @@ mod account {
                 .arg(1_000)
                 .arg(0)
                 .arg(Uuid::max().to_string())
+                .arg(cyber_access)
                 .arg(extra);
             let mut connection = fixture.state.connection.clone();
 
@@ -1034,8 +1035,9 @@ mod account {
         let organization_id = fixture.organization_id.to_string();
         let replayed_id = Uuid::now_v7().to_string();
         for result in [
-            ensure(&organization_id, &[&replayed_id, "not-a-uuid"]).await,
-            ensure("not-a-uuid", &[&replayed_id]).await,
+            ensure(&organization_id, "false", &[&replayed_id, "not-a-uuid"]).await,
+            ensure("not-a-uuid", "false", &[&replayed_id]).await,
+            ensure(&organization_id, "not-a-bool", &[&replayed_id]).await,
         ] {
             let error = ServingStateError::from(result.unwrap_err());
             assert_eq!(

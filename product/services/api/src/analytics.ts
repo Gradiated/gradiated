@@ -53,16 +53,9 @@ export const createApiAnalytics = (
       properties: EventProperties<Event>,
       person?: { email: string; name?: string | undefined },
     ): Promise<boolean> => {
-      const delivered = await client.deliver(
-        userId,
-        event,
-        properties,
-        undefined,
-        person,
-      );
-      if (!delivered) reportError();
+      if (!client.enabled) return false;
 
-      return delivered;
+      return client.deliver(userId, event, properties, undefined, person);
     },
     trackWorkspace: <Event extends WorkspaceEvent>(
       userId: string,

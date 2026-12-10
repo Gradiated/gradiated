@@ -1,6 +1,7 @@
 import {
   createAnalytics,
   groupSchemas,
+  prepareAnalyticsEvent,
   type AnalyticsEvent,
   type AnalyticsGroup,
   type EventProperties,
@@ -123,15 +124,18 @@ export const createPostHogServer = ({
     ): Promise<boolean> => {
       if (!key) return false;
 
-      let captured: { name: string; payload: Record<string, unknown> } | null =
-        null;
-      const valid = createAnalytics("api", (name, payload) => {
-        captured = { name, payload: buildPayload(payload, person) };
-      }).track(event, properties);
-      if (!valid || !captured) return false;
+      const payload = prepareAnalyticsEvent("api", event, properties);
+      if (!payload) {
+        reportError();
+        return false;
+      }
 
-      const { name, payload } = captured;
-      return sendEvent(userId, name, payload, eventId ?? crypto.randomUUID());
+      return sendEvent(
+        userId,
+        event,
+        buildPayload(payload, person),
+        eventId ?? crypto.randomUUID(),
+      );
     },
     group: <Group extends AnalyticsGroup>(
       userId: string,

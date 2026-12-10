@@ -2,6 +2,8 @@ import { changedFields } from "@gradiated/analytics";
 import {
   CreateOrganizationSchema,
   CurrentOrganizationSchema,
+  CyberAccessRequestResponseSchema,
+  CyberAccessRequestSchema,
   UpdateOrganizationSchema,
   UpdateStaffOrganizationSchema,
   OrganizationIdParamsSchema,
@@ -118,6 +120,84 @@ export const registerOrganizationRoutes = (
       200,
     );
   });
+
+  app.openapi(
+    createRoute({
+      ...consoleOnly,
+      method: "post",
+      path: "/api/v1/organizations/{organization_id}/cyber-access-requests",
+      operationId: "requestCyberAccess",
+      summary: "Request cyber model access",
+      description:
+        "Requests manual approval for cyber models on behalf of an organization and emits a PostHog event for review.",
+      tags: ["Organizations"],
+      request: {
+        params: OrganizationIdParamsSchema,
+        body: {
+          required: true,
+          content: {
+            "application/json": { schema: CyberAccessRequestSchema },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "The cyber access request was recorded.",
+          content: {
+            "application/json": { schema: CyberAccessRequestResponseSchema },
+          },
+        },
+        401: {
+          description: "Authentication required.",
+          content: problemContent,
+        },
+        404: {
+          description: "Organization not found.",
+          content: problemContent,
+        },
+        422: {
+          description: "The request body is invalid.",
+          content: problemContent,
+        },
+        503: {
+          description: "The access request could not be recorded.",
+          content: problemContent,
+        },
+      },
+    }),
+    async (context) => {
+      const user = await requireUser(context);
+      const { organization_id } = context.req.valid("param");
+      const input = context.req.valid("json");
+      const [organization] = await organizations.listForUser(
+        user.id,
+        organization_id,
+      );
+      if (!organization)
+        throw new ApiProblem(problems.notFound("Organization not found."));
+
+      const analytics = context.get("analytics");
+      const delivered = analytics
+        ? await analytics.deliver(
+            user.id,
+            "cyber_access_requested",
+            {
+              organization_id: organization.id,
+              ...(input.model_id ? { model_id: input.model_id } : {}),
+            },
+            { email: user.email, name: user.name },
+          )
+        : false;
+      if (!delivered)
+        throw new ApiProblem(
+          problems.unavailable(
+            "Could not record your access request. Please try again.",
+          ),
+        );
+
+      return context.json({ status: "ok" as const }, 200);
+    },
+  );
 
   app.openapi(
     createRoute({

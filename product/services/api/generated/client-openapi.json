@@ -1418,59 +1418,6 @@
           "runs"
         ]
       },
-      "CyberAccessRequestResponse": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string",
-            "enum": [
-              "ok"
-            ]
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "CyberAccessRequest": {
-        "type": "object",
-        "properties": {
-          "model_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "The approval-gated cyber model being requested."
-          },
-          "organization_id": {
-            "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774",
-            "description": "Organization to grant access to, when signed in."
-          },
-          "organization_name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200,
-            "description": "Organization or company name, when not signed in."
-          },
-          "email": {
-            "type": "string",
-            "format": "email",
-            "description": "Contact email, required when not signed in."
-          },
-          "use_case": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 2000,
-            "description": "Brief description of the intended use case."
-          }
-        },
-        "required": [
-          "model_id",
-          "use_case"
-        ],
-        "additionalProperties": false
-      },
       "BillingAccount": {
         "type": "object",
         "properties": {
@@ -2146,6 +2093,32 @@
             "enum": [
               true
             ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "CyberAccessRequestResponse": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "ok"
+            ]
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CyberAccessRequest": {
+        "type": "object",
+        "properties": {
+          "model_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Specific cyber model the user was viewing, if any."
           }
         },
         "additionalProperties": false
@@ -7115,79 +7088,6 @@
         }
       }
     },
-    "/api/v1/cyber-access-requests": {
-      "post": {
-        "x-gradiated-audience": "console",
-        "operationId": "requestCyberAccess",
-        "summary": "Request cyber model access",
-        "description": "Submits a manual approval request for an approval-gated cyber model and emits a PostHog event for review.",
-        "tags": [
-          "Models"
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CyberAccessRequest"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The access request was recorded.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CyberAccessRequestResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required when specifying an organization ID.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "The model does not exist or does not require approval, or the organization was not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "The request body is invalid.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "The access request could not be recorded.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/api/v1/organizations/{organization_id}/billing": {
       "get": {
         "operationId": "getBillingAccount",
@@ -8221,6 +8121,91 @@
           },
           "422": {
             "description": "Invalid organization update.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/organizations/{organization_id}/cyber-access-requests": {
+      "post": {
+        "x-gradiated-audience": "console",
+        "operationId": "requestCyberAccess",
+        "summary": "Request cyber model access",
+        "description": "Requests manual approval for cyber models on behalf of an organization and emits a PostHog event for review.",
+        "tags": [
+          "Organizations"
+        ],
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+            },
+            "required": true,
+            "name": "organization_id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CyberAccessRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The cyber access request was recorded.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CyberAccessRequestResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Organization not found.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request body is invalid.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The access request could not be recorded.",
             "content": {
               "application/problem+json": {
                 "schema": {

@@ -24,26 +24,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/api/v1/cyber-access-requests": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    get?: never;
-    put?: never;
-    /**
-     * Request cyber model access
-     * @description Submits a manual approval request for an approval-gated cyber model and emits a PostHog event for review.
-     */
-    post: operations["requestCyberAccess"];
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/api/v1/organizations/{organization_id}/billing": {
     parameters: {
       query?: never;
@@ -270,6 +250,26 @@ export interface paths {
      * @description Changes the organization's settings.
      */
     patch: operations["updateOrganization"];
+    trace?: never;
+  };
+  "/api/v1/organizations/{organization_id}/cyber-access-requests": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Request cyber model access
+     * @description Requests manual approval for cyber models on behalf of an organization and emits a PostHog event for review.
+     */
+    post: operations["requestCyberAccess"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
     trace?: never;
   };
   "/api/v1/admin/organizations": {
@@ -1853,29 +1853,6 @@ export interface components {
         name: string;
       }[];
     };
-    CyberAccessRequestResponse: {
-      /** @enum {string} */
-      status: "ok";
-    };
-    CyberAccessRequest: {
-      /** @description The approval-gated cyber model being requested. */
-      model_id: string;
-      /**
-       * Format: uuid
-       * @description Organization to grant access to, when signed in.
-       * @example 0198ae50-94d8-7d4d-a8be-9f9b44b8c774
-       */
-      organization_id?: string;
-      /** @description Organization or company name, when not signed in. */
-      organization_name?: string;
-      /**
-       * Format: email
-       * @description Contact email, required when not signed in.
-       */
-      email?: string;
-      /** @description Brief description of the intended use case. */
-      use_case: string;
-    };
     BillingAccount: {
       /**
        * Format: uuid
@@ -2142,6 +2119,14 @@ export interface components {
       auto_join_domain?: string | null;
       /** @enum {boolean} */
       onboarding_completed?: true;
+    };
+    CyberAccessRequestResponse: {
+      /** @enum {string} */
+      status: "ok";
+    };
+    CyberAccessRequest: {
+      /** @description Specific cyber model the user was viewing, if any. */
+      model_id?: string;
     };
     UpdateStaffOrganization: {
       /** @description Whether the organization is approved to call cyber models. */
@@ -4032,66 +4017,6 @@ export interface operations {
       };
     };
   };
-  requestCyberAccess: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody: {
-      content: {
-        "application/json": components["schemas"]["CyberAccessRequest"];
-      };
-    };
-    responses: {
-      /** @description The access request was recorded. */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["CyberAccessRequestResponse"];
-        };
-      };
-      /** @description Authentication required when specifying an organization ID. */
-      401: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description The model does not exist or does not require approval, or the organization was not found. */
-      404: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description The request body is invalid. */
-      422: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-      /** @description The access request could not be recorded. */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/problem+json": components["schemas"]["Problem"];
-        };
-      };
-    };
-  };
   getBillingAccount: {
     parameters: {
       query?: never;
@@ -4888,6 +4813,68 @@ export interface operations {
       };
       /** @description Invalid organization update. */
       422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+    };
+  };
+  requestCyberAccess: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        organization_id: string;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["CyberAccessRequest"];
+      };
+    };
+    responses: {
+      /** @description The cyber access request was recorded. */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["CyberAccessRequestResponse"];
+        };
+      };
+      /** @description Authentication required. */
+      401: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description Organization not found. */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The request body is invalid. */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/problem+json": components["schemas"]["Problem"];
+        };
+      };
+      /** @description The access request could not be recorded. */
+      503: {
         headers: {
           [name: string]: unknown;
         };

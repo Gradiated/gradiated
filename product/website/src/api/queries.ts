@@ -15,13 +15,6 @@ type ModelList =
 export const listModels = (): Promise<ModelList> =>
   requireData<ModelList>(api.GET("/api/v1/models", { credentials: "omit" }));
 
-export const requestCyberAccess = (
-  body: components["schemas"]["CyberAccessRequest"],
-): Promise<components["schemas"]["CyberAccessRequestResponse"]> =>
-  requireData<components["schemas"]["CyberAccessRequestResponse"]>(
-    api.POST("/api/v1/cyber-access-requests", { body }),
-  );
-
 export const getCurrentUser = (): Promise<CurrentUser> =>
   requireData<CurrentUser>(api.GET("/api/v1/me"));
 

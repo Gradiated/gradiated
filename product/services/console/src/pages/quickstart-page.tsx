@@ -6,6 +6,10 @@ import { DEMO_SERVER } from "@/demo/state";
 import { useDatasets, useRuns } from "@/hooks/use-grad";
 import { useSession } from "@/hooks/use-session";
 import { useProductContext } from "@/hooks/use-product-context";
+import {
+  useWorkspaceSelection,
+  WORKSPACE_SELECTION_KEY,
+} from "@/store/workspace-selection";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import { organizationToRevisit } from "@/lib/onboarding";
 import { useTasks } from "@/hooks/use-tasks";
@@ -46,6 +50,19 @@ const DEMO = import.meta.env.VITE_DEMO === "true";
 
 export const QuickstartPage = () => {
   const { workspaceId } = useProductContext();
+
+  /* Approving `grad login` (in its own tab) selects the workspace the CLI
+     was given. Follow it, so the guide watches where the CLI will work. */
+  useEffect(() => {
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === WORKSPACE_SELECTION_KEY)
+        void useWorkspaceSelection.persist.rehydrate();
+    };
+
+    window.addEventListener("storage", onStorage);
+
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
 
   return <QuickstartBody key={workspaceId} workspaceId={workspaceId} />;
 };
@@ -179,7 +196,18 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
   const runs = useRuns();
   const tasks = useTasks();
   const cliSignedIn = useCliSignedIn(user?.id ?? "", workspaceId);
-  const cliInstalled = useDemoInstalled();
+  const demoInstalled = useDemoInstalled();
+  /* Installing and planning leave nothing the console can see, so the
+     person says when they've run them. */
+  const [ranByHand, setRanByHand] = useState(() => ({
+    install: readFlag("installed", workspaceId),
+    plan: readFlag("planned", workspaceId),
+  }));
+  const markRan = (step: "install" | "plan") => {
+    writeFlag(step === "install" ? "installed" : "planned", workspaceId);
+    setRanByHand((was) => ({ ...was, [step]: true }));
+  };
+  const cliInstalled = demoInstalled || ranByHand.install;
   const [platform, setPlatform] = usePlatform();
   const [downloaded, setDownloaded] = useState(() =>
     readFlag("downloaded", workspaceId),
@@ -209,6 +237,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
 
   const progress = quickstartProgress({
     cliInstalled,
+    planned: ranByHand.plan,
     cliSignedIn,
     datasetImported: Boolean(dataset),
     training,
@@ -360,16 +389,33 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
 
   const body = (step: QuickstartStep) => {
     if (step.id !== "finish")
-      return step.id === "install" ? (
-        /* Only installing differs by OS; every later command is the same. */
-        <CodeWindow
-          code={commandFor(step.command, platform)}
-          onChange={setPlatform}
-          tabs={PLATFORMS}
-          value={platform}
-        />
-      ) : (
-        <CodeWindow caption="Terminal" code={step.command} />
+      return (
+        <>
+          {step.id === "install" ? (
+            /* Only installing differs by OS; every later command is the same. */
+            <CodeWindow
+              code={commandFor(step.command, platform)}
+              onChange={setPlatform}
+              tabs={PLATFORMS}
+              value={platform}
+            />
+          ) : (
+            <CodeWindow caption="Terminal" code={step.command} />
+          )}
+          {(step.id === "install" || step.id === "plan") &&
+          states[step.id] === "current" ? (
+            <div className="qs-step-swap">
+              <button
+                className="stage-link"
+                onClick={() => markRan(step.id as "install" | "plan")}
+                type="button"
+              >
+                I&apos;ve run this
+                <PixelArrow />
+              </button>
+            </div>
+          ) : null}
+        </>
       );
 
     return (

@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
+/* Where the selection is kept; other tabs watch it for changes. */
+export const WORKSPACE_SELECTION_KEY = "gradiated-workspace-selection";
+
 interface WorkspaceSelectionState {
   organizationId: string;
   workspaceId: string;
@@ -19,6 +22,6 @@ export const useWorkspaceSelection = create<WorkspaceSelectionState>()(
       selectWorkspace: (workspaceId) => set({ workspaceId }),
       reset: () => set({ organizationId: "", workspaceId: "" }),
     }),
-    { name: "gradiated-workspace-selection" },
+    { name: WORKSPACE_SELECTION_KEY },
   ),
 );

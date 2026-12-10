@@ -20,8 +20,15 @@ export const onboardingTasks = (
 
   const pendingOrganization = organizationToOnboard(user);
   const organizationPending = Boolean(pendingOrganization);
+  /* The welcome's skip covers the quickstart in the organization's default
+     workspace, where it would have run; a skip from the guide itself covers
+     its own workspace. Other workspaces aren't nagged. */
+  const defaultWorkspaceId = user.organizations.find(
+    (organization) => organization.id === organizationId,
+  )?.default_workspace_id;
   const quickstartSkipped =
-    onboardingSkipped(user.id, organizationId) ||
+    (onboardingSkipped(user.id, organizationId) &&
+      workspaceId === defaultWorkspaceId) ||
     readFlag("skipped", workspaceId);
   const quickstartPending =
     TRAINING_AVAILABLE &&

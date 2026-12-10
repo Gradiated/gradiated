@@ -98,6 +98,8 @@ export const detectPlatform = (): Platform => {
 
 export interface QuickstartSignals {
   cliInstalled?: boolean;
+  /* Said by the person: the console can't see a plan being made. */
+  planned?: boolean;
   cliSignedIn: boolean;
   datasetImported: boolean;
   training: TrainingState;
@@ -114,7 +116,7 @@ export const quickstartProgress = (signals: QuickstartSignals) => {
     install: signals.cliInstalled ?? false,
     login: signals.cliSignedIn,
     import: signals.datasetImported,
-    plan: signals.training !== "none",
+    plan: (signals.planned ?? false) || signals.training !== "none",
     train: signals.training === "completed",
     finish: signals.deployed || signals.downloaded,
   };

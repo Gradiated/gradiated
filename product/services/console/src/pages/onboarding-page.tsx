@@ -229,11 +229,12 @@ const OrganizationSetup = ({
   );
   /* On a revisit, keep the organization's saved joining policy: renaming
      it mustn't quietly turn auto-join back on. */
+  const revisit = organization.onboarding_completed;
+  const savedAutoJoin = organization.auto_join_domain !== null;
   const [autoJoin, setAutoJoin] = useState(() =>
-    organization.onboarding_completed
-      ? organization.auto_join_domain !== null
-      : true,
+    revisit ? savedAutoJoin : true,
   );
+  const selected = useWorkspaceSelection((s) => s.organizationId);
   const client = useQueryClient();
   const navigate = useNavigate();
   const router = useRouter();
@@ -245,7 +246,11 @@ const OrganizationSetup = ({
       updateOrganization(organization.id, {
         name: name.trim(),
         slug: slug.slug,
-        ...(domain ? { auto_join_domain: autoJoin ? domain : null } : {}),
+        /* First setup sets the policy. A revisit sends it only if the
+           checkbox changed: the saved domain may not be this admin's. */
+        ...(domain && (!revisit || autoJoin !== savedAutoJoin)
+          ? { auto_join_domain: autoJoin ? domain : null }
+          : {}),
         onboarding_completed: true,
       }),
     onSuccess: async (updated) => {
@@ -262,8 +267,12 @@ const OrganizationSetup = ({
             ),
           },
       );
-      selectOrganization(updated.id);
-      selectWorkspace(updated.default_workspace_id);
+      /* Back in the organization already being worked in, keep its
+         workspace (the quickstart may be running in another one). */
+      if (!revisit || selected !== updated.id) {
+        selectOrganization(updated.id);
+        selectWorkspace(updated.default_workspace_id);
+      }
       if (onOnboarded) return;
 
       if (next) {

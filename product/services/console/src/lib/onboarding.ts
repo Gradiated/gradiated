@@ -45,18 +45,29 @@ export const suggestedOrganizationName = (domain: string | null) => {
 const skipKey = (userId: string, organizationId: string) =>
   `gradiated:onboarding-skipped:${userId}:${organizationId}`;
 
-export const skipOnboarding = (userId: string, organizationId: string) =>
+/* Also kept in memory, so skipping works for this visit when the browser
+   blocks storage. */
+const skippedThisVisit = new Set<string>();
+
+export const skipOnboarding = (userId: string, organizationId: string) => {
+  skippedThisVisit.add(skipKey(userId, organizationId));
   storageSet(skipKey(userId, organizationId), "1");
+};
 
 export const onboardingSkipped = (
   userId: string | undefined,
   organizationId: string | undefined,
-) =>
-  Boolean(
-    userId && organizationId && storageGet(skipKey(userId, organizationId)),
-  );
+) => {
+  if (!userId || !organizationId) return false;
+  const key = skipKey(userId, organizationId);
+
+  return skippedThisVisit.has(key) || Boolean(storageGet(key));
+};
 
 export const clearOnboardingSkipped = (
   userId: string,
   organizationId: string,
-) => storageRemove(skipKey(userId, organizationId));
+) => {
+  skippedThisVisit.delete(skipKey(userId, organizationId));
+  storageRemove(skipKey(userId, organizationId));
+};

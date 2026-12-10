@@ -32,7 +32,7 @@ Use your integration name after `--from` if it differs from `langsmith`. To test
 
 ### 3. Run a sync and check the dataset
 
-Use Grad CLI `0.2.0-alpha.26` or later for the record inspection commands below.
+Use Grad CLI and server `0.2.0-alpha.26` or later for the record inspection commands below.
 
 Replace `SOURCE_ID` with the ID you copied. For your first sync, pick a run that finished at least 10 minutes ago. Newer runs can be deferred to the next sync.
 
@@ -54,7 +54,7 @@ Grad imports one record per root run across LangSmith's retention window (14 day
 
 | In LangSmith                                                                        | In Grad                                                                                                            |
 | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| Root run `id`                                                                       | Preserved in `raw` (new sources assign a `record_…` `id`; older sources use it as `id`)                            |
+| Root run `id`                                                                       | Preserved in `raw` (`record_…` `id` on `0.2.0-alpha.26`+ sources; older use it)                                    |
 | Run `inputs` and `outputs`                                                          | `messages`                                                                                                         |
 | Feedback `key` and numeric or boolean `score`                                       | `scores`, keyed by feedback `key`                                                                                  |
 | Feedback `correction`                                                               | `expected_output`                                                                                                  |

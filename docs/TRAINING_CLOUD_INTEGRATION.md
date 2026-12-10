@@ -22,7 +22,7 @@ Names used below:
 - Public ALB routing: `https://api.gradiated.com/v1/{datasets,runs,checkpoints,artifacts,artifact-imports,evals,imports,uploads,sources,secrets,base-models,usage,trainers,media}` routes to `grad-server-api` (keeping `/v1/models` on the inference proxy).
 - Auth (§3): grad reads `auth_principals_v1` (#83) and verifies console/CLI ES256 training JWTs against the product's JWKS (#84, #123 OAuth 2.1 PKCE + RFC 8628 device code flow at `/.well-known/oauth-authorization-server`).
 - Internal listeners, both ways: grad calls the product on `api-training-internal.gradiated.svc:3005` (#87, infra #16), and the product calls grad on `grad-server-internal.training.svc:8788` (`api.internalPort`, infra #17) for resolve and pins (workspace-state push hooks from #97 were removed in #114).
-- Billing (§4) is on: `BILLING_MODE=cloud` with the placeholder price list (#86). Usage is pushed, and balances are checked at create and on every heartbeat.
+- Billing (§4) is on: `BILLING_MODE=cloud` with the production training price list (`pv_training_2026_12_10`, `placeholder = false`). Usage is pushed, and balances are checked at create and on every heartbeat.
 - The console training pages (#89) are the console's only training experience: on in every build that sets `VITE_GRAD_API_URL` (production since #152), with no feature flag. The console no longer calls the old stack's training routes.
 - Merged: product #83, #84, #86, #87, #88 (plan only), #89, #97 (removed in #114), #123; infra #9 to #17, #26, #28.
 
@@ -43,7 +43,7 @@ Names used below:
 - **No scheduled retraining.** `tasks.training_schedule` is not carried over.
 - **One set of plan limits** for every customer: grad's defaults (8 running jobs per kind and 500 queued per workspace).
 - **Serving pools scale on demand**, with no standing floors. Evals and first requests wait for a cold start.
-- **Prices are placeholders** until billing sets real ones.
+- **Production training prices** (`pv_training_2026_12_10`, `placeholder = false`) replaced the initial placeholder seed versions.
 
 ## 1. Principles
 
@@ -242,7 +242,7 @@ GET /api/internal/v1/billing/prices?product=training[&price_version=pv_…]   (p
    ETag "<price_version>"; 304 on If-None-Match; 404 for an unknown version
 ```
 
-- The seed `pv_training_2026_11_27_placeholder` has made-up prices (`placeholder: true`).
+- Earlier seed versions (`pv_training_2026_11_*_placeholder`) carried `placeholder: true`; `pv_training_2026_12_10` sets production per-million-token training prices (`placeholder: false`).
 - `train:<grad catalog id>` SKUs: a fixed price per million tokens; users never see GPU time or spot vs on-demand. On Cloud, grad offers only models with a `train:` SKU.
 - `inference:<gateway model>` SKUs, at blended prompt+completion prices, cover grad's bases and the judge and comparison models. grad uses them only for eval estimates and to decide which judges it allows (a judge without one is `422 unknown_judge_model`). Ingest refuses them.
 - grad polls every 5 minutes with `If-None-Match` and keeps the last good list. After 24 h without one, new runs and evals get `503 billing_unavailable`.

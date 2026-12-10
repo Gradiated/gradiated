@@ -1303,12 +1303,19 @@ export const usageSummary = (groupBy: string) => {
               { key: "eval", cost_usd: 6.84, tokens: 3_000_000, records: 24 },
               { key: "labeling", cost_usd: 0.96, tokens: 700_000, records: 4 },
             ]
-          : daily.map((cost, index) => ({
-              key: `2026-11-${String(index * (groupBy === "week" ? 7 : 2) + 1).padStart(2, "0")}`,
-              cost_usd: cost,
-              tokens: Math.round(cost * 500_000),
-              records: Math.round(cost * 4),
-            }));
+          : daily.map((cost, index) => {
+              const bucket = new Date(Date.UTC(2026, 10, 1));
+              bucket.setUTCDate(
+                bucket.getUTCDate() + index * (groupBy === "week" ? 7 : 2),
+              );
+
+              return {
+                key: bucket.toISOString().slice(0, 10),
+                cost_usd: cost,
+                tokens: Math.round(cost * 500_000),
+                records: Math.round(cost * 4),
+              };
+            });
 
   return {
     from: "2026-11-01T00:00:00Z",

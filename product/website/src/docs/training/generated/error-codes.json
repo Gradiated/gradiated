@@ -6,9 +6,6 @@
   "adapter_not_supported": [
    422
   ],
-  "api_key_deploys_direct": [
-   403
-  ],
   "artifact_import_not_found": [
    404
   ],
@@ -64,12 +61,6 @@
   "checkpoint_not_resumable": [
    422
   ],
-  "cloud_auth_unavailable": [
-   503
-  ],
-  "cloud_unavailable": [
-   503
-  ],
   "continued_training_unsupported": [
    422
   ],
@@ -82,9 +73,6 @@
   "dataset_exists": [
    409
   ],
-  "dataset_filter_failed": [
-   409
-  ],
   "dataset_in_use": [
    409
   ],
@@ -94,28 +82,12 @@
   "dataset_part_missing": [
    410
   ],
-  "dataset_too_large_for_training": [
-   422
-  ],
   "dataset_version_not_found": [
    404,
    422
   ],
-  "dataset_version_pending": [
-   409
-  ],
-  "dataset_version_superseded": [
-   409
-  ],
   "datum_too_long": [
    422
-  ],
-  "decision_labels_invalid": [
-   422
-  ],
-  "deploy_unavailable": [
-   404,
-   503
   ],
   "distill_context_needs_on_policy": [
    422
@@ -172,12 +144,6 @@
    409
   ],
   "eval_not_found": [
-   404
-  ],
-  "export_expired": [
-   410
-  ],
-  "export_not_found": [
    404
   ],
   "forbidden": [
@@ -254,9 +220,6 @@
   "integration_provider_mismatch": [
    422
   ],
-  "integration_provider_removed": [
-   422
-  ],
   "integration_required": [
    422
   ],
@@ -308,16 +271,7 @@
   "invalid_model_label": [
    422
   ],
-  "invalid_part": [
-   422
-  ],
   "invalid_period": [
-   422
-  ],
-  "invalid_replay_cursor": [
-   422
-  ],
-  "invalid_replay_version": [
    422
   ],
   "invalid_result": [
@@ -325,18 +279,6 @@
   ],
   "invalid_schedule": [
    422
-  ],
-  "invalid_source_manifest": [
-   422
-  ],
-  "invalid_sync_mode": [
-   422
-  ],
-  "invalid_sync_range": [
-   422
-  ],
-  "invalid_token": [
-   401
   ],
   "invalid_upload_format": [
    422
@@ -479,12 +421,6 @@
   "snapshot_released": [
    409
   ],
-  "source_dataset_pending": [
-   501
-  ],
-  "source_dataset_version_changed": [
-   409
-  ],
   "source_filter_invalid": [
    422
   ],
@@ -494,17 +430,10 @@
   "source_integration_unsupported": [
    422
   ],
-  "source_manifest_unsupported": [
-   422
-  ],
   "source_not_found": [
    404
   ],
   "source_project_required": [
-   422
-  ],
-  "source_provider_removed": [
-   409,
    422
   ],
   "source_provider_required": [
@@ -514,15 +443,6 @@
    422
   ],
   "source_removed": [
-   409
-  ],
-  "source_repair_unsupported": [
-   422
-  ],
-  "source_sync_active": [
-   409
-  ],
-  "source_sync_cooldown": [
    409
   ],
   "source_unavailable": [

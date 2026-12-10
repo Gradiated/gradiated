@@ -1,5 +1,5 @@
 {
- "version": "0.2.0-alpha.26",
+ "version": "0.2.0-alpha.16",
  "title": "Gradiated Training & Serving API",
  "operations": [
   {
@@ -61,236 +61,6 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "WhoamiResponse"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "getDeploymentIdentity",
-   "method": "GET",
-   "path": "/v1/deployments/identity",
-   "tag": "Deployments",
-   "summary": "Identify the signed-in user's Cloud workspace and organization",
-   "description": "Gradiated Cloud with a `grad login` session: the user's membership of the session's workspace, from the Cloud API. API keys use `GET /api/v1/credentials/current` instead (403 `api_key_deploys_direct` here); a self-hosted server answers 404 `deploy_unavailable`.",
-   "params": [],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The user, workspace and organization.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeploymentIdentity"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "getDeployedModel",
-   "method": "GET",
-   "path": "/v1/deployments/models/{model}",
-   "tag": "Deployments",
-   "summary": "Get a served model",
-   "description": "Gradiated Cloud with a `grad login` session: the model's record (its production version). API keys use the Cloud API directly.",
-   "params": [
-    {
-     "name": "model",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The served model.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeployedModel"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "getDeployedModelVersion",
-   "method": "GET",
-   "path": "/v1/deployments/models/{model}/versions/{version}",
-   "tag": "Deployments",
-   "summary": "Get a version of a served model",
-   "description": "Gradiated Cloud with a `grad login` session: the version's record and contract. API keys use the Cloud API directly.",
-   "params": [
-    {
-     "name": "model",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     }
-    },
-    {
-     "name": "version",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 256
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The version.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeployedModelVersion"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "publishDeployedModelVersion",
-   "method": "POST",
-   "path": "/v1/deployments/models/{model}/versions",
-   "tag": "Deployments",
-   "summary": "Publish an artifact as a version of a served model",
-   "description": "Gradiated Cloud with a `grad login` session (workspace admins): the Cloud API's publish. The version is tested on serving capacity and not promoted; the same artifact again returns its version (200). API keys use the Cloud API directly.",
-   "params": [
-    {
-     "name": "model",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     }
-    },
-    {
-     "name": "Idempotency-Key",
-     "in": "header",
-     "required": false,
-     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
-     "schema": {
-      "$ref": "IdempotencyKey"
-     }
-    }
-   ],
-   "body": {
-    "$ref": "PublishModelVersion"
-   },
-   "bodyRequired": true,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The artifact's version.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeployedModelVersion"
-     }
-    },
-    {
-     "status": 201,
-     "description": "The new version.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeployedModelVersion"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "promoteDeployedModelVersion",
-   "method": "PUT",
-   "path": "/v1/deployments/models/{model}/production",
-   "tag": "Deployments",
-   "summary": "Promote a version of a served model to production",
-   "description": "Gradiated Cloud with a `grad login` session (workspace admins): the Cloud API's promote. 409: serving rejected the version; 503: no capacity could test it yet. API keys use the Cloud API directly.",
-   "params": [
-    {
-     "name": "model",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 128
-     }
-    }
-   ],
-   "body": {
-    "$ref": "PromoteModelVersion"
-   },
-   "bodyRequired": true,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The model, promoted.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DeployedModel"
      }
     }
    ],
@@ -826,28 +596,6 @@
       "minLength": 1,
       "maxLength": 512
      }
-    },
-    {
-     "name": "id",
-     "in": "query",
-     "required": false,
-     "description": "Return just this exact record ID from the selected version.",
-     "schema": {
-      "type": "string",
-      "description": "Return just this exact record ID from the selected version.",
-      "minLength": 1,
-      "maxLength": 160
-     }
-    },
-    {
-     "name": "include_raw",
-     "in": "query",
-     "required": false,
-     "description": "Include original provider objects when present.",
-     "schema": {
-      "type": "boolean",
-      "description": "Include original provider objects when present."
-     }
     }
    ],
    "body": null,
@@ -859,91 +607,6 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "DatasetRecordsPage"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "listDatasetVersions",
-   "method": "GET",
-   "path": "/v1/datasets/{name}/versions",
-   "tag": "Datasets",
-   "summary": "List dataset versions and their publication status",
-   "description": "",
-   "params": [
-    {
-     "name": "name",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-     }
-    },
-    {
-     "name": "limit",
-     "in": "query",
-     "required": false,
-     "description": "Page size (default 50). Values above 200 are clamped to 200.",
-     "schema": {
-      "type": "integer",
-      "description": "Page size (default 50). Values above 200 are clamped to 200.",
-      "default": 50,
-      "minimum": 1,
-      "maximum": 200
-     }
-    },
-    {
-     "name": "cursor",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 512
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "Dataset version history, newest first.",
-     "contentType": "application/json",
-     "schema": {
-      "type": "object",
-      "required": [
-       "data",
-       "next_cursor"
-      ],
-      "properties": {
-       "data": {
-        "type": "array",
-        "items": {
-         "$ref": "DatasetVersionSummary"
-        }
-       },
-       "next_cursor": {
-        "type": [
-         "string",
-         "null"
-        ],
-        "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
-       }
-      }
      }
     }
    ],
@@ -1007,114 +670,6 @@
     403,
     404,
     409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "createDatasetExport",
-   "method": "POST",
-   "path": "/v1/datasets/{name}/exports",
-   "tag": "Datasets",
-   "summary": "Export a dataset version as downloadable files",
-   "description": "Queues a dataset job that writes the version's merged records as gzip JSON Lines (default) or Parquet files. Poll `GET /v1/datasets/{name}/exports/{id}` for their download URLs; the SDKs' `datasets.download` and `grad datasets download` do both.",
-   "params": [
-    {
-     "name": "name",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-     }
-    },
-    {
-     "name": "Idempotency-Key",
-     "in": "header",
-     "required": false,
-     "description": "Up to 255 visible ASCII characters (SDKs send a UUIDv4 and reuse it across retries). A create retried with the same key and body returns what the first request created, with `Idempotent-Replayed: true`; the same key with a different body is rejected with 422 `idempotency_key_reused`. The key is stored on the created resource, in the same transaction.",
-     "schema": {
-      "$ref": "IdempotencyKey"
-     }
-    }
-   ],
-   "body": {
-    "$ref": "CreateDatasetExportRequest"
-   },
-   "bodyRequired": true,
-   "responses": [
-    {
-     "status": 202,
-     "description": "Queued export.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DatasetExport"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "getDatasetExport",
-   "method": "GET",
-   "path": "/v1/datasets/{name}/exports/{id}",
-   "tag": "Datasets",
-   "summary": "An export's status and, once completed, its files",
-   "description": "",
-   "params": [
-    {
-     "name": "name",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64,
-      "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-     }
-    },
-    {
-     "name": "id",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "The export.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "DatasetExport"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    410,
     422,
     500,
     503
@@ -2049,161 +1604,6 @@
      "contentType": "application/json",
      "schema": {
       "$ref": "MetricsPage"
-     }
-    }
-   ],
-   "errors": [
-    400,
-    401,
-    403,
-    404,
-    409,
-    422,
-    500,
-    503
-   ]
-  },
-  {
-   "id": "listRunExamples",
-   "method": "GET",
-   "path": "/v1/runs/{id}/examples",
-   "tag": "Runs",
-   "summary": "Held-out examples with the trained model's predictions",
-   "description": "Router and decision runs record up to 500 held-out examples when they complete: each with its labels and the model's predictions (router: every candidate's score and predicted success, the pick and the oracle; decision: gold and predicted answers per question). Filter, search and page them; `available` is false for runs that recorded none.",
-   "params": [
-    {
-     "name": "id",
-     "in": "path",
-     "required": true,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "limit",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "integer",
-      "default": 50,
-      "minimum": 1,
-      "maximum": 500
-     }
-    },
-    {
-     "name": "cursor",
-     "in": "query",
-     "required": false,
-     "schema": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 64
-     }
-    },
-    {
-     "name": "fold",
-     "in": "query",
-     "required": false,
-     "description": "Only the tuning (selection) or final evaluation (report) fold.",
-     "schema": {
-      "type": "string",
-      "description": "Only the tuning (selection) or final evaluation (report) fold.",
-      "enum": [
-       "selection",
-       "report"
-      ]
-     }
-    },
-    {
-     "name": "example_id",
-     "in": "query",
-     "required": false,
-     "description": "Only the example with this exact ID from a previous page.",
-     "schema": {
-      "type": "string",
-      "description": "Only the example with this exact ID from a previous page.",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "q",
-     "in": "query",
-     "required": false,
-     "description": "Case-insensitive text in a message or the record id.",
-     "schema": {
-      "type": "string",
-      "description": "Case-insensitive text in a message or the record id.",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "filter",
-     "in": "query",
-     "required": false,
-     "description": "Router: disagree (the pick isn't the oracle's), cheap (not sent to the fallback), strong (sent to the fallback), quality_lost. Decision: wrong, low_confidence (confidence below 0.6); with `question`, only that question's answer counts.",
-     "schema": {
-      "type": "string",
-      "description": "Router: disagree (the pick isn't the oracle's), cheap (not sent to the fallback), strong (sent to the fallback), quality_lost. Decision: wrong, low_confidence (confidence below 0.6); with `question`, only that question's answer counts.",
-      "enum": [
-       "disagree",
-       "cheap",
-       "strong",
-       "quality_lost",
-       "wrong",
-       "low_confidence"
-      ]
-     }
-    },
-    {
-     "name": "pick",
-     "in": "query",
-     "required": false,
-     "description": "Router runs: only examples the router sent to this model. Combines with `filter`.",
-     "schema": {
-      "type": "string",
-      "description": "Router runs: only examples the router sent to this model. Combines with `filter`.",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "question",
-     "in": "query",
-     "required": false,
-     "description": "Decision runs: only examples answering this question.",
-     "schema": {
-      "type": "string",
-      "description": "Decision runs: only examples answering this question.",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    },
-    {
-     "name": "class",
-     "in": "query",
-     "required": false,
-     "description": "With `question`: only examples whose label is this option.",
-     "schema": {
-      "type": "string",
-      "description": "With `question`: only examples whose label is this option.",
-      "minLength": 1,
-      "maxLength": 200
-     }
-    }
-   ],
-   "body": null,
-   "bodyRequired": false,
-   "responses": [
-    {
-     "status": 200,
-     "description": "Examples.",
-     "contentType": "application/json",
-     "schema": {
-      "$ref": "RunExamplesPage"
      }
     }
    ],
@@ -4049,6 +3449,7 @@
        "langsmith",
        "braintrust",
        "posthog",
+       "phoenix",
        "huggingface",
        "wandb",
        "mlflow"
@@ -7452,23 +6853,6 @@
     }
    }
   },
-  "CreateDatasetExportRequest": {
-   "type": "object",
-   "properties": {
-    "version": {
-     "type": "integer",
-     "description": "Version to export (default: the latest ready version).",
-     "minimum": 0
-    },
-    "format": {
-     "$ref": "DatasetExportFormat"
-    },
-    "include_raw": {
-     "type": "boolean",
-     "description": "Include the original provider objects when present."
-    }
-   }
-  },
   "CreateDatasetRequest": {
    "type": "object",
    "required": [
@@ -7573,7 +6957,7 @@
     },
     "host": {
      "type": "string",
-     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for mlflow (the tracking URI). Credentials are only ever sent to this host.",
+     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host.",
      "maxLength": 2048
     },
     "credentials": {
@@ -7610,7 +6994,7 @@
       "integer",
       "null"
      ],
-     "description": "At most this many new visible records per sync. A capped batch stays at its current checkpoint and can continue on a later sync. Feedback on existing visible records does not count. Null: no cap.",
+     "description": "At most this many new traces per sync; the rest are not synced (the sync's drop reasons count them). Feedback on traces already synced always lands. Null: no cap.",
      "minimum": 1,
      "maximum": 1000000000
     },
@@ -7619,13 +7003,13 @@
       "integer",
       "null"
      ],
-     "description": "At most this many new visible records per UTC day. A capped batch stays at its current checkpoint and can continue on a later sync. Feedback on existing visible records does not count. Null: no cap.",
+     "description": "At most this many new traces per UTC day; the rest are not synced (the sync's drop reasons count them). Feedback on traces already synced always lands. Null: no cap.",
      "minimum": 1,
      "maximum": 1000000000
     },
     "version_interval": {
      "type": "integer",
-     "description": "Legacy scheduled-worker publish interval in seconds (default 900). Current source workers publish changes together with their checkpoint on every sync.",
+     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit, and so does removing the schedule or the source, or the source pausing.",
      "minimum": 0,
      "maximum": 604800
     }
@@ -7805,7 +7189,6 @@
     "workspace_id",
     "name",
     "version",
-    "ready_version",
     "record_count",
     "metadata",
     "created_at",
@@ -7833,14 +7216,9 @@
      "description": "Current version. Every push, import, score or sync that changes records adds one; runs and evals pin a version.",
      "minimum": 0
     },
-    "ready_version": {
-     "type": "integer",
-     "description": "The latest readable version. A new version is pending until the dataset's fold job merges it (seconds for a small dataset, a few minutes for a large or constantly syncing one); reads, runs and evals use ready versions.",
-     "minimum": 0
-    },
     "record_count": {
      "type": "integer",
-     "description": "Records in the current version after merging: score updates fold into their records, and a full source sync restarts the count. Exact once the version is ready for a dataset without a base; for a dataset with one, exact at each major fold and otherwise an upper bound (a record re-sent since then counts twice).",
+     "description": "Records in the current version after merging: score updates fold into their records, and a full source sync restarts the count. A record pushed again with an id it already has counts again.",
      "minimum": 0
     },
     "metadata": {
@@ -7868,112 +7246,6 @@
      ]
     }
    }
-  },
-  "DatasetExport": {
-   "type": "object",
-   "required": [
-    "id",
-    "dataset",
-    "version",
-    "format",
-    "status",
-    "files",
-    "error",
-    "created_at",
-    "finished_at"
-   ],
-   "properties": {
-    "id": {
-     "type": "string",
-     "minLength": 1
-    },
-    "dataset": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 64,
-     "pattern": "^[a-z0-9][a-z0-9._-]{0,63}$"
-    },
-    "version": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "format": {
-     "$ref": "DatasetExportFormat"
-    },
-    "include_raw": {
-     "type": "boolean"
-    },
-    "status": {
-     "type": "string",
-     "enum": [
-      "queued",
-      "running",
-      "completed",
-      "failed",
-      "cancelled"
-     ]
-    },
-    "files": {
-     "type": "array",
-     "description": "Set once completed, in record order.",
-     "items": {
-      "type": "object",
-      "required": [
-       "url",
-       "bytes",
-       "rows"
-      ],
-      "properties": {
-       "url": {
-        "type": "string",
-        "description": "Presigned download URL (valid for an hour).",
-        "minLength": 1
-       },
-       "bytes": {
-        "type": "integer",
-        "minimum": 0
-       },
-       "rows": {
-        "type": "integer",
-        "minimum": 0
-       }
-      }
-     }
-    },
-    "error": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "created_at": {
-     "type": "string",
-     "format": "date-time"
-    },
-    "finished_at": {
-     "anyOf": [
-      {
-       "type": "string",
-       "format": "date-time"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    }
-   }
-  },
-  "DatasetExportFormat": {
-   "type": "string",
-   "description": "jsonl: gzip-compressed JSON Lines, one record per line as `GET /records` returns it. parquet: the grad.dataset/2 columns (docs/DATASET_STORAGE.md) without `seq` and `kind`.",
-   "enum": [
-    "jsonl",
-    "parquet"
-   ]
   },
   "DatasetFilter": {
    "type": "object",
@@ -8045,26 +7317,6 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 160
-     }
-    },
-    "sample": {
-     "type": "object",
-     "description": "Keep a deterministic random sample of `size` of the matching records (the same `seed` always picks the same ones).",
-     "required": [
-      "size"
-     ],
-     "properties": {
-      "size": {
-       "type": "integer",
-       "minimum": 1,
-       "maximum": 100000000
-      },
-      "seed": {
-       "type": "integer",
-       "default": 0,
-       "minimum": 0,
-       "maximum": 2147483647
-      }
      }
     }
    }
@@ -8228,7 +7480,6 @@
     "expected_output": {},
     "scores": {
      "type": "object",
-     "description": "Named scores, numbers (routers and reward models read them in [0, 1], or rescale them with recipe.score_range). Booleans are stored as 1 and 0.",
      "additionalProperties": {
       "type": "number"
      }
@@ -8241,11 +7492,6 @@
     },
     "metadata": {
      "type": "object",
-     "additionalProperties": {}
-    },
-    "raw": {
-     "type": "object",
-     "description": "Versioned provider objects and mapping provenance. Omitted from record listings and exports unless include_raw is requested.",
      "additionalProperties": {}
     }
    }
@@ -8286,134 +7532,6 @@
       "null"
      ],
      "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
-    }
-   }
-  },
-  "DatasetVersionSummary": {
-   "type": "object",
-   "required": [
-    "version",
-    "state",
-    "created_at",
-    "ready_at",
-    "record_count",
-    "record_count_exact",
-    "kind",
-    "job_id",
-    "eval_id",
-    "provider",
-    "counts"
-   ],
-   "properties": {
-    "version": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "state": {
-     "type": "string",
-     "enum": [
-      "pending",
-      "ready",
-      "superseded"
-     ]
-    },
-    "created_at": {
-     "type": "string",
-     "format": "date-time"
-    },
-    "ready_at": {
-     "anyOf": [
-      {
-       "type": "string",
-       "format": "date-time"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "record_count": {
-     "description": "Total after folding, or null when the version never folded.",
-     "anyOf": [
-      {
-       "type": "integer",
-       "minimum": 0
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "record_count_exact": {
-     "type": "boolean"
-    },
-    "kind": {
-     "type": "string",
-     "enum": [
-      "created",
-      "push",
-      "import",
-      "sync",
-      "score",
-      "filter",
-      "unknown"
-     ]
-    },
-    "job_id": {
-     "description": "The import, sync or filter job that wrote the version, or null.",
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "eval_id": {
-     "description": "The eval whose scores wrote the version, or null.",
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "provider": {
-     "anyOf": [
-      {
-       "type": "string"
-      },
-      {
-       "type": "null"
-      }
-     ]
-    },
-    "counts": {
-     "anyOf": [
-      {
-       "type": "object",
-       "properties": {
-        "new_rows": {
-         "type": "integer",
-         "minimum": 0
-        },
-        "updated_rows": {
-         "type": "integer",
-         "minimum": 0
-        },
-        "written_rows": {
-         "type": "integer",
-         "minimum": 0
-        }
-       }
-      },
-      {
-       "type": "null"
-      }
-     ]
     }
    }
   },
@@ -8498,91 +7616,6 @@
     }
    ]
   },
-  "DecisionAnswer": {
-   "type": "object",
-   "required": [
-    "gold",
-    "predicted",
-    "probabilities",
-    "confidence",
-    "correct"
-   ],
-   "properties": {
-    "gold": {
-     "anyOf": [
-      {
-       "type": "string",
-       "maxLength": 200
-      },
-      {
-       "type": "number"
-      },
-      {
-       "type": "boolean"
-      }
-     ]
-    },
-    "gold_soft": {
-     "type": "number",
-     "description": "Yes/no questions with a soft label: the label itself.",
-     "minimum": 0,
-     "maximum": 1
-    },
-    "predicted": {
-     "anyOf": [
-      {
-       "type": "string",
-       "maxLength": 200
-      },
-      {
-       "type": "number"
-      },
-      {
-       "type": "boolean"
-      }
-     ]
-    },
-    "probabilities": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1
-     }
-    },
-    "confidence": {
-     "type": "number",
-     "minimum": 0,
-     "maximum": 1
-    },
-    "expected": {
-     "type": "number",
-     "description": "Score questions: the expected level index, sum(i * p_i)."
-    },
-    "correct": {
-     "type": "boolean"
-    }
-   }
-  },
-  "DecisionExample": {
-   "type": [
-    "object",
-    "null"
-   ],
-   "default": null,
-   "required": [
-    "answers"
-   ],
-   "properties": {
-    "answers": {
-     "type": "object",
-     "description": "The questions this record answered.",
-     "additionalProperties": {
-      "$ref": "DecisionAnswer"
-     }
-    }
-   }
-  },
   "DecisionHeadReport": {
    "type": "object",
    "required": [
@@ -8627,42 +7660,6 @@
     "mae": {
      "type": "number",
      "description": "Written by: score heads."
-    },
-    "qwk": {
-     "type": [
-      "number",
-      "null"
-     ],
-     "description": "Quadratic weighted kappa of the rounded expected score. Written by: score heads."
-    },
-    "auroc": {
-     "type": [
-      "number",
-      "null"
-     ],
-     "description": "Written by: noul heads."
-    },
-    "nll": {
-     "type": "number",
-     "description": "Negative log-likelihood at the fitted temperature."
-    },
-    "init": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "The head's start: residual (from zero-shot linden-1) or cold (linden-1's logits unused), whichever was better on the selection fold.",
-     "enum": [
-      "residual",
-      "cold",
-      null
-     ]
-    },
-    "zero_shot": {
-     "type": "object",
-     "description": "The same metrics for zero-shot linden-1 on the report fold, as it serves (for comparison).",
-     "properties": {},
-     "additionalProperties": {}
     },
     "macro_f1": {
      "type": [
@@ -8734,365 +7731,6 @@
    },
    "additionalProperties": {}
   },
-  "DecisionQuestionReport": {
-   "type": "object",
-   "required": [
-    "type",
-    "text",
-    "options",
-    "examples",
-    "labels",
-    "training",
-    "calibration"
-   ],
-   "properties": {
-    "type": {
-     "type": "string",
-     "enum": [
-      "choice",
-      "noul",
-      "score"
-     ]
-    },
-    "text": {
-     "type": [
-      "string",
-      "null"
-     ]
-    },
-    "options": {
-     "type": "array",
-     "items": {
-      "type": "string"
-     }
-    },
-    "option_text": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "string"
-     }
-    },
-    "levels": {
-     "type": "array",
-     "description": "Score questions trained from a schema: each level's native value, in order (what the SDKs check a schema's scale against).",
-     "items": {
-      "anyOf": [
-       {
-        "type": "string"
-       },
-       {
-        "type": "number"
-       }
-      ]
-     }
-    },
-    "examples": {
-     "type": "object",
-     "required": [
-      "train",
-      "selection",
-      "report"
-     ],
-     "properties": {
-      "train": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "selection": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "report": {
-       "type": "integer",
-       "minimum": 0
-      }
-     }
-    },
-    "labels": {
-     "type": "object",
-     "required": [
-      "train",
-      "report"
-     ],
-     "properties": {
-      "train": {
-       "type": "object",
-       "additionalProperties": {
-        "type": "integer",
-        "minimum": 0
-       }
-      },
-      "report": {
-       "type": "object",
-       "additionalProperties": {
-        "type": "integer",
-        "minimum": 0
-       }
-      }
-     }
-    },
-    "training": {
-     "type": [
-      "object",
-      "null"
-     ],
-     "required": [
-      "init",
-      "lr",
-      "best_epoch",
-      "epochs_run",
-      "early_stopped",
-      "zero_shot_selection_loss",
-      "selection_loss",
-      "curves"
-     ],
-     "properties": {
-      "init": {
-       "type": "string",
-       "enum": [
-        "residual",
-        "cold"
-       ]
-      },
-      "lr": {
-       "type": [
-        "number",
-        "null"
-       ]
-      },
-      "best_epoch": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "epochs_run": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "patience": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "early_stopped": {
-       "type": "boolean"
-      },
-      "zero_shot_selection_loss": {
-       "type": [
-        "number",
-        "null"
-       ]
-      },
-      "selection_loss": {
-       "type": [
-        "number",
-        "null"
-       ]
-      },
-      "curves": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "required": [
-         "init",
-         "lr",
-         "epochs"
-        ],
-        "properties": {
-         "init": {
-          "type": "string",
-          "enum": [
-           "residual",
-           "cold"
-          ]
-         },
-         "lr": {
-          "type": "number"
-         },
-         "epochs": {
-          "type": "array",
-          "items": {
-           "type": "object",
-           "required": [
-            "epoch",
-            "train_loss",
-            "selection_loss"
-           ],
-           "properties": {
-            "epoch": {
-             "type": "integer",
-             "minimum": 0
-            },
-            "train_loss": {
-             "type": [
-              "number",
-              "null"
-             ]
-            },
-            "selection_loss": {
-             "type": [
-              "number",
-              "null"
-             ]
-            }
-           }
-          }
-         }
-        }
-       }
-      }
-     },
-     "additionalProperties": {}
-    },
-    "calibration": {
-     "type": [
-      "array",
-      "null"
-     ],
-     "description": "Reliability bins on the report fold: equal-width bins of predicted probability, with the mean observed outcome in each.",
-     "items": {
-      "type": "object",
-      "required": [
-       "lo",
-       "hi",
-       "count",
-       "mean_predicted",
-       "mean_observed"
-      ],
-      "properties": {
-       "lo": {
-        "type": "number"
-       },
-       "hi": {
-        "type": "number"
-       },
-       "count": {
-        "type": "integer",
-        "minimum": 0
-       },
-       "mean_predicted": {
-        "type": [
-         "number",
-         "null"
-        ]
-       },
-       "mean_observed": {
-        "type": [
-         "number",
-         "null"
-        ]
-       }
-      }
-     }
-    }
-   },
-   "additionalProperties": {}
-  },
-  "DecisionReport": {
-   "type": "object",
-   "description": "What a decision run trained and how (run-report contract v1, docs/RUN_REPORTS.md). Written by: decision.",
-   "required": [
-    "version",
-    "backbone",
-    "head",
-    "data",
-    "questions"
-   ],
-   "properties": {
-    "version": {
-     "type": "number",
-     "enum": [
-      1
-     ]
-    },
-    "backbone": {
-     "type": "object",
-     "required": [
-      "model",
-      "frozen"
-     ],
-     "properties": {
-      "model": {
-       "type": "string"
-      },
-      "revision": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "serving_revision": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "layer": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "frozen": {
-       "type": "boolean"
-      },
-      "max_seq_len": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      }
-     },
-     "additionalProperties": {}
-    },
-    "head": {
-     "type": "object",
-     "required": [
-      "kind"
-     ],
-     "properties": {
-      "kind": {
-       "type": "string"
-      }
-     },
-     "additionalProperties": {}
-    },
-    "data": {
-     "type": "object",
-     "required": [
-      "records",
-      "skipped"
-     ],
-     "properties": {
-      "records": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "skipped": {
-       "type": "object",
-       "additionalProperties": {
-        "type": "integer",
-        "minimum": 0
-       }
-      }
-     },
-     "additionalProperties": {}
-    },
-    "questions": {
-     "type": "object",
-     "additionalProperties": {
-      "$ref": "DecisionQuestionReport"
-     }
-    }
-   },
-   "additionalProperties": {}
-  },
   "DeleteEnvironmentResponse": {
    "type": "object",
    "required": [
@@ -9108,88 +7746,6 @@
      "type": "boolean"
     }
    }
-  },
-  "DeployedModel": {
-   "type": "object",
-   "description": "A served model (the Cloud API's task record).",
-   "required": [
-    "id",
-    "name"
-   ],
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    },
-    "production_version_id": {
-     "type": [
-      "string",
-      "null"
-     ]
-    }
-   },
-   "additionalProperties": {}
-  },
-  "DeployedModelVersion": {
-   "type": "object",
-   "description": "A version of a served model (the Cloud API's version record: status, adapter, qualification, contract).",
-   "required": [
-    "id",
-    "name"
-   ],
-   "properties": {
-    "id": {
-     "type": "string"
-    },
-    "name": {
-     "type": "string"
-    }
-   },
-   "additionalProperties": {}
-  },
-  "DeploymentIdentity": {
-   "type": "object",
-   "required": [
-    "user_id",
-    "role",
-    "workspace_id",
-    "organization_id",
-    "organization_slug"
-   ],
-   "properties": {
-    "user_id": {
-     "type": "string"
-    },
-    "role": {
-     "type": "string",
-     "description": "`admin` or `member`."
-    },
-    "workspace_id": {
-     "type": "string"
-    },
-    "workspace_name": {
-     "type": [
-      "string",
-      "null"
-     ]
-    },
-    "organization_id": {
-     "type": "string"
-    },
-    "organization_name": {
-     "type": [
-      "string",
-      "null"
-     ]
-    },
-    "organization_slug": {
-     "type": "string",
-     "description": "The organization's slug: served models are `<slug>/<model>`."
-    }
-   },
-   "additionalProperties": {}
   },
   "DeploymentMode": {
    "type": "string",
@@ -9902,44 +8458,6 @@
     "pareto_summary": {
      "$ref": "RouterParetoSummary"
     },
-    "selection_eval_loss": {
-     "type": [
-      "number",
-      "null"
-     ],
-     "description": "Written by: router."
-    },
-    "pareto_curve": {
-     "type": "array",
-     "description": "The quality-vs-cost frontier on the report fold (at most 25 points). Written by: router.",
-     "items": {
-      "$ref": "RouterParetoPoint"
-     }
-    },
-    "candidate_breakdown": {
-     "type": "object",
-     "description": "Written by: router.",
-     "additionalProperties": {
-      "$ref": "RouterCandidateBreakdown"
-     }
-    },
-    "baselines": {
-     "type": [
-      "object",
-      "null"
-     ],
-     "description": "fallback (always the fallback model), router and oracle (the cheapest candidate keeping the fallback's score) on the report fold. Written by: router.",
-     "additionalProperties": {
-      "type": "object",
-      "additionalProperties": {}
-     }
-    },
-    "router": {
-     "$ref": "RouterReport"
-    },
-    "decision": {
-     "$ref": "DecisionReport"
-    },
     "ece": {
      "type": [
       "number",
@@ -10524,24 +9042,6 @@
     }
    }
   },
-  "ExampleMessage": {
-   "type": "object",
-   "required": [
-    "role",
-    "content"
-   ],
-   "properties": {
-    "role": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 40
-    },
-    "content": {
-     "type": "string",
-     "maxLength": 4064
-    }
-   }
-  },
   "ExportResult": {
    "type": "object",
    "required": [
@@ -11001,12 +9501,6 @@
      "description": "Records this import added to the dataset (score updates for existing records add none).",
      "minimum": 0
     },
-    "sync": {
-     "$ref": "SourceSyncStats"
-    },
-    "sync_request": {
-     "$ref": "SourceSyncInvocation"
-    },
     "dropped_count": {
      "type": "integer",
      "description": "Rows that couldn't be imported; `drop_reasons` says why.",
@@ -11274,7 +9768,7 @@
   },
   "IntegrationCredentials": {
    "type": "object",
-   "description": "Write-only: stored encrypted and never returned. Each provider takes its own fields: langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; huggingface `token`; mlflow `token` (optional). Any other field is 422 integration_credentials_invalid.",
+   "description": "Write-only: stored encrypted and never returned. Each provider takes its own fields: langfuse `public_key` + `secret_key`; langsmith, braintrust and wandb `api_key`; posthog `personal_api_key`; phoenix `api_key` (optional); huggingface `token`; mlflow `token` (optional). Any other field is 422 integration_credentials_invalid.",
    "properties": {
     "public_key": {
      "type": "string",
@@ -11288,7 +9782,7 @@
     },
     "api_key": {
      "type": "string",
-     "description": "LangSmith, Braintrust or W&B API key.",
+     "description": "LangSmith, Braintrust or W&B API key; Phoenix API key (optional).",
      "minLength": 1
     },
     "personal_api_key": {
@@ -11310,6 +9804,7 @@
     "langsmith",
     "braintrust",
     "posthog",
+    "phoenix",
     "huggingface",
     "wandb",
     "mlflow"
@@ -12823,41 +11318,6 @@
     }
    }
   },
-  "PromoteModelVersion": {
-   "type": "object",
-   "required": [
-    "version_id"
-   ],
-   "properties": {
-    "version_id": {
-     "type": "string",
-     "description": "The version's name or id.",
-     "minLength": 1,
-     "maxLength": 256
-    }
-   }
-  },
-  "PublishModelVersion": {
-   "type": "object",
-   "required": [
-    "artifact"
-   ],
-   "properties": {
-    "artifact": {
-     "type": "string",
-     "description": "The grad artifact to publish: `name@version`.",
-     "minLength": 1,
-     "maxLength": 256
-    },
-    "name": {
-     "type": "string",
-     "description": "Version name. Defaults to the artifact's.",
-     "minLength": 1,
-     "maxLength": 128,
-     "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
-    }
-   }
-  },
   "PushDatasetFormat": {
    "type": "string",
    "description": "Format of the staged upload (`jsonl` or `jsonl.gz`); only valid with `upload_id`. Defaults to auto-detection via gzip magic bytes.",
@@ -13061,18 +11521,8 @@
      "type": "number",
      "exclusiveMinimum": 0
     },
-    "candidates": {
-     "type": "array",
-     "description": "RouterRecipe: the candidate models the router chooses between (default: those scored in your records).",
-     "items": {
-      "type": "string",
-      "minLength": 1,
-      "maxLength": 160
-     }
-    },
     "models": {
      "type": "array",
-     "description": "RouterRecipe: deprecated alias of candidates (the same list; sending both with different values is a 422).",
      "items": {
       "type": "string",
       "minLength": 1,
@@ -13083,13 +11533,6 @@
      "type": "number",
      "minimum": 0,
      "maximum": 0.5
-    },
-    "score_range": {
-     "type": "array",
-     "description": "RouterRecipe: the [min, max] your router scores use, for example [1, 5] or [1, 10]. Scores must lie in it and are rescaled to [0, 1] as (score - min) / (max - min). Default [0, 1].",
-     "items": {
-      "type": "number"
-     }
     },
     "context_text": {
      "type": "string",
@@ -13159,41 +11602,9 @@
      "description": "EmbeddingRecipe: text prepended to every positive and negative document before tokenization.",
      "maxLength": 512
     },
-    "questions": {
-     "type": "object",
-     "description": "DecisionModelRecipe: the questions to train (at most 64), in SystemOne's shape: `{name: {type: choice|noul|score, instructions?, criteria}}` (choice criteria name the options; score criteria list the ordered levels; noul criteria may describe true and false). Every SDK's `DecisionModelRecipe(schema=...)` sends them from your schema. Records without their own `questions` are asked these, and `expected_output` keys are the question names; answers are checked against them at plan time.",
-     "additionalProperties": {
-      "type": "object",
-      "required": [
-       "type"
-      ],
-      "properties": {
-       "type": {
-        "type": "string",
-        "enum": [
-         "choice",
-         "noul",
-         "score"
-        ]
-       },
-       "instructions": {},
-       "criteria": {},
-       "levels": {
-        "type": "array",
-        "description": "score only: each level's native value in level order, as your schema gives them (a bounded int's [1, 2, 3], ordinal strings). Labels map to levels by value, and the trained model's contract carries them so the SDKs map answers back.",
-        "items": {
-         "type": [
-          "string",
-          "number"
-         ]
-        }
-       }
-      }
-     }
-    },
     "max_seq_len": {
      "type": "integer",
-     "description": "EmbeddingRecipe: maximum token length per text (capped at the encoder's context window). RouterRecipe: prompt tokens the router reads, keeping the last ones (default 8192). DecisionModelRecipe: maximum tokens of one question's prompt (default 8192); longer records are skipped.",
+     "description": "EmbeddingRecipe: maximum token length per text (capped at the encoder's context window).",
      "minimum": 16,
      "maximum": 32768
     },
@@ -13970,123 +12381,6 @@
     }
    ]
   },
-  "RouterCandidateBreakdown": {
-   "type": "object",
-   "required": [
-    "routed_share",
-    "routed_count",
-    "mean_quality",
-    "routed_quality",
-    "mean_cost_usd",
-    "mean_predicted_prob",
-    "temperature",
-    "ece"
-   ],
-   "properties": {
-    "routed_share": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "routed_count": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "mean_quality": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "routed_quality": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "mean_cost_usd": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "mean_predicted_prob": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "temperature": {
-     "type": "number"
-    },
-    "ece": {
-     "type": [
-      "number",
-      "null"
-     ]
-    }
-   },
-   "additionalProperties": {}
-  },
-  "RouterExample": {
-   "type": [
-    "object",
-    "null"
-   ],
-   "default": null,
-   "required": [
-    "scores",
-    "probabilities",
-    "pick",
-    "oracle",
-    "quality_kept",
-    "cheaper"
-   ],
-   "properties": {
-    "scores": {
-     "type": "object",
-     "description": "Each candidate's recorded score (the label); a candidate left out was not scored and was masked.",
-     "additionalProperties": {
-      "type": "number"
-     }
-    },
-    "probabilities": {
-     "type": "object",
-     "description": "Calibrated predicted success probability per candidate.",
-     "additionalProperties": {
-      "type": "number",
-      "minimum": 0,
-      "maximum": 1
-     }
-    },
-    "pick": {
-     "type": "string",
-     "description": "The candidate the router picks at the run's threshold or lambda."
-    },
-    "oracle": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "The cheapest candidate keeping the fallback's score (null unless every candidate was scored)."
-    },
-    "quality_kept": {
-     "type": [
-      "boolean",
-      "null"
-     ],
-     "description": "scores[pick] >= scores[fallback] (null when either is unscored)."
-    },
-    "cheaper": {
-     "type": [
-      "boolean",
-      "null"
-     ],
-     "description": "The pick costs less than the fallback (null without prices)."
-    }
-   }
-  },
   "RouterModelSummary": {
    "type": "object",
    "required": [
@@ -14115,63 +12409,6 @@
      "minimum": 0
     }
    }
-  },
-  "RouterParetoPoint": {
-   "type": "object",
-   "required": [
-    "routed_quality",
-    "quality_drop",
-    "offload_rate",
-    "cost_savings_pct"
-   ],
-   "properties": {
-    "policy": {
-     "type": "string"
-    },
-    "lambda": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "threshold": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "routed_quality": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "quality_drop": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "offload_rate": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "cost_savings_pct": {
-     "type": [
-      "number",
-      "null"
-     ]
-    },
-    "routed_shares": {
-     "type": "object",
-     "additionalProperties": {
-      "type": "number"
-     }
-    }
-   },
-   "additionalProperties": {}
   },
   "RouterParetoSummary": {
    "type": "object",
@@ -14359,326 +12596,6 @@
      ]
     }
    }
-  },
-  "RouterReport": {
-   "type": "object",
-   "description": "What a router run trained and how (run-report contract v1, docs/RUN_REPORTS.md). Written by: router.",
-   "required": [
-    "version",
-    "backbone",
-    "head",
-    "data",
-    "training",
-    "calibration"
-   ],
-   "properties": {
-    "version": {
-     "type": "number",
-     "enum": [
-      1
-     ]
-    },
-    "backbone": {
-     "type": "object",
-     "required": [
-      "model",
-      "frozen"
-     ],
-     "properties": {
-      "model": {
-       "type": "string"
-      },
-      "revision": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "serving_revision": {
-       "type": [
-        "string",
-        "null"
-       ]
-      },
-      "layer": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "frozen": {
-       "type": "boolean"
-      },
-      "max_seq_len": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      }
-     },
-     "additionalProperties": {}
-    },
-    "head": {
-     "type": "object",
-     "required": [
-      "kind"
-     ],
-     "properties": {
-      "kind": {
-       "type": "string"
-      }
-     },
-     "additionalProperties": {}
-    },
-    "data": {
-     "type": "object",
-     "required": [
-      "records",
-      "prompts",
-      "skipped",
-      "masked_pairs",
-      "complete_report_prompts"
-     ],
-     "properties": {
-      "records": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "prompts": {
-       "type": "object",
-       "required": [
-        "train",
-        "selection",
-        "report"
-       ],
-       "properties": {
-        "train": {
-         "type": "integer",
-         "minimum": 0
-        },
-        "selection": {
-         "type": "integer",
-         "minimum": 0
-        },
-        "report": {
-         "type": "integer",
-         "minimum": 0
-        }
-       }
-      },
-      "skipped": {
-       "type": "object",
-       "description": "Records dropped by reason: no_prompt, unscored (no usable score), not_a_candidate (scores only for other models).",
-       "additionalProperties": {
-        "type": "integer",
-        "minimum": 0
-       }
-      },
-      "masked_pairs": {
-       "type": "integer",
-       "description": "(prompt, candidate) pairs without a score: masked out of the loss, not failures.",
-       "minimum": 0
-      },
-      "complete_report_prompts": {
-       "type": "integer",
-       "minimum": 0
-      }
-     },
-     "additionalProperties": {}
-    },
-    "training": {
-     "type": "object",
-     "required": [
-      "lr_grid",
-      "lr",
-      "best_epoch",
-      "epochs_run",
-      "early_stopped",
-      "curves"
-     ],
-     "properties": {
-      "lr_grid": {
-       "type": "array",
-       "items": {
-        "type": "number"
-       }
-      },
-      "lr": {
-       "type": [
-        "number",
-        "null"
-       ]
-      },
-      "best_epoch": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "epochs_run": {
-       "type": "integer",
-       "minimum": 0
-      },
-      "max_epochs": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "patience": {
-       "type": [
-        "integer",
-        "null"
-       ],
-       "minimum": 0
-      },
-      "early_stopped": {
-       "type": "boolean"
-      },
-      "curves": {
-       "type": "array",
-       "items": {
-        "type": "object",
-        "required": [
-         "lr",
-         "epochs"
-        ],
-        "properties": {
-         "lr": {
-          "type": "number"
-         },
-         "epochs": {
-          "type": "array",
-          "items": {
-           "type": "object",
-           "required": [
-            "epoch",
-            "train_loss",
-            "selection_loss"
-           ],
-           "properties": {
-            "epoch": {
-             "type": "integer",
-             "minimum": 0
-            },
-            "train_loss": {
-             "type": [
-              "number",
-              "null"
-             ]
-            },
-            "selection_loss": {
-             "type": [
-              "number",
-              "null"
-             ]
-            }
-           }
-          }
-         }
-        }
-       }
-      }
-     },
-     "additionalProperties": {}
-    },
-    "calibration": {
-     "type": [
-      "object",
-      "null"
-     ],
-     "required": [
-      "all",
-      "candidates"
-     ],
-     "properties": {
-      "all": {
-       "type": "array",
-       "description": "Reliability bins on the report fold: equal-width bins of predicted probability, with the mean observed outcome in each.",
-       "items": {
-        "type": "object",
-        "required": [
-         "lo",
-         "hi",
-         "count",
-         "mean_predicted",
-         "mean_observed"
-        ],
-        "properties": {
-         "lo": {
-          "type": "number"
-         },
-         "hi": {
-          "type": "number"
-         },
-         "count": {
-          "type": "integer",
-          "minimum": 0
-         },
-         "mean_predicted": {
-          "type": [
-           "number",
-           "null"
-          ]
-         },
-         "mean_observed": {
-          "type": [
-           "number",
-           "null"
-          ]
-         }
-        }
-       }
-      },
-      "candidates": {
-       "type": "object",
-       "additionalProperties": {
-        "type": "array",
-        "description": "Reliability bins on the report fold: equal-width bins of predicted probability, with the mean observed outcome in each.",
-        "items": {
-         "type": "object",
-         "required": [
-          "lo",
-          "hi",
-          "count",
-          "mean_predicted",
-          "mean_observed"
-         ],
-         "properties": {
-          "lo": {
-           "type": "number"
-          },
-          "hi": {
-           "type": "number"
-          },
-          "count": {
-           "type": "integer",
-           "minimum": 0
-          },
-          "mean_predicted": {
-           "type": [
-            "number",
-            "null"
-           ]
-          },
-          "mean_observed": {
-           "type": [
-            "number",
-            "null"
-           ]
-          }
-         }
-        }
-       }
-      }
-     }
-    }
-   },
-   "additionalProperties": {}
   },
   "RouterSessionSkew": {
    "type": "object",
@@ -15117,100 +13034,6 @@
     "tail_cursor": {
      "type": "string",
      "description": "Cursor after the newest event returned so far; pass it back as `cursor` to poll for later events."
-    }
-   }
-  },
-  "RunExample": {
-   "type": "object",
-   "description": "One held-out example with the trained model's prediction (router and decision runs), bounded in size: long messages are shortened.",
-   "required": [
-    "id",
-    "record_id",
-    "fold",
-    "messages"
-   ],
-   "properties": {
-    "id": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 64
-    },
-    "record_id": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "maxLength": 512
-    },
-    "session_id": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "default": null,
-     "maxLength": 512
-    },
-    "fold": {
-     "type": "string",
-     "enum": [
-      "report",
-      "selection"
-     ]
-    },
-    "messages": {
-     "type": "array",
-     "maxItems": 24,
-     "items": {
-      "$ref": "ExampleMessage"
-     }
-    },
-    "truncated": {
-     "type": "boolean",
-     "description": "Messages were dropped or shortened to fit the bounds.",
-     "default": false
-    },
-    "router": {
-     "$ref": "RouterExample"
-    },
-    "decision": {
-     "$ref": "DecisionExample"
-    }
-   }
-  },
-  "RunExamplesPage": {
-   "type": "object",
-   "required": [
-    "run_id",
-    "available",
-    "total",
-    "data",
-    "next_cursor"
-   ],
-   "properties": {
-    "run_id": {
-     "type": "string"
-    },
-    "available": {
-     "type": "boolean",
-     "description": "Whether the run recorded examples: false for other recipes, unfinished runs and runs from before examples existed."
-    },
-    "total": {
-     "type": "integer",
-     "description": "Examples matching the filters (all pages).",
-     "minimum": 0
-    },
-    "data": {
-     "type": "array",
-     "items": {
-      "$ref": "RunExample"
-     }
-    },
-    "next_cursor": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "description": "Pass back as `cursor` for the next page; null on the last page (every list endpoint)."
     }
    }
   },
@@ -16040,6 +13863,7 @@
         "langsmith",
         "braintrust",
         "posthog",
+        "phoenix",
         "gradiated"
        ]
       },
@@ -16095,7 +13919,7 @@
     },
     "version_interval": {
      "type": "integer",
-     "description": "Legacy scheduled-worker publish interval in seconds. Current workers publish their changes on every sync.",
+     "description": "Seconds between the dataset versions scheduled syncs commit (0: every sync).",
      "minimum": 0
     },
     "pending_records": {
@@ -16158,11 +13982,6 @@
      "format": "date-time",
      "description": "When the last successful sync finished."
     },
-    "reconciliation_seconds": {
-     "type": "integer",
-     "description": "How far back incremental syncs periodically reread time-ordered streams. Zero for providers with change cursors.",
-     "minimum": 0
-    },
     "last_sync": {
      "description": "The most recent sync, running or finished.",
      "anyOf": [
@@ -16184,59 +14003,12 @@
     }
    }
   },
-  "SourceManifest": {
-   "type": "object",
-   "description": "Import a completed Langfuse blob export. Stage its JSON manifest and data files through POST /v1/uploads with purpose dataset_import. Repeat the same manifest to continue a bounded batch.",
-   "required": [
-    "key",
-    "upload_id",
-    "files"
-   ],
-   "properties": {
-    "key": {
-     "type": "string",
-     "description": "The original Langfuse manifest object key.",
-     "minLength": 1,
-     "maxLength": 1024
-    },
-    "upload_id": {
-     "type": "string",
-     "pattern": "^[0-9a-f]{64}$"
-    },
-    "files": {
-     "type": "array",
-     "description": "Staged uploads of the manifest's nonempty enriched observation and score files, matched by exact object key.",
-     "maxItems": 16,
-     "items": {
-      "$ref": "SourceManifestFile"
-     }
-    }
-   }
-  },
-  "SourceManifestFile": {
-   "type": "object",
-   "required": [
-    "key",
-    "upload_id"
-   ],
-   "properties": {
-    "key": {
-     "type": "string",
-     "minLength": 1,
-     "maxLength": 1024
-    },
-    "upload_id": {
-     "type": "string",
-     "pattern": "^[0-9a-f]{64}$"
-    }
-   }
-  },
   "SourceProvider": {
    "type": "object",
    "properties": {
     "kind": {
      "type": "string",
-     "description": "One of langfuse, langsmith, braintrust, posthog, gradiated; anything else is 422 source_provider_unsupported. Optional with `integration` (the integration's provider); one of the two is required.",
+     "description": "One of langfuse, langsmith, braintrust, posthog, phoenix, gradiated; anything else is 422 source_provider_unsupported. Optional with `integration` (the integration's provider); one of the two is required.",
      "minLength": 1,
      "maxLength": 40
     },
@@ -16252,7 +14024,7 @@
       "string",
       "null"
      ],
-     "description": "The provider project to read. Required for braintrust (project id or name) and posthog (numeric project id); optional elsewhere (LangSmith project).",
+     "description": "The provider project to read. Required for braintrust (project id or name) and posthog (numeric project id); optional elsewhere (LangSmith project, Phoenix project).",
      "minLength": 1,
      "maxLength": 200
     },
@@ -16314,113 +14086,6 @@
       "null"
      ],
      "format": "date-time"
-    },
-    "sync": {
-     "$ref": "SourceSyncStats"
-    }
-   }
-  },
-  "SourceSyncInvocation": {
-   "type": "object",
-   "required": [
-    "disposition",
-    "retry_after_seconds"
-   ],
-   "properties": {
-    "disposition": {
-     "type": "string",
-     "enum": [
-      "queued",
-      "active",
-      "reused"
-     ]
-    },
-    "retry_after_seconds": {
-     "type": [
-      "integer",
-      "null"
-     ],
-     "exclusiveMinimum": 0
-    }
-   }
-  },
-  "SourceSyncStats": {
-   "type": "object",
-   "required": [
-    "fetched_traces",
-    "fetched_scores",
-    "new_rows",
-    "updated_rows",
-    "filtered_rows",
-    "deferred_rows",
-    "sampled_out_rows",
-    "capped_rows",
-    "error_count",
-    "from",
-    "to",
-    "reconciled_from",
-    "has_more"
-   ],
-   "properties": {
-    "fetched_traces": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "fetched_scores": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "new_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "updated_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "filtered_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "deferred_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "sampled_out_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "capped_rows": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "error_count": {
-     "type": "integer",
-     "minimum": 0
-    },
-    "from": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "format": "date-time"
-    },
-    "to": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "format": "date-time"
-    },
-    "reconciled_from": {
-     "type": [
-      "string",
-      "null"
-     ],
-     "format": "date-time"
-    },
-    "has_more": {
-     "type": "boolean"
     }
    }
   },
@@ -16490,25 +14155,8 @@
    "properties": {
     "full": {
      "type": "boolean",
-     "description": "Rescan the entire provider history using the same merge rules, applying the source's current filters and sample rate to every record it rereads. A record that no longer matches is hidden in the new version; a missing provider object does not remove a dataset record.",
+     "description": "Rebuild the dataset from the provider as a new version (ignores the stored watermark).",
      "default": false
-    },
-    "from": {
-     "type": "string",
-     "format": "date-time",
-     "description": "Repair events with provider query timestamps at or after this time. Requires to; does not move the forward checkpoint."
-    },
-    "to": {
-     "type": "string",
-     "format": "date-time",
-     "description": "Exclusive end of a repair range. Requires from."
-    },
-    "replay": {
-     "type": "boolean",
-     "description": "Remap raw provider objects stored in the dataset without fetching them from the provider."
-    },
-    "manifest": {
-     "$ref": "SourceManifest"
     }
    }
   },
@@ -17872,7 +15520,7 @@
       "string",
       "null"
      ],
-     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request.",
+     "description": "The provider's base URL (https). Defaults to its public host: https://cloud.langfuse.com, https://api.smith.langchain.com, https://api.braintrust.dev, https://us.posthog.com, https://huggingface.co, https://api.wandb.ai. Required for phoenix (your Phoenix Cloud space URL or self-hosted Phoenix) and mlflow (the tracking URI). Credentials are only ever sent to this host. Null resets it to the provider's public host. Changing the host of an integration that holds credentials needs every credential again, in this request.",
      "maxLength": 2048
     },
     "credentials": {
@@ -17882,7 +15530,7 @@
   },
   "UpdateSourceRequest": {
    "type": "object",
-   "description": "Fields left out keep their value. Changes apply from the next sync. A full rescan merges provider history with the new settings.",
+   "description": "Fields left out keep their value. Changes apply from the next sync; traces already synced stay (a full sync rebuilds the dataset with the new settings).",
    "properties": {
     "filters": {
      "type": "object",
@@ -17909,7 +15557,7 @@
       "integer",
       "null"
      ],
-     "description": "At most this many new visible records per sync. A capped batch stays at its current checkpoint and can continue on a later sync. Feedback on existing visible records does not count. Null: no cap.",
+     "description": "At most this many new traces per sync; the rest are not synced (the sync's drop reasons count them). Feedback on traces already synced always lands. Null: no cap.",
      "minimum": 1,
      "maximum": 1000000000
     },
@@ -17918,13 +15566,13 @@
       "integer",
       "null"
      ],
-     "description": "At most this many new visible records per UTC day. A capped batch stays at its current checkpoint and can continue on a later sync. Feedback on existing visible records does not count. Null: no cap.",
+     "description": "At most this many new traces per UTC day; the rest are not synced (the sync's drop reasons count them). Feedback on traces already synced always lands. Null: no cap.",
      "minimum": 1,
      "maximum": 1000000000
     },
     "version_interval": {
      "type": "integer",
-     "description": "Legacy scheduled-worker publish interval in seconds (default 900). Current source workers publish changes together with their checkpoint on every sync.",
+     "description": "Seconds between the dataset versions scheduled syncs commit (default 900). A scheduled sync may fetch every minute; its parts wait, staged, until the interval has passed or enough records are waiting, so a busy source doesn't add a version a minute. 0: every sync commits. Manual and full syncs always commit, and so does removing the schedule or the source, or the source pausing.",
      "minimum": 0,
      "maximum": 604800
     }

@@ -161,3 +161,12 @@ The page embeds private trace content, so it is written to `.agents/runtime/lear
 - Read-after-write consistency for the scratchpad does not emerge from SFT on these traces. A simulator meant for RL would need explicit state or synthetic write/read pairs.
 
 Reproduce: `python build_dataset.py --shard-stride 8 --max-convs 1100`, then `python train.py` with the Grad SDK and `AI_GATEWAY_GRADIATED_API_KEY` from `.env`. Run output goes to `.agents/runtime/learning-env/`, which is ignored.
+
+Long traces ([explainer.html](explainer.html)): `build_dataset.py --mode truncate` (A) keeps every run and lets `tr.render` cut it at 32,768 tokens. The response crossing the cut is masked, later ones are dropped. `--mode windows` (B) splits each run into windows of at most ~33k estimated tokens (~29.8k rendered). Each later window restarts with the task prompt plus up to 8k estimated tokens of carried pairs, at weight 0, so every response is trained once. On 80 long runs it trained 99.3% of responses. Runs are filtered, sampled and split before formatting, so A and B built from the same runs share a split. `train.py --eval-dataset` scores both on the same held-out windows, and logs `eval_pos/early_nll` and `eval_pos/late_nll`. Pilot, long runs only:
+
+```
+python build_dataset.py --mode truncate --min-est 30001 --max-convs 2200
+python build_dataset.py --mode windows  --min-est 30001 --max-convs 2200
+python train.py --dataset .agents/runtime/learning-env/dataset-truncate --eval-dataset .agents/runtime/learning-env/dataset-windows
+python train.py --dataset .agents/runtime/learning-env/dataset-windows
+```

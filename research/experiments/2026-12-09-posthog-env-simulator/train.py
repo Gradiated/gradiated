@@ -37,6 +37,7 @@ EVAL_EVERY_EPOCH = 0.2
 PRICE_PER_TOKEN = 0.30 / 1e6
 HEADROOM = 1.30
 GEN_N, GEN_MAX_TOKENS, GEN_MAX_GT_CHARS = 24, 384, 1100
+SEQ_EST = 36_000  # tr.render cuts a sequence at 32,768 tokens, about 36k estimated
 RENDER_BATCH = 16
 
 CATEGORY = {
@@ -114,13 +115,14 @@ def render_all(tr, convs: list[dict], log) -> dict:
             spans = []
             for k, (a, b) in enumerate(isl):
                 t = turns[k]
-                cut = rd.truncated and k == len(isl) - 1
+                cut = rd.truncated and k == len(isl) - 1 and b == len(toks)  # only a response running into the cut
                 kept = not t["mask"] and not cut
                 stats["turns_rendered"] += 1
                 stats["supervisable_tokens"] += b - a
-                if t["mask"]:
-                    stats["masked_truncated_turns"] += 1
-                    stats["masked_truncated_tokens"] += b - a
+                if t["mask"]:  # truncated by the harness, or carried context in a later window
+                    kind = "carried" if t.get("reason") == "carried" else "masked_truncated"
+                    stats[f"{kind}_turns"] += 1
+                    stats[f"{kind}_tokens"] += b - a
                 elif cut:
                     stats["masked_seqcut_turns"] += 1
                     stats["masked_seqcut_tokens"] += b - a
@@ -209,7 +211,8 @@ def evaluate(tr, eval_convs: list[dict], top_tools: list[str]) -> dict:
                 if not kept:
                     continue
                 s = -sum(lp[a:b])
-                for key in ("all", f"tool:{label}", f"cat:{category(label)}"):
+                pos = "pos:late" if c.get("window", 0) else "pos:early"  # late = a later window, history partly carried
+                for key in ("all", f"tool:{label}", f"cat:{category(label)}", pos):
                     nll[key] += s
                     cnt[key] += b - a
     out = {"eval/nll": nll["all"] / cnt["all"], "eval/tokens": cnt["all"]}
@@ -224,6 +227,9 @@ def evaluate(tr, eval_convs: list[dict], top_tools: list[str]) -> dict:
         if cnt[k]:
             out[f"eval_cat/{cat}_nll"] = nll[k] / cnt[k]
             out[f"eval_cat/{cat}_ppl"] = math.exp(nll[k] / cnt[k])
+    for pos in ("early", "late"):
+        if cnt[f"pos:{pos}"]:
+            out[f"eval_pos/{pos}_nll"] = nll[f"pos:{pos}"] / cnt[f"pos:{pos}"]
     return out
 
 
@@ -356,6 +362,8 @@ def closed_loop(tr, eval_convs: list[dict], tag: str) -> list[dict]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=str(DATASET))
+    ap.add_argument("--eval-dataset", default=None, help="eval split from another build of the same runs (e.g. windows), "
+                                                         "to score A and B on the same held-out sequences")
     ap.add_argument("--run-dir", default=None)
     ap.add_argument("--dry-run", action="store_true", help="render and report stats, then close without training")
     args = ap.parse_args()
@@ -372,13 +380,13 @@ def main() -> None:
         logf.flush()
 
     metrics_f = open(run_dir / "metrics.jsonl", "a")
-    train, evals = load(ds / "train.jsonl"), load(ds / "eval.jsonl")
+    train, evals = load(ds / "train.jsonl"), load(Path(args.eval_dataset or ds) / "eval.jsonl")
     assert not ({c["team"] for c in train} & {c["team"] for c in evals}), "team leakage"
 
-    # Budget from estimated tokens (conservative chars/3): train twice, every eval pass, generation.
+    # Budget from estimated tokens (conservative chars/3, capped at a rendered sequence): train twice, every eval pass, generation.
     n_eval_passes = 1 + round(EPOCHS / EVAL_EVERY_EPOCH)
-    t_train = sum(c["est_tokens"] for c in train)
-    t_eval = sum(c["est_tokens"] for c in evals)
+    t_train = sum(min(c["est_tokens"], SEQ_EST) for c in train)
+    t_eval = sum(min(c["est_tokens"], SEQ_EST) for c in evals)
     t_gen = 2 * (GEN_N + 12) * 20_000
     literal = HEADROOM * EPOCHS * (t_train + t_eval) * PRICE_PER_TOKEN
     planned = (EPOCHS * t_train + n_eval_passes * t_eval + t_gen) * PRICE_PER_TOKEN

@@ -13,7 +13,11 @@ trainer render later maps loss islands to turns and zeroes masked ones.
 
 Output (ignored, private): .agents/runtime/learning-env/dataset/{train,eval}.jsonl, meta.json
 
-Usage: python build_dataset.py [--archive DIR] [--out DIR] [--shard-stride 8] [--workers 16]
+Modes (see explainer.html): spec = Filter #1, runs <= ~30k est. tokens trained whole; truncate (A) = every
+run, cut at 32,768 by tr.render; windows (B) = every run split into windows, each later one restarting with
+the task prompt + ~8k tokens of carried history (weight 0). Same runs in -> same team split in every mode.
+
+Usage: python build_dataset.py [--mode spec|truncate|windows] [--min-est N] [--out DIR] [--shard-stride 8]
 """
 from __future__ import annotations
 
@@ -54,7 +58,9 @@ REMINDER = re.compile(r"\s*<system-reminder>.*?</system-reminder>\s*", re.S)
 HARNESS_USER_TEXT = {"Tool loaded."}
 THINK_TAG = re.compile(r"</?think>")
 CHARS_PER_TOKEN = 3.0  # conservative estimate; calibrated against tr.render in train.py
-MAX_EST_TOKENS = 30_000
+MAX_EST_TOKENS = 30_000  # Filter #1 limit
+WINDOW_EST = 33_000  # windows mode: window budget, about 29.8k rendered tokens, so tr.render never cuts one
+CARRY_EST = 8_000  # windows mode: recent history carried into each later window, as no-loss context
 
 
 def strip_reminders(text: str) -> str:
@@ -170,6 +176,47 @@ def process_shard(path: str) -> list[dict]:
     return out
 
 
+def windows(conv: dict, budget: float = WINDOW_EST, carry: float = CARRY_EST) -> list[dict]:
+    """Option B: split a run into consecutive windows of whole call/response pairs. A window after the
+    first restarts with the task prompt plus the most recent pairs (<= carry) as no-loss context, so
+    each response is trained once. A pair that cannot fit even in an empty window is dropped."""
+    msgs, turns = conv["messages"], conv["turns"]
+    est = lambda text: len(text) / CHARS_PER_TOKEN + 8  # noqa: E731 - same estimate as est_tokens
+    pair = [est(msgs[1 + 2 * k]["content"]) + est(msgs[2 + 2 * k]["content"]) for k in range(len(turns))]
+    first = msgs[1]["content"]
+    cut = first.rfind("[AGENT_TOOL_CALL")
+    head = first[:cut].rstrip() if cut > 0 else ""  # the [END_USER] task prompt before call #1
+    head_tok, sys_tok = est(head) if head else 0.0, est(msgs[0]["content"])
+    out, cur = [], None
+    for k in range(len(turns)):
+        if cur and cur["tok"] + pair[k] <= budget:
+            cur["train"].append(k)
+            cur["tok"] += pair[k]
+            continue
+        if cur:
+            out.append(cur)
+        back, c = [], 0.0
+        for j in range(k - 1, 0, -1):  # most recent whole pairs before k (pair 0 holds the task prompt)
+            if c + pair[j] > carry:
+                break
+            back.insert(0, j)
+            c += pair[j]
+        opts = [([], sys_tok)] if k == 0 else [(back, sys_tok + head_tok + c), ([], sys_tok + head_tok)]
+        cur = next(({"carry": b, "train": [k], "tok": t + pair[k]} for b, t in opts if t + pair[k] <= budget), None)
+    if cur:
+        out.append(cur)
+    recs = []
+    for i, w in enumerate(out):
+        m = [msgs[0]]
+        for n, k in enumerate(w["carry"] + w["train"]):
+            user = msgs[1 + 2 * k]["content"]
+            m += [{"role": "user", "content": head + "\n\n" + user if n == 0 and k > 0 and head else user}, msgs[2 + 2 * k]]
+        t = [{**turns[k], "k": k, "mask": True, "reason": "carried"} for k in w["carry"]] + [{**turns[k], "k": k} for k in w["train"]]
+        recs.append({**conv, "task_run_id": f"{conv['task_run_id']}#w{i}", "source_run": conv["task_run_id"], "window": i,
+                     "messages": m, "turns": t, "est_tokens": int(w["tok"]), "chars": sum(len(x["content"]) for x in m)})
+    return recs
+
+
 def h(*parts) -> int:
     return int(hashlib.sha256("|".join([SEED, *map(str, parts)]).encode()).hexdigest()[:16], 16)
 
@@ -193,10 +240,15 @@ def split_by_team(convs: list[dict], eval_frac: float) -> set[str]:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--archive", default=ARCHIVE)
-    ap.add_argument("--out", default=str(OUT))
+    ap.add_argument("--out", default=None, help="default: dataset (spec) or dataset-<mode>")
+    ap.add_argument("--mode", choices=("spec", "truncate", "windows"), default="spec",
+                    help="spec: runs <= ~30k est. tokens, whole (Filter #1); truncate (A): every run, cut at "
+                         "32,768 by tr.render; windows (B): every run split into windows with carry-over")
+    ap.add_argument("--min-est", type=int, default=0, help="only runs with at least this many est. tokens (30001 = long runs)")
+    ap.add_argument("--carry", type=int, default=CARRY_EST, help="windows mode: est. tokens of recent history carried")
     ap.add_argument("--shard-stride", type=int, default=8, help="use shards with index %% stride == 0 from every day")
     ap.add_argument("--workers", type=int, default=16)
-    ap.add_argument("--max-convs", type=int, default=2200, help="sample this many eligible conversations")
+    ap.add_argument("--max-convs", type=int, default=2200, help="sample this many eligible runs")
     ap.add_argument("--eval-frac", type=float, default=0.10)
     args = ap.parse_args()
 
@@ -217,20 +269,25 @@ def main() -> None:
     # Literal <think> tags in a tool output read as reasoning to the Qwen template (thinking="off" refuses them).
     think_tagged = [c for c in all_convs if any(THINK_TAG.search(m["content"]) for m in c["messages"])]
     tagged_ids = {c["task_run_id"] for c in think_tagged}
-    eligible = [c for c in all_convs if c["est_tokens"] <= MAX_EST_TOKENS and c["task_run_id"] not in tagged_ids]
+    # Filter, sample and split whole runs before formatting, so every mode built from the same runs has the same split.
+    max_est = MAX_EST_TOKENS if args.mode == "spec" else float("inf")
+    eligible = [c for c in all_convs if args.min_est <= c["est_tokens"] <= max_est and c["task_run_id"] not in tagged_ids]
     eligible.sort(key=lambda c: h("conv", c["task_run_id"]))
     sample = eligible[: args.max_convs]
     eval_teams = split_by_team(sample, args.eval_frac)
-    out = Path(args.out)
+    out = Path(args.out) if args.out else (OUT if args.mode == "spec" else OUT.with_name(f"dataset-{args.mode}"))
     out.mkdir(parents=True, exist_ok=True)
     counts = {}
     for name, keep in (("train", lambda c: c["team"] not in eval_teams), ("eval", lambda c: c["team"] in eval_teams)):
-        rows = [c for c in sample if keep(c)]
+        runs = [c for c in sample if keep(c)]
+        rows = [w for c in runs for w in windows(c, carry=args.carry)] if args.mode == "windows" else runs
         with open(out / f"{name}.jsonl", "w") as f:
             for c in rows:
                 f.write(json.dumps(c, ensure_ascii=False) + "\n")
         counts[name] = {
-            "convs": len(rows),
+            "runs": len(runs),
+            "sequences": len(rows),
+            "runs_without_windows": len(runs) - len({c.get("source_run", c["task_run_id"]) for c in rows}),  # task prompt alone too big
             "teams": len({c["team"] for c in rows}),
             "turns": sum(len(c["turns"]) for c in rows),
             "masked_turns": sum(t["mask"] for c in rows for t in c["turns"]),
@@ -244,7 +301,10 @@ def main() -> None:
         "shards_read": len(shards),
         "shard_stride": args.shard_stride,
         "runs_read": len(all_convs),
-        "runs_eligible_le_30k_est": len(eligible),
+        "mode": args.mode,
+        "min_est": args.min_est,
+        "carry": args.carry if args.mode == "windows" else None,
+        "runs_eligible": len(eligible),
         "runs_excluded_think_tags": len(think_tagged),
         "est_token_pctl_all_runs": {q: est[int(q * (len(est) - 1))] for q in (0.1, 0.25, 0.5, 0.75, 0.9)},
         "sampled": len(sample),

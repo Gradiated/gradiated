@@ -94,7 +94,7 @@
   font-size: calc(min(var(--lab-measure), 100cqi) / 7.5);
   line-height: 0.98;
   letter-spacing: -0.03em;
-  text-wrap: balance;
+  text-wrap: pretty;
   /* Trim to cap height and baseline, so centring measures the visible letters. */
   text-box: trim-both cap alphabetic;
 }

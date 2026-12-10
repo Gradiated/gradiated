@@ -7,6 +7,7 @@ import { useDatasets, useRuns } from "@/hooks/use-grad";
 import { useSession } from "@/hooks/use-session";
 import { useProductContext } from "@/hooks/use-product-context";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
+import { organizationToRevisit } from "@/lib/onboarding";
 import { useTasks } from "@/hooks/use-tasks";
 import { isTerminalRun, RUN_STATUS } from "@/lib/grad/labels";
 import {
@@ -435,18 +436,24 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
         scroll
         pose={justDone ? "done" : "guide"}
         title="Quickstart guide"
-        back={{
-          label: "Back to organization setup",
-          onClick: () =>
-            void navigate({
-              to: "/onboarding",
-              // The organization this quickstart's workspace belongs to.
-              search: {
-                step: "organization",
-                ...(organizationId ? { organization: organizationId } : {}),
+        /* Only for someone who can set the organization up: an admin of
+           this workspace's organization. */
+        {...(organizationToRevisit(user, organizationId)
+          ? {
+              back: {
+                label: "Back to organization setup",
+                onClick: () =>
+                  void navigate({
+                    to: "/onboarding",
+                    // The organization this quickstart's workspace belongs to.
+                    search: {
+                      step: "organization",
+                      organization: organizationId,
+                    },
+                  }),
               },
-            }),
-        }}
+            }
+          : {})}
         lede={
           <p>
             A small model trained on the right context outperforms Astra / Fable

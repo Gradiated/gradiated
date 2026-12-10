@@ -8,8 +8,12 @@ test("billing page shows the organization balance and ledger", async ({
   await page.goto("/billing");
 
   await expect(page).toHaveURL(/\/billing$/);
+  // Billing lives under Settings: the page's h1 is Settings, Billing its h2.
   await expect(
-    page.getByRole("heading", { level: 1, name: "Billing" }),
+    page.getByRole("heading", { level: 1, name: "Settings" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Billing" }),
   ).toBeVisible();
   await expect(page.getByText("$100.00", { exact: true })).toBeVisible();
   await expect(page.getByText("Credit", { exact: true }).first()).toBeVisible();

@@ -21,6 +21,18 @@ const listeners = new Set<() => void>();
 
 const readIds = (): string => storageGet(READ_KEY) ?? "[]";
 
+/* Stored read ids, or none if the stored value is damaged. */
+const parseIds = (raw: string): string[] => {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((id): id is string => typeof id === "string")
+      : [];
+  } catch {
+    return [];
+  }
+};
+
 export const useNotifications = () => {
   const raw = useSyncExternalStore(
     (onChange) => {
@@ -30,7 +42,7 @@ export const useNotifications = () => {
     readIds,
     () => "[]",
   );
-  const read = new Set<string>(JSON.parse(raw) as string[]);
+  const read = new Set<string>(parseIds(raw));
   const notifications = NOTIFICATIONS;
 
   const markAllRead = useCallback(() => {

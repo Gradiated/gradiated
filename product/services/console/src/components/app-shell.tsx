@@ -92,7 +92,7 @@ export const AppShell = ({
     );
   }
 
-  const onboarding = onboardingTasks(user, workspaceId);
+  const onboarding = onboardingTasks(user, organizationId, workspaceId);
 
   return (
     <div

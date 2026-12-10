@@ -13,11 +13,11 @@ import {
   slugFromName,
 } from "@/lib/model-name";
 
-/** A slug that follows a slugified organization name until the owner edits it. */
+/** A slug that follows a slugified organization name until the owner edits
+ * it. An organization's saved slug (`initial`) never follows: it prefixes
+ * its model names, so renaming mustn't quietly change it. */
 export const useFollowingSlug = (name: string, initial?: string) => {
-  const [edited, setEdited] = useState<string | null>(() =>
-    initial && initial !== slugFromName(name) ? initial : null,
-  );
+  const [edited, setEdited] = useState<string | null>(() => initial ?? null);
   const input = edited ?? slugFromName(name);
   const slug = input.trim().toLowerCase();
   const error = organizationSlugError(slug);

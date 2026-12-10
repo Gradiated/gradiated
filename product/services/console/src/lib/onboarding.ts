@@ -1,5 +1,5 @@
 import type { CurrentUser } from "@/api/queries";
-import { storageGet, storageSet } from "@/lib/safe-storage";
+import { storageGet, storageRemove, storageSet } from "@/lib/safe-storage";
 
 export const organizationToOnboard = (
   user: CurrentUser | undefined,
@@ -11,9 +11,9 @@ export const organizationToOnboard = (
         (organization) =>
           organization.role === "admin" &&
           !organization.onboarding_completed &&
+          organization.status === "active" &&
           (!requestedOrganizationId ||
-            (organization.id === requestedOrganizationId &&
-              organization.status === "active")),
+            organization.id === requestedOrganizationId),
       );
 
 /* Back from the quickstart: the organization already set up, to change its
@@ -38,13 +38,25 @@ export const suggestedOrganizationName = (domain: string | null) => {
   return label.charAt(0).toUpperCase() + label.slice(1);
 };
 
-/* "Skip for now" on the welcome: the user goes into the product with their
-   organization still to set up, and is not sent back to onboarding. Kept per
-   browser until the setup is done. */
-const skipKey = (userId: string) => `gradiated:onboarding-skipped:${userId}`;
+/* "Skip for now" on the welcome: the user goes into the product with that
+   organization still to set up, and is not sent back to onboarding for it.
+   Kept per browser, per person and organization, until its setup is saved;
+   another organization needing setup still gets onboarding. */
+const skipKey = (userId: string, organizationId: string) =>
+  `gradiated:onboarding-skipped:${userId}:${organizationId}`;
 
-export const skipOnboarding = (userId: string) =>
-  storageSet(skipKey(userId), "1");
+export const skipOnboarding = (userId: string, organizationId: string) =>
+  storageSet(skipKey(userId, organizationId), "1");
 
-export const onboardingSkipped = (userId: string | undefined) =>
-  Boolean(userId && storageGet(skipKey(userId)));
+export const onboardingSkipped = (
+  userId: string | undefined,
+  organizationId: string | undefined,
+) =>
+  Boolean(
+    userId && organizationId && storageGet(skipKey(userId, organizationId)),
+  );
+
+export const clearOnboardingSkipped = (
+  userId: string,
+  organizationId: string,
+) => storageRemove(skipKey(userId, organizationId));

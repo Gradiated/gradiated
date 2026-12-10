@@ -13,6 +13,7 @@ import { PixelArrow } from "@/onboarding/pixel-arrow";
    left. */
 export const onboardingTasks = (
   user: CurrentUser | undefined,
+  organizationId: string,
   workspaceId: string,
 ) => {
   if (!user) return null;
@@ -20,7 +21,8 @@ export const onboardingTasks = (
   const pendingOrganization = organizationToOnboard(user);
   const organizationPending = Boolean(pendingOrganization);
   const quickstartSkipped =
-    onboardingSkipped(user.id) || readFlag("skipped", workspaceId);
+    onboardingSkipped(user.id, organizationId) ||
+    readFlag("skipped", workspaceId);
   const quickstartPending =
     TRAINING_AVAILABLE &&
     quickstartSkipped &&

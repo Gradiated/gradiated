@@ -34,6 +34,7 @@ import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   organizationToOnboard,
   organizationToRevisit,
+  clearOnboardingSkipped,
   skipOnboarding,
   suggestedOrganizationName,
 } from "@/lib/onboarding";
@@ -124,7 +125,7 @@ export const OnboardingPage = () => {
      or other sign-in waiting on its approval page resumes, rather than
      leaving the CLI waiting until its code expires. */
   const skip = () => {
-    skipOnboarding(user.id);
+    if (organization) skipOnboarding(user.id, organization.id);
     if (next) router.history.push(next);
     else void navigate({ to: "/tasks" });
   };
@@ -248,6 +249,7 @@ const OrganizationSetup = ({
         onboarding_completed: true,
       }),
     onSuccess: async (updated) => {
+      clearOnboardingSkipped(user.id, updated.id);
       onSetUp();
       onOnboarded?.(updated.id);
       client.setQueryData<CurrentUser>(

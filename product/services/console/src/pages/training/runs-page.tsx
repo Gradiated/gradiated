@@ -92,9 +92,11 @@ const RunsPageBody = () => {
   );
   const { items, heldBackCount, advanceFeeds } = merged;
 
-  const loading = runs.isPending || trainers.isPending;
-  const managedFailed = runs.isError;
-  const interactiveFailed = trainers.isError;
+  const loading =
+    (kind !== "interactive" && runs.isPending) ||
+    (kind !== "managed" && trainers.isPending);
+  const managedFailed = kind !== "interactive" && runs.isError;
+  const interactiveFailed = kind !== "managed" && trainers.isError;
   const hasMore =
     advanceFeeds.runs || advanceFeeds.trainers || heldBackCount > 0;
   const loadingMore = runs.isFetchingNextPage || trainers.isFetchingNextPage;
@@ -112,7 +114,22 @@ const RunsPageBody = () => {
     <ConsolePage
       page="training"
       title="Runs"
-      description="Every training run in this workspace, managed and interactive, with the newest first."
+      description={
+        kind === "all" ? (
+          "Every training run in this workspace, managed and interactive, with the newest first."
+        ) : (
+          <>
+            Only {kind} runs in this workspace, with the newest first.{" "}
+            <Link
+              className="underline underline-offset-4"
+              to="/training/runs"
+              search={{}}
+            >
+              Show every run
+            </Link>
+          </>
+        )
+      }
       actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
       <div className="space-y-4">

@@ -49,7 +49,11 @@ export const ConsolePage = ({
     setAnalyticsScope(user.id, organizationId, workspaceId, isDefault);
   }, [user?.id, organizationId, workspaceId, isDefault]);
 
-  if (organizationToOnboard(user) && !onboardingSkipped(user?.id)) {
+  const pendingOrganization = organizationToOnboard(user);
+  if (
+    pendingOrganization &&
+    !onboardingSkipped(user?.id, pendingOrganization.id)
+  ) {
     const next = nextPath(router.state.location.href);
     return next && next !== "/" && next !== "/api-keys" ? (
       <Navigate to="/onboarding" search={{ next }} />

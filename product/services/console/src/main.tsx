@@ -85,5 +85,9 @@ const render = () =>
   );
 
 if (import.meta.env.VITE_DEMO === "true")
-  void import("@/demo/start").then(({ startDemo }) => startDemo()).then(render);
+  void import("@/demo/start")
+    .then(({ startDemo }) => startDemo())
+    // Without its state server the demo still renders, with no dummy data.
+    .catch((error: unknown) => console.error("demo failed to start", error))
+    .then(render);
 else render();

@@ -30,6 +30,7 @@ on:
       - "product/services/ops-mcp/**"
       - "product/services/mcp/**"
       - "product/services/gpu-fleet/**"
+      - "product/services/training-autoscaler/**"
       - "product/.dockerignore"
       - "product/.nvmrc"
       - "product/.prettierignore"

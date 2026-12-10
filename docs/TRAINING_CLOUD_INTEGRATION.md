@@ -302,25 +302,16 @@ X-Gradiated-Eval-Id: ev_…
 - **No checkpoint evals.** A checkpoint has no eval-only Version, so a run with `recipe.evals` is `422 checkpoint_evals_unsupported_on_cloud` at plan and create, before and after the gateway lands.
 - **Billed once.** The gateway bills model and judge tokens as normal generations tagged `lane=eval, eval_id`. grad records its eval usage rows with `billed_by = gateway`, shows them in `/v1/usage` and never pushes them.
 
-## 6. GPU sharing (#85)
+## 6. Dedicated Nebius H200 training pool (`training-autoscaler`)
 
-Training is a preemptible tenant of the existing gpu-fleet: no training pool, no pool controller, no separate account.
+Training runs on its own dedicated Nebius on-demand 1× H200 SXM pool, completely decoupled from the inference `gpu-fleet` (no shared hosts, no draining/reclaiming, no switching between inference and training).
 
-### 6.1 Behaviour
-
-- **Lease on demand.** The operator reads `grad_jobs_open{kind="train"}` from Prometheus (each v0 job needs one 80 GB-class GPU). When demand exceeds the GPUs grad holds for 2 minutes, it requests one spare host for holder `grad` (preemptible, 24 h): in the pool, Ready, no pods, an eligible product, enough GPU memory, no pending replica that would land there, and `GRAD_BUFFER_GPUS` left free on the product's other hosts. One grad lease in flight at a time, up to `GRAD_MAX_HOSTS`. No metric samples means grad is down, not idle: current leases are held.
-- **Wipe on every switch.** Lease start re-images the host before trainers start; return re-images it again. A host never serves and trains at once, and the host agent enforces that too.
-- **Trainers.** The operator mints a lease token (§3.5, kind `train`, bound to the host and lease, expiring with it) and calls the host agent's `train_start`, which starts one worker per GPU from the `grad-trainer` bundle pinned in `runtimes.json` with `GRAD_SERVER_URL`, `GRAD_WORKER_TOKEN_FILE` and `GRAD_WORKER_ID=<host_id>`.
-- **Inference first.** A model replica with no node reclaims a grad host it fits 30 s after the last rollout settled (a person's lease waits 10 minutes). The operator sends `train_stop`; workers checkpoint if they can within `GRAD_RECLAIM_GRACE_SECONDS`, complete their attempt as `compute_reclaimed` (billed, requeued at once, not counted toward `MAX_ATTEMPTS`) and exit; SIGKILL after `GRAD_DRAIN_GRACE_SECONDS` (90). Then the token is revoked and the host re-imaged and returned.
-- **Scale down.** A grad host whose GPUs demand hasn't needed for 15 minutes is returned the same way.
-
-### 6.2 Operator and host agent
-
-- Operator config: `GRAD_ENABLED` (default `false`), `GRAD_BUFFER_GPUS`, `GRAD_MAX_HOSTS`, `GRAD_GPU_PRODUCTS`, `GRAD_DRAIN_GRACE_SECONDS`, `GRAD_PROMETHEUS_URL`, `GRAD_INTERNAL_URL`, `GRAD_SERVER_URL`, `GRAD_ORCHESTRATOR_KEY_FILE`, `GRAD_TRAINER_RUNTIME`. Metrics `gradiated_gpu_fleet_grad_{demand_jobs,gpus,events_total}`.
-- Host agent: `train_start`, `train_stop`, `train_status`, guarded by the management key. `train_start` refuses while any pod state, pod process or GPU compute process exists; pod creation is refused while trainers run.
-- Remove the `gpu-training` PriorityClass and training-Job handling once §10 is done.
-
-grad needed nothing else: lease tokens, pull workers, heartbeats, `compute_reclaimed` requeue, checkpoint-on-SIGTERM and GPU-fit claiming are on grad `main`.
+- **Standing floor (`min = 1`):** `grad-worker-us-h200-1` (`us-central1`, `purpose=prod-training`) stays permanently online and is never modified by the autoscaler.
+- **Autoscaling (`product/services/training-autoscaler`, `training` namespace):** Reconciles every 30 s against Prometheus (`grad_jobs{kind=~"train|trainer", status="queued"}`, `grad_jobs_open{kind=~"train|trainer"}`, `grad_worker_phase`) and Nebius instances labeled `purpose=grad-autoscale-worker`.
+  - **Scale up:** When jobs are queued and open jobs exceed `1 + activeBurstVms`, launches on-demand `gpu-h200-sxm` / `1gpu-16vcpu-200gb` VMs (up to `MAX_BURST_WORKERS=100`), trying regions in order (`us-central1,eu-west1,eu-north1`) on capacity or quota exhaustion. Each VM gets a scoped `gradwt_` lease token via `grad-server-internal:8788` and an ephemeral `tag:grad-worker` Tailscale key.
+  - **Scale down:** When `queued == 0` and a burst VM has been `idle` for 5 minutes (`IDLE_COOLDOWN_SECONDS=300`), revokes its lease token first (preventing new claims during teardown) and deletes the VM and its boot disk.
+  - **Caching & isolation:** Base model weights are downloaded on demand from S3/HF into local NVMe/SSD (`/var/cache/grad-models`, never baked into the image). Job scratch lives in `/var/tmp/grad-scratch` and is wiped on every run exit, with `--rm` containers and full VM/disk deletion on scale-down.
+  - **Fail-safe:** If Prometheus is unreachable or `grad-server-api` scrape targets are down, no scale actions are taken.
 
 ## 7. Console (#89)
 

@@ -184,15 +184,13 @@ export const applyCatalog = async (
         continue;
       }
 
-      // Gateways cache models under every ID and alias; changing approval gating in place takes a new name.
+      // Gateways cache models under every ID and alias; changing a model ID's
+      // approval gating in place takes a new ID.
       const requiresCyberAccess = definition.requiresCyberAccess ?? false;
       if (
         (current && current.requiresCyberAccess !== requiresCyberAccess) ||
-        names.some(
-          (name) =>
-            approvalHolders.has(name) &&
-            approvalHolders.get(name) !== requiresCyberAccess,
-        )
+        (approvalHolders.has(definition.id) &&
+          approvalHolders.get(definition.id) !== requiresCyberAccess)
       ) {
         skipped.push({ id: definition.id, reason: "approval_changed" });
         continue;
@@ -205,6 +203,8 @@ export const applyCatalog = async (
         names.some(
           (name) =>
             (holders.has(name) && holders.get(name) !== organizationId) ||
+            (approvalHolders.has(name) &&
+              approvalHolders.get(name) !== requiresCyberAccess) ||
             (organizationId === null &&
               owners.has(author(name)) &&
               holders.get(name) !== null),

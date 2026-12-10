@@ -340,6 +340,14 @@ export const createOrganizationStore = (database: ControlDatabase) => {
       // Cyber models are not resold through distribution channels; staff manage
       // approval flags for customer organizations only.
       return database.transaction(async (transaction) => {
+        const [existing] = await listForUser(
+          userId,
+          organizationId,
+          undefined,
+          transaction,
+        );
+        if (!existing) return undefined;
+
         const updated = await transaction
           .update(organizations)
           .set({
@@ -355,19 +363,21 @@ export const createOrganizationStore = (database: ControlDatabase) => {
               sql`${organizations.cyberAccess} is distinct from ${update.cyber_access}`,
             ),
           )
-          .returning({ cyberAccess: organizations.cyberAccess });
-
-        const [organization] = await listForUser(
-          userId,
-          organizationId,
-          undefined,
-          transaction,
-        );
-        if (!organization) return undefined;
+          .returning({
+            cyberAccess: organizations.cyberAccess,
+            updatedAt: organizations.updatedAt,
+          });
+        const row = updated[0];
 
         return {
-          organization,
-          changedCyberAccess: updated[0]?.cyberAccess ?? null,
+          organization: row
+            ? {
+                ...existing,
+                cyberAccess: row.cyberAccess,
+                updatedAt: row.updatedAt,
+              }
+            : existing,
+          changedCyberAccess: row?.cyberAccess ?? null,
         };
       });
     },

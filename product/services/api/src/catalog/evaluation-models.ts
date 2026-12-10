@@ -35,6 +35,7 @@ export const createEvaluationModelValidator =
         "not_found",
         "The evaluation model is unavailable.",
       );
+
     if (hosted.requiresCyberAccess && !options?.cyberAccess)
       throw new ControlServiceError(
         "forbidden",

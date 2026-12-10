@@ -187,6 +187,7 @@ export const applyCatalog = async (
       // Gateways cache models under every ID and alias; changing approval gating in place takes a new name.
       const requiresCyberAccess = definition.requiresCyberAccess ?? false;
       if (
+        (current && current.requiresCyberAccess !== requiresCyberAccess) ||
         names.some(
           (name) =>
             approvalHolders.has(name) &&

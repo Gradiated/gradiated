@@ -184,10 +184,12 @@ export const registerOrganizationRoutes = (
       );
       if (!organization)
         throw new ApiProblem(problems.notFound("Organization not found."));
+
       if (organization.status !== "active")
         throw new ApiProblem(
           problems.forbidden("Only active organizations can request access."),
         );
+
       if (organization.cyberAccess)
         return context.json({ status: "ok" as const }, 200);
 
@@ -207,6 +209,7 @@ export const registerOrganizationRoutes = (
         );
         if (!model)
           throw new ApiProblem(problems.notFound("Cyber model not found."));
+
         validatedModelId = model.id;
       }
 

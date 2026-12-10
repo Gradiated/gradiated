@@ -108,8 +108,9 @@ export const createOrganizationStore = (database: ControlDatabase) => {
     userId: string,
     organizationId?: string,
     page?: { search: string; limit: number; offset: number },
+    executor: Pick<ControlDatabase, "select"> = database,
   ) => {
-    const query = database
+    const query = executor
       .select(organizationColumns(userId))
       .from(organizations)
       .leftJoin(
@@ -338,30 +339,37 @@ export const createOrganizationStore = (database: ControlDatabase) => {
 
       // Cyber models are not resold through distribution channels; staff manage
       // approval flags for customer organizations only.
-      const updated = await database
-        .update(organizations)
-        .set({
-          cyberAccess: update.cyber_access,
-          cyberAccessVersion: sql`${organizations.cyberAccessVersion} + 1`,
-          updatedAt: new Date(),
-        })
-        .where(
-          and(
-            eq(organizations.id, organizationId),
-            eq(organizations.kind, "customer"),
-            verifiedStaff(userId),
-            sql`${organizations.cyberAccess} is distinct from ${update.cyber_access}`,
-          ),
-        )
-        .returning({ cyberAccess: organizations.cyberAccess });
+      return database.transaction(async (transaction) => {
+        const updated = await transaction
+          .update(organizations)
+          .set({
+            cyberAccess: update.cyber_access,
+            cyberAccessVersion: sql`${organizations.cyberAccessVersion} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(organizations.id, organizationId),
+              eq(organizations.kind, "customer"),
+              verifiedStaff(userId),
+              sql`${organizations.cyberAccess} is distinct from ${update.cyber_access}`,
+            ),
+          )
+          .returning({ cyberAccess: organizations.cyberAccess });
 
-      const [organization] = await listForUser(userId, organizationId);
-      if (!organization) return undefined;
+        const [organization] = await listForUser(
+          userId,
+          organizationId,
+          undefined,
+          transaction,
+        );
+        if (!organization) return undefined;
 
-      return {
-        organization,
-        changedCyberAccess: updated[0]?.cyberAccess ?? null,
-      };
+        return {
+          organization,
+          changedCyberAccess: updated[0]?.cyberAccess ?? null,
+        };
+      });
     },
   };
 };

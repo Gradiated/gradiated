@@ -87,7 +87,7 @@ export const RunProgress = ({ run }: { run: Run }) => {
             "block h-full rounded-full transition-[width]",
             terminal && run.status !== "completed"
               ? "bg-destructive/70"
-              : "bg-[#7a9a1f]",
+              : "bg-success",
           )}
           style={{ width: `${percent}%` }}
         />

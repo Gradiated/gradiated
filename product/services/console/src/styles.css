@@ -5,6 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  --color-success: var(--success);
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -39,33 +40,37 @@
 }
 
 :root {
-  --background: #f7f6f2;
-  --foreground: #171714;
+  /* Light: the onboarding's and the website homepage's grey ground, white
+     cards and near-black ink. */
+  --background: #e6e7e9;
+  --foreground: #09090b;
   --card: #ffffff;
-  --card-foreground: #171714;
+  --card-foreground: #09090b;
   --popover: #ffffff;
-  --popover-foreground: #171714;
-  --primary: #171714;
-  --primary-foreground: #faf9f6;
-  --secondary: #efeee9;
-  --secondary-foreground: #24241f;
-  --accent: #efeee9;
-  --accent-foreground: #24241f;
-  --muted: #efeee9;
-  --muted-foreground: #686760;
-  --border: #deddd6;
-  --input: #d5d4cc;
-  --ring: #8f8d83;
-  --destructive: #bb322b;
+  --popover-foreground: #09090b;
+  --primary: #09090b;
+  --primary-foreground: #ffffff;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #52525b;
+  --border: #d4d4d8;
+  --input: #d4d4d8;
+  --ring: #71717a;
+  --destructive: #dc2626;
   --destructive-foreground: #ffffff;
-  --sidebar: #f3f2ed;
-  --sidebar-foreground: #34342f;
-  --sidebar-primary: #171714;
-  --sidebar-primary-foreground: #faf9f6;
-  --sidebar-accent: #e7e6df;
-  --sidebar-accent-foreground: #171714;
-  --sidebar-border: #deddd6;
-  --sidebar-ring: #8f8d83;
+  --sidebar: #e6e7e9;
+  --sidebar-foreground: #27272a;
+  --sidebar-primary: #09090b;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #d9dadd;
+  --sidebar-accent-foreground: #09090b;
+  --sidebar-border: #d4d4d8;
+  --sidebar-ring: #71717a;
+  /* The onboarding's done green, deepened to read on white. */
+  --success: color-mix(in oklab, #4cbd79, #1d4b38 55%);
 }
 
 /* Layered so border utilities such as border-transparent can override it. */
@@ -98,19 +103,39 @@ textarea {
 }
 
 ::selection {
-  background: #d7f36e;
-  color: #171714;
+  background: color-mix(in srgb, #4cbd79 45%, transparent);
 }
 
 .dark {
-  --sidebar: hsl(240 5.9% 10%);
-  --sidebar-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-primary: hsl(224.3 76.3% 48%);
-  --sidebar-primary-foreground: hsl(0 0% 100%);
-  --sidebar-accent: hsl(240 3.7% 15.9%);
-  --sidebar-accent-foreground: hsl(240 4.8% 95.9%);
-  --sidebar-border: hsl(240 3.7% 15.9%);
-  --sidebar-ring: hsl(217.2 91.2% 59.8%);
+  /* Dark: the onboarding's near-black page and #222 cards. */
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --card: #1a1a1a;
+  --card-foreground: #fafafa;
+  --popover: #222222;
+  --popover-foreground: #fafafa;
+  --primary: #fafafa;
+  --primary-foreground: #0a0a0a;
+  --secondary: #2a2a2a;
+  --secondary-foreground: #fafafa;
+  --accent: #2a2a2a;
+  --accent-foreground: #fafafa;
+  --muted: #222222;
+  --muted-foreground: #a1a1aa;
+  --border: #2e2e33;
+  --input: #3f3f46;
+  --ring: #a1a1aa;
+  --destructive: #f87171;
+  --destructive-foreground: #0a0a0a;
+  --sidebar: #0a0a0a;
+  --sidebar-foreground: #d4d4d8;
+  --sidebar-primary: #fafafa;
+  --sidebar-primary-foreground: #0a0a0a;
+  --sidebar-accent: #1f1f1f;
+  --sidebar-accent-foreground: #fafafa;
+  --sidebar-border: #2e2e33;
+  --sidebar-ring: #a1a1aa;
+  --success: #4cbd79;
 }
 
 /* Code samples share the docs' terminal surface and highlight.js palette
@@ -267,4 +292,56 @@ textarea {
 .app-sidebar {
   top: var(--onboarding-banner, 0px);
   height: calc(100svh - var(--onboarding-banner, 0px));
+}
+
+/* Pixel icons (src/components/icons) are 12x12 pixel art: drawn at 12px, or
+   24px in 2px pixels, never in between, inside the footprint their size
+   class asks for so layouts don't move. Unlayered, so they win over the
+   size utilities. */
+[data-pixel-icon] {
+  padding: 2px; /* 16px, the size an unsized icon gets */
+}
+[data-pixel-icon].size-3,
+[data-pixel-icon].size-6 {
+  padding: 0;
+}
+[data-pixel-icon].size-2\.5 {
+  width: 12px;
+  height: 12px;
+  margin: -1px;
+  padding: 0;
+}
+[data-pixel-icon].size-3\.5 {
+  padding: 1px;
+}
+[data-pixel-icon].size-4\.5 {
+  padding: 3px;
+}
+[data-pixel-icon].size-5 {
+  width: 24px;
+  height: 24px;
+  margin: -2px;
+  padding: 0;
+}
+[data-pixel-icon].size-8 {
+  padding: 4px;
+}
+/* The sidebar's navigation: 24px, in Chippy's 2px pixels. */
+[data-sidebar="menu-button"] > [data-pixel-icon] {
+  width: 24px;
+  height: 24px;
+  margin: -4px 0 -4px -4px;
+  padding: 0;
+}
+/* The dropdown's radio mark: an 8px filled dot becomes one solid pixel
+   square. */
+[data-pixel-icon].h-2.w-2 {
+  width: 6px;
+  height: 6px;
+  margin: 1px;
+  padding: 0;
+  background: currentColor;
+}
+[data-pixel-icon].h-2.w-2 path {
+  display: none;
 }

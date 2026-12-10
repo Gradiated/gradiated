@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { LoaderCircle, Plus, RefreshCw } from "lucide-react";
+import { LoaderCircle, Plus, RefreshCw } from "@/components/pixel-icons";
 import { toast } from "sonner";
 
 import { Timestamp } from "@/components/timestamp";

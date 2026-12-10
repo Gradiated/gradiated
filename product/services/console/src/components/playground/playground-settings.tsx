@@ -1,4 +1,4 @@
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/pixel-icons";
 import { useId, useState } from "react";
 
 import type { ServiceTierPricingPolicy } from "@/api/queries";

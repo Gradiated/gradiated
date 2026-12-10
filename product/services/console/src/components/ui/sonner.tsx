@@ -4,7 +4,7 @@ import {
   Info,
   Loader2,
   TriangleAlert,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
 
 export const Toaster = (props: ToasterProps) => (
@@ -13,7 +13,7 @@ export const Toaster = (props: ToasterProps) => (
     position="bottom-right"
     className="toaster group"
     icons={{
-      success: <CircleCheck className="size-4 text-[#6e7f31]" />,
+      success: <CircleCheck className="size-4 text-success" />,
       info: <Info className="size-4" />,
       warning: <TriangleAlert className="size-4" />,
       error: <CircleAlert className="size-4 text-destructive" />,

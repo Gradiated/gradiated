@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/pixel-icons";
 
 import { getEngineerOnboarding } from "@/api/engineer-onboarding";
 import { Button } from "@/components/ui/button";

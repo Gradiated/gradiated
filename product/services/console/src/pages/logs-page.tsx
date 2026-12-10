@@ -8,7 +8,7 @@ import {
   RefreshCw,
   Search,
   TerminalSquare,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useDeferredValue, useState } from "react";
 
 import {

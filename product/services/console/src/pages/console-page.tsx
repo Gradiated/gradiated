@@ -1,5 +1,5 @@
 import { Navigate, useRouter } from "@tanstack/react-router";
-import { RefreshCw } from "lucide-react";
+import { RefreshCw } from "@/components/pixel-icons";
 import { useEffect, type ComponentProps, type ReactNode } from "react";
 import { analytics, setAnalyticsScope } from "@/lib/analytics";
 

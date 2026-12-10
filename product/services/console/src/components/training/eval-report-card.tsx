@@ -1,4 +1,4 @@
-import { CircleAlert } from "lucide-react";
+import { CircleAlert } from "@/components/pixel-icons";
 
 import { DetailList, SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";

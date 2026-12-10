@@ -1,4 +1,4 @@
-import { Clock, ExternalLink, TriangleAlert } from "lucide-react";
+import { Clock, ExternalLink, TriangleAlert } from "@/components/pixel-icons";
 import {
   useCallback,
   useEffect,

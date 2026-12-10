@@ -1,4 +1,4 @@
-import { CreditCard } from "lucide-react";
+import { CreditCard } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import { cn } from "@/lib/utils";

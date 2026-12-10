@@ -1,4 +1,4 @@
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import type { CSSProperties, ReactNode } from "react";
 
 import type { CurrentUser, Workspace } from "@/api/queries";
@@ -25,6 +25,26 @@ import {
 import { useWorkspaceList } from "@/hooks/use-product-context";
 import { useCurrentUser, type SignOutResult } from "@/hooks/use-session";
 import { httpStatus } from "@/lib/errors";
+import { setTheme, useTheme } from "@/lib/theme";
+import { PixelIcon } from "@/onboarding/pixel-icon";
+
+/* The onboarding's theme switch, in the header: the sun in dark, the moon in
+   light. */
+const ThemeToggle = () => {
+  const dark = useTheme() === "dark";
+
+  return (
+    <Button
+      aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}
+      className="mr-3 ml-auto text-muted-foreground hover:text-foreground"
+      onClick={() => setTheme(dark ? "light" : "dark")}
+      size="icon"
+      variant="ghost"
+    >
+      <PixelIcon className="size-6" name={dark ? "sun" : "moon"} />
+    </Button>
+  );
+};
 
 export const AppShell = ({
   user,
@@ -127,6 +147,7 @@ export const AppShell = ({
                 </BreadcrumbList>
               </Breadcrumb>
             </div>
+            <ThemeToggle />
           </header>
           {children}
         </SidebarInset>

@@ -9,7 +9,7 @@ import {
   LoaderCircle,
   MoreHorizontal,
   Plus,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { z } from "zod";
@@ -73,12 +73,13 @@ const STATUS_BADGE: Record<
 > = {
   active: {
     label: "Active",
-    className: "border-emerald-200 bg-emerald-50 text-emerald-700",
-    dotClassName: "bg-emerald-500",
+    className: "border-success/40 bg-success/10 text-success",
+    dotClassName: "bg-success",
   },
   expired: {
     label: "Expired",
-    className: "border-amber-200 bg-amber-50 text-amber-800",
+    className:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300",
     dotClassName: null,
   },
   revoked: {

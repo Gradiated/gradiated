@@ -28,7 +28,7 @@ import {
   Info,
   Lightbulb,
   TriangleAlert,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 
 import {
   ChartContainer,
@@ -57,7 +57,13 @@ export const ReportDataContext = createContext<
   ReadonlyMap<string, ReportDataset>
 >(new Map());
 
-const SERIES_COLORS = ["#6e7f31", "#3f6d8f", "#171714", "#b7791f", "#8a8779"];
+const SERIES_COLORS = [
+  "#4cbd79",
+  "#3f6d8f",
+  "var(--foreground)",
+  "#b7791f",
+  "#8a8779",
+];
 
 const TONES = {
   positive: "text-[#4f5c22]",
@@ -67,10 +73,10 @@ const TONES = {
 type Tone = keyof typeof TONES;
 
 const BADGE_TONES = {
-  positive: "bg-[#e7ecd6] text-[#3d4a14]",
+  positive: "bg-success/10 text-success",
   negative: "bg-amber-100 text-amber-900",
   neutral: "bg-muted text-foreground/80",
-  info: "bg-[#dfe8f0] text-[#24435a]",
+  info: "bg-[#dfe8f0] text-[#24435a] dark:bg-sky-500/10 dark:text-sky-300",
 } as const;
 
 const toneClass = (tone: unknown) => TONES[tone as Tone] ?? TONES.neutral;
@@ -247,12 +253,12 @@ const CALLOUTS = {
   note: { icon: Info, className: "bg-muted/60", label: "Note" },
   recommendation: {
     icon: Lightbulb,
-    className: "bg-[#eef1e3] text-[#26300c]",
+    className: "bg-success/5 text-foreground",
     label: "Recommendation",
   },
   success: {
     icon: CircleCheck,
-    className: "bg-[#e7ecd6] text-[#26300c]",
+    className: "bg-success/10 text-foreground",
     label: "Result",
   },
   warning: {
@@ -556,7 +562,7 @@ export const BarList = ({
               <span className="truncate text-foreground/80">{row.label}</span>
               <span className="h-2 overflow-hidden rounded-full bg-muted">
                 <span
-                  className="block h-full rounded-full bg-[#6e7f31]"
+                  className="block h-full rounded-full bg-[#4cbd79]"
                   style={{
                     width: `${ceiling > 0 ? Math.min(100, (row.value / ceiling) * 100) : 0}%`,
                   }}
@@ -821,7 +827,7 @@ export const TimelineEvent = ({
       {date}
     </span>
     <span className="relative flex justify-center">
-      <span className="z-10 mt-1.5 size-2.5 rounded-full bg-[#6e7f31] ring-4 ring-background" />
+      <span className="z-10 mt-1.5 size-2.5 rounded-full bg-[#4cbd79] ring-4 ring-background" />
       <span
         aria-hidden
         className="absolute top-4 -bottom-5 w-px bg-border group-last/event:hidden"

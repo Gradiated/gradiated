@@ -5,7 +5,7 @@ import {
   useRouter,
   useSearch,
 } from "@tanstack/react-router";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "@/components/pixel-icons";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";

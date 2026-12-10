@@ -1,4 +1,4 @@
-import { Play, Scale, Square } from "lucide-react";
+import { Play, Scale, Square } from "@/components/pixel-icons";
 import { useRef, useState } from "react";
 
 import { DecisionEditor } from "@/components/playground/decision-editor";

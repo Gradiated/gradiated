@@ -5,7 +5,12 @@ import {
 } from "@gradiated/contracts/model-catalog";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { Check, CircleCheck, LoaderCircle, MessagesSquare } from "lucide-react";
+import {
+  Check,
+  CircleCheck,
+  LoaderCircle,
+  MessagesSquare,
+} from "@/components/pixel-icons";
 
 import {
   billingAccountQuery,
@@ -38,7 +43,7 @@ const WelcomeBanner = () => {
 
   return (
     <div className="mb-5 flex flex-col gap-4 rounded-xl border bg-card p-4 shadow-sm sm:flex-row sm:items-center sm:px-5">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[#e9f6b9] text-[#3f4c12]">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-success/15 text-success">
         <Check className="size-4" />
       </span>
       <div className="min-w-0 flex-1 text-sm">
@@ -122,7 +127,7 @@ export const ModelsPage = () => {
                       <span
                         className={
                           model.status === "available"
-                            ? "inline-flex items-center gap-1 rounded-full bg-[#e9f6b9] px-2.5 py-1 text-xs text-[#3f4c12]"
+                            ? "inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-1 text-xs text-success"
                             : "rounded-full bg-muted px-2.5 py-1 text-xs text-muted-foreground"
                         }
                       >

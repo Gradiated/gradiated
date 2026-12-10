@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Check, ChevronRight, Circle } from "lucide-react";
+import { Check, ChevronRight, Circle } from "@/components/pixel-icons";
 
 import type { CurrentUser } from "@/api/queries";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";

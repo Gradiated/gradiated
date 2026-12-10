@@ -18,7 +18,7 @@ import {
   ShieldCheck,
   WalletCards,
   type LucideIcon,
-} from "lucide-react";
+} from "@/components/pixel-icons";
 import { useState } from "react";
 
 import {

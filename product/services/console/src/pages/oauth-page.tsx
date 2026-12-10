@@ -1,6 +1,6 @@
 import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useRouter } from "@tanstack/react-router";
-import { Check, LoaderCircle } from "lucide-react";
+import { Check, LoaderCircle } from "@/components/pixel-icons";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import {

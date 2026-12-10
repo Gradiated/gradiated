@@ -19,8 +19,8 @@ import { cn } from "@/lib/utils";
 
 const DOT: Record<Tone, string> = {
   neutral: "bg-muted-foreground/50",
-  active: "bg-[#7a9a1f] ring-2 ring-[#7a9a1f]/25",
-  success: "bg-[#7a9a1f]",
+  active: "bg-success ring-2 ring-success/25",
+  success: "bg-success",
   warning: "bg-[#c48a12]",
   danger: "bg-destructive",
 };
@@ -90,8 +90,8 @@ export const SnapshotStatusBadge = ({ status }: { status: SnapshotStatus }) => (
 
 export const toneText: Record<Tone, string> = {
   neutral: "text-muted-foreground",
-  active: "text-[#5b6f19]",
-  success: "text-[#5b6f19]",
-  warning: "text-[#9a6a00]",
+  active: "text-success",
+  success: "text-success",
+  warning: "text-[#9a6a00] dark:text-amber-300",
   danger: "text-destructive",
 };

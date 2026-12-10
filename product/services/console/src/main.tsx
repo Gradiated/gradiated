@@ -19,6 +19,7 @@ import { isGradKey } from "@/lib/grad/config";
 import { loginSearchFor } from "@/lib/engineer-onboarding";
 import { toastMutationError } from "@/lib/mutation-errors";
 import { endSession } from "@/lib/session";
+import { applyTheme } from "@/lib/theme";
 import { router } from "@/router";
 
 import "./styles.css";
@@ -64,6 +65,8 @@ const queryClient: QueryClient = new QueryClient({
     },
   },
 });
+
+applyTheme();
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("The console needs a #root element.");

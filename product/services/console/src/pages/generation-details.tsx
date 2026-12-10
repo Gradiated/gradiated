@@ -1,5 +1,5 @@
 import { ModelLabel } from "@/components/model-label";
-import { Check } from "lucide-react";
+import { Check } from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 
 import type { GenerationLog } from "@/api/queries";
@@ -39,10 +39,11 @@ export const generationLatency = (generation: GenerationLog) =>
   elapsedMs(generation.received_at, generation.completed_at);
 
 const STATUS_BADGE_CLASS: Record<GenerationLog["status"], string> = {
-  succeeded: "border-[#cadb87] bg-[#f2f7d9] text-[#475617]",
+  succeeded: "border-success/40 bg-success/10 text-success",
   failed: "border-destructive/25 bg-destructive/5 text-destructive",
   cancelled: "border-border bg-muted text-muted-foreground",
-  abandoned: "border-[#e4c880] bg-[#fbf3db] text-[#755b15]",
+  abandoned:
+    "border-[#e4c880] bg-[#fbf3db] text-[#755b15] dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300",
 };
 
 export const StatusBadge = ({

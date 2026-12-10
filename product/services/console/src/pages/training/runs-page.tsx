@@ -1,5 +1,10 @@
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
-import { AlertTriangle, FlaskConical, Plus, RefreshCw } from "lucide-react";
+import {
+  AlertTriangle,
+  FlaskConical,
+  Plus,
+  RefreshCw,
+} from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 
 import { ModelLabel } from "@/components/model-label";
@@ -461,7 +466,7 @@ export const UnifiedRunsTable = ({
               <TableCell>
                 <Badge
                   variant="outline"
-                  className="border-[#7a9a1f]/40 bg-[#7a9a1f]/10 font-normal text-[#5b6f19]"
+                  className="border-success/40 bg-success/10 font-normal text-success"
                 >
                   Interactive
                 </Badge>

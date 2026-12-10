@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { LoaderCircle, Plus, Trash2, Upload } from "lucide-react";
+import { LoaderCircle, Plus, Trash2, Upload } from "@/components/pixel-icons";
 
 import { State, States } from "@/stories/states";
 import { Button } from "./button";

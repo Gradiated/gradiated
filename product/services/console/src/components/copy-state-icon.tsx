@@ -1,4 +1,4 @@
-import { Check, Copy, X } from "lucide-react";
+import { Check, Copy, X } from "@/components/pixel-icons";
 
 import type { CopyState } from "@/hooks/use-copy-to-clipboard";
 

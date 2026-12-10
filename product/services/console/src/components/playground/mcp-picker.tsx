@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, Trash2, Unplug } from "lucide-react";
+import { LoaderCircle, Plus, Trash2, Unplug } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { AddMcpServerDialog } from "@/components/playground/add-mcp-server-dialog";

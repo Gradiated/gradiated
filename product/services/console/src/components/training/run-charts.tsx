@@ -18,8 +18,8 @@ import {
 import type { RunEvent } from "@/lib/grad/types";
 
 const SERIES_COLORS = [
-  "#171714",
-  "#6e7f31",
+  "var(--foreground)",
+  "#4cbd79",
   "#b0702c",
   "#4a6fa5",
   "#8c5a9e",

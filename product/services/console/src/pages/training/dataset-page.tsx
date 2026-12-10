@@ -1,5 +1,5 @@
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
-import { FlaskConical, Plus, Terminal } from "lucide-react";
+import { FlaskConical, Plus, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { OptionTabs } from "@/components/option-select";

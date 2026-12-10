@@ -1,5 +1,5 @@
 import { zodResolver } from "@hookform/resolvers/zod";
-import { LoaderCircle, MailCheck } from "lucide-react";
+import { LoaderCircle, MailCheck } from "@/components/pixel-icons";
 import { GitHubIcon, GoogleIcon } from "@/components/icons";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { useForm } from "react-hook-form";

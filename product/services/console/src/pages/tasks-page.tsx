@@ -4,7 +4,7 @@ import {
 } from "@/components/fine-tuning/workload-benchmark";
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
 import { useTaskActions } from "@/hooks/use-tasks";
-import { FlaskRound, Plus } from "lucide-react";
+import { FlaskRound, Plus } from "@/components/pixel-icons";
 import { ModelLabel } from "@/components/model-label";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/api/schema";

@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, CheckCircle2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, CheckCircle2 } from "@/components/pixel-icons";
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 
 import {

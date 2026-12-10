@@ -5,7 +5,7 @@ import type {
   EvalModel,
   EvalRollout,
 } from "@gradiated/contracts";
-import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, X } from "@/components/pixel-icons";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -311,8 +311,8 @@ const Result = ({
             className={cn(
               "grid size-9 shrink-0 place-items-center rounded-full",
               passed
-                ? "bg-[#f2f7d9] text-[#475617]"
-                : "bg-[#fcecea] text-[#bb322b]",
+                ? "bg-success/10 text-success"
+                : "bg-[#fcecea] text-[#bb322b] dark:bg-red-500/10 dark:text-red-300",
             )}
           >
             {passed ? (
@@ -334,7 +334,7 @@ const Result = ({
       </div>
       {expected ? (
         <div className="flex h-1.5 gap-px overflow-hidden rounded-full">
-          <span className="bg-[#8aa63a]" style={{ flex: counts.passed }} />
+          <span className="bg-success" style={{ flex: counts.passed }} />
           <span
             className="bg-[#e07a72]"
             style={{ flex: counts.wrong + counts.missing }}
@@ -436,8 +436,8 @@ const ModelColumn = ({
                       className={cn(
                         "grid size-3.5 place-items-center rounded-full",
                         passed
-                          ? "bg-[#f2f7d9] text-[#475617]"
-                          : "bg-[#fcecea] text-[#bb322b]",
+                          ? "bg-success/10 text-success"
+                          : "bg-[#fcecea] text-[#bb322b] dark:bg-red-500/10 dark:text-red-300",
                       )}
                     >
                       {passed ? (

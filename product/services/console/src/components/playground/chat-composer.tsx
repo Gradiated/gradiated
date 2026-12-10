@@ -1,4 +1,4 @@
-import { ArrowUp, Square } from "lucide-react";
+import { ArrowUp, Square } from "@/components/pixel-icons";
 import { useState, type ReactNode } from "react";
 
 import { Button } from "@/components/ui/button";

@@ -1,7 +1,12 @@
 import NiceModal from "@ebay/nice-modal-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNowStrict } from "date-fns";
-import { LoaderCircle, Mail, MoreHorizontal, Plus } from "lucide-react";
+import {
+  LoaderCircle,
+  Mail,
+  MoreHorizontal,
+  Plus,
+} from "@/components/pixel-icons";
 import type { ReactNode } from "react";
 import { toast } from "sonner";
 
@@ -218,7 +223,7 @@ export const MembersSettingsPage = () => {
                     key={invitation.id}
                     compact={compact}
                     avatar={
-                      <Avatar className="bg-[#fff3c4] text-[#5a4a10]">
+                      <Avatar className="bg-[#fff3c4] text-[#5a4a10] dark:bg-amber-500/15 dark:text-amber-300">
                         <Mail className="size-3.5" />
                       </Avatar>
                     }
@@ -233,7 +238,7 @@ export const MembersSettingsPage = () => {
                         className={
                           expired
                             ? "bg-muted text-muted-foreground"
-                            : "bg-[#fff3c4] text-[#5a4a10]"
+                            : "bg-[#fff3c4] text-[#5a4a10] dark:bg-amber-500/15 dark:text-amber-300"
                         }
                       >
                         {expired ? "Expired" : "Invited"} ·{" "}

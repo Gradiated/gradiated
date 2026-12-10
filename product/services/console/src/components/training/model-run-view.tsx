@@ -1,4 +1,4 @@
-import { Info, Search } from "lucide-react";
+import { Info, Search } from "@/components/pixel-icons";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CartesianGrid,
@@ -77,8 +77,14 @@ import {
 import type { Run } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
-const COLORS = ["#171714", "#6e7f31", "#b0702c", "#4a6fa5", "#8c5a9e"] as const;
-const GREEN = "#6e7f31";
+const COLORS = [
+  "var(--foreground)",
+  "#4cbd79",
+  "#b0702c",
+  "#4a6fa5",
+  "#8c5a9e",
+] as const;
+const GREEN = "#4cbd79";
 const RED = "#b0442c";
 
 const dash = "—";
@@ -697,7 +703,7 @@ const ParetoChart = ({ run }: { run: Run }) => {
               x={m.x}
               y={m.y}
               r={4}
-              fill="#8a8a80"
+              fill="var(--muted-foreground)"
               stroke="white"
               label={{
                 value: resolvedModelDisplayName(m.model),
@@ -823,7 +829,7 @@ const Reliability = ({
               { x: from, y: from },
               { x: 1, y: 1 },
             ]}
-            stroke="#b5b5ab"
+            stroke="#a1a1aa"
             strokeDasharray="3 3"
           />
           <ChartTooltip
@@ -969,7 +975,7 @@ const CurvesCard = ({
                   ]
                 : []),
               ...(runs.length > 1
-                ? [{ label: "Discarded runs", color: "#b5b5ab" }]
+                ? [{ label: "Discarded runs", color: "#a1a1aa" }]
                 : []),
             ]}
           />

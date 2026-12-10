@@ -1,5 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { ExternalLink, Hash, LoaderCircle, Plus } from "lucide-react";
+import {
+  ExternalLink,
+  Hash,
+  LoaderCircle,
+  Plus,
+} from "@/components/pixel-icons";
 import { useEffect, useState } from "react";
 
 import { ApiError } from "@/api/client";

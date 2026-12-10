@@ -1,5 +1,5 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { MessagesSquare, RotateCcw } from "lucide-react";
+import { MessagesSquare, RotateCcw } from "@/components/pixel-icons";
 import { useEffect, useMemo, useRef } from "react";
 
 import { ModelIcon } from "@/components/model-label";

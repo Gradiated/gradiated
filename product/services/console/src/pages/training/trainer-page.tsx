@@ -1,5 +1,10 @@
 import { useParams } from "@tanstack/react-router";
-import { AlertCircle, CircleStop, Info, LoaderCircle } from "lucide-react";
+import {
+  AlertCircle,
+  CircleStop,
+  Info,
+  LoaderCircle,
+} from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 

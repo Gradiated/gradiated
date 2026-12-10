@@ -1,5 +1,5 @@
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Database, Terminal } from "lucide-react";
+import { Database, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { Timestamp } from "@/components/timestamp";

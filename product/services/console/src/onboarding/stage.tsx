@@ -1,36 +1,17 @@
 import { Logo as PostHogLogo } from "@posthog/brand/logo";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 
+import { setTheme, useTheme, type Theme } from "@/lib/theme";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { PixelIcon } from "@/onboarding/pixel-icon";
 import StickerPeel from "@/onboarding/sticker-peel/StickerPeel";
 import { cn } from "@/lib/utils";
 
-/* The onboarding screens are designed dark first, with a light option.
-   The choice is kept per browser and shared by every stage screen. */
-export type StageTheme = "dark" | "light";
-
-const THEME_KEY = "gradiated:stage-theme";
-const themeListeners = new Set<() => void>();
-
-const readTheme = (): StageTheme =>
-  window.localStorage.getItem(THEME_KEY) === "light" ? "light" : "dark";
-
-export const setStageTheme = (theme: StageTheme) => {
-  window.localStorage.setItem(THEME_KEY, theme);
-  themeListeners.forEach((listener) => listener());
-};
-
-export const useStageTheme = () =>
-  useSyncExternalStore(
-    (onChange) => {
-      themeListeners.add(onChange);
-      return () => themeListeners.delete(onChange);
-    },
-    readTheme,
-    () => "dark" as StageTheme,
-  );
+/* The onboarding shares the console's theme (src/lib/theme.ts). */
+export type StageTheme = Theme;
+export const setStageTheme = setTheme;
+export const useStageTheme = useTheme;
 
 export const WEBSITE_URL =
   (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||

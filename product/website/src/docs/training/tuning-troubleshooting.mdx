@@ -34,10 +34,11 @@ How `"auto"` scales:
 When tuning further, sweep `lr_scale` around the calibrated default rather than guessing raw numbers:
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-sft")
 
 runs = [
@@ -95,9 +96,10 @@ grad render support-sft --model qwen/qwen3-8b --preserve-thinking --limit 3
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-sft")
 print(client.datasets.render(dataset, model="qwen/qwen3-8b", train_on="last", limit=3))
 ```
@@ -118,10 +120,11 @@ Managed runs save checkpoints automatically (every 10% of steps or 5 minutes) an
 Always set `max_cost_usd=`: if reached, the run stops cleanly (`stopped_budget`), saves a checkpoint, and bills at most the cap. Resume with a higher cap; steps before the checkpoint are never billed twice:
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 run = client.runs.create(
     dataset=client.datasets.get("support-sft"),
     name="support-sft",
@@ -154,9 +157,10 @@ grad runs events support-sft --follow
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import AttemptEvent, CheckpointEvent, Grad, PhaseEvent
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 run = client.runs.get("run_01J9X")
 
 for event in run.events(follow=True):
@@ -217,10 +221,11 @@ Queued runs expose `queue_position` and `queue_message` (e.g. `Queued behind 3 r
 Stream loss, learning rate, eval metrics, and cost to Weights & Biases or MLflow by passing `loggers=` on any recipe (connect the tracker once as an [integration](/docs/training/integrations/#training-loggers), for example `grad integrations add wandb --from-env`):
 
 ```python
+import os
 from grad import Grad, loggers
 from grad.recipes import SFTRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 run = client.runs.create(
     dataset=client.datasets.get("support-sft"),

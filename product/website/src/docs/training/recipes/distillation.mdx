@@ -24,10 +24,11 @@ $$
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import DistillRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prompts")
 
 run = client.runs.create(
@@ -46,7 +47,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("support-prompts");
 
 const run = await grad.runs
@@ -129,6 +130,7 @@ For custom multi-turn distillation loops, **`grad.distillation`** (re-exported f
 - **`SelfDistiller(student, hint_fn=..., teacher_weights="initial")` (SDFT):** Student rolls out on bare prompts while the teacher conditions on per-prompt hints or reference solutions from `hint_fn(prompt)`.
 
 ```python
+import os
 from grad import Grad, PromptDistiller, SelfDistiller, optim
 
 prompts = [
@@ -144,7 +146,7 @@ hints = {
     prompts[1]: "Mention random vs sequential I/O, compaction write amplification, and bloom filters.",
 }
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_cost_usd=10) as trainer:
     # 1. Bake a long system prompt into the LoRA
     distiller = PromptDistiller(trainer, system_prompt=long_system_prompt, teacher_weights="base", mode="reverse_kl")

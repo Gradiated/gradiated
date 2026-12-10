@@ -35,10 +35,11 @@ You can also mix in single scored responses by passing `rubric="<score_name>"` (
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 from grad.recipes import RewardModelRecipe
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 pairs_ds = client.datasets.get("sql-preferences")
 
 run = client.runs.create(
@@ -57,7 +58,7 @@ print(run.artifact.id, run.eval_report)
 ```ts
 import { Grad, recipes } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const pairsDs = await grad.datasets.get("sql-preferences");
 
 const run = await grad.runs

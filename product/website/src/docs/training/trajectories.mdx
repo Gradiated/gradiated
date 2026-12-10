@@ -20,9 +20,10 @@ Push plain `{"messages": [...]}` records with no wrapper schema required. By def
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 dataset = client.datasets.push("support-sft", [
     {"messages": [
@@ -44,7 +45,7 @@ print(client.datasets.count("support-sft"))
 ```ts
 import { Grad } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 
 const dataset = await grad.datasets.push("support-sft", [
   {
@@ -90,9 +91,10 @@ To control which turns receive loss, pass `train_on="all_assistant"` on the reci
 Import public or gated Hugging Face Hub datasets directly on the server. Nothing downloads to your machine:
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 chats = client.datasets.from_hf("HuggingFaceH4/ultrachat_200k", split="train_sft")
 print(chats.count())
 ```
@@ -174,9 +176,10 @@ Use `Trajectory.from_messages(...)` when attaching `session_id`, `scores`, `meta
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad, Trajectory
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 
 traj = Trajectory.from_messages(
     [
@@ -196,7 +199,7 @@ client.datasets.push("diff-merge-gold", [traj])
 ```ts
 import { Grad, Trajectory } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 
 const traj = Trajectory.fromMessages(
   [
@@ -257,9 +260,10 @@ Upload JSONL, JSON, or Parquet exports into a dataset. `grad` auto-detects OpenA
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.create("support-prod")
 
 job = dataset.import_file("./traces.parquet").wait()
@@ -272,7 +276,7 @@ print(job.imported_count, job.dropped_count, job.detected_scores)
 ```ts
 import { Grad } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.create("support-prod");
 
 const job = await dataset.importFile("./traces.parquet").wait();
@@ -308,9 +312,10 @@ The import summary reports `imported_count`, `dropped_count`, and every key foun
 Filter any dataset server-side by score, metadata, or date range at `$0` to create a named view you can train or evaluate on:
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 recent_good = dataset.filter(
@@ -330,9 +335,10 @@ When your logs don't have scores yet, grade them once with `dataset.score(rubric
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad, Judge
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 judge = Judge(
@@ -352,7 +358,7 @@ print(passing.count())
 ```typescript
 import { Grad, Judge } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("support-prod");
 
 const judge = new Judge({
@@ -416,9 +422,10 @@ Connect your observability provider once as an [integration](/docs/training/inte
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 dataset = client.datasets.get("support-prod")
 
 source = dataset.add_source(integration="langfuse", schedule="*/15 * * * *")
@@ -431,7 +438,7 @@ source.sync().wait()
 ```ts
 import { Grad } from "@gradiated/grad";
 
-const grad = new Grad();
+const grad = new Grad({ apiKey: process.env.GRADIATED_API_KEY });
 const dataset = await grad.datasets.get("support-prod");
 
 const source = await dataset.addSource({

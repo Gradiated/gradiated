@@ -40,9 +40,10 @@ python -m sglang.launch_server \
   <DocsCodeTab label="Python">
 
 ```python
+import os
 from grad import Grad
 
-client = Grad()
+client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 art = client.artifacts.get("fast-diff-merge@2026-11-26-1")
 art.download("./fast-diff-merge")
 

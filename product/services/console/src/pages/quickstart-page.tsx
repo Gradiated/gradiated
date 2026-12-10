@@ -425,19 +425,10 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
             }),
         }}
         lede={
-          <>
-            <p>
-              Welcome to your first model post-training session on Gradiated.
-            </p>
-            <p>
-              Small models that do one thing really well make for better, more
-              efficient work. We want to make building them easy.
-            </p>
-            <p>
-              This needs your terminal. Copy each command, run it, and this page
-              ticks it off.
-            </p>
-          </>
+          <p>
+            Small models that do one thing well are faster and cheaper to run.
+            Run each command in your terminal, and this page ticks it off.
+          </p>
         }
         actions={
           <>

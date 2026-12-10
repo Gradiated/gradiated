@@ -2,21 +2,17 @@ import NiceModal from "@ebay/nice-modal-react";
 import { Link, useMatchRoute, type LinkProps } from "@tanstack/react-router";
 import {
   Building2,
-  ChartNoAxesCombined,
   Check,
   ChevronsUpDown,
   Database,
   FlaskRound,
   KeyRound,
   LogOut,
-  Logs,
   MessagesSquare,
-  PackageOpen,
   Plus,
   Rocket,
   Settings,
   ShieldCheck,
-  WalletCards,
   type LucideIcon,
 } from "@/components/pixel-icons";
 import { useState } from "react";
@@ -62,7 +58,8 @@ import { useScopeCreation } from "@/hooks/use-product-context";
 import type { SignOutResult } from "@/hooks/use-session";
 
 interface NavGroup {
-  label: string;
+  /* Shown above the items; the main navigation has none. */
+  label?: string;
   items: {
     to: NonNullable<LinkProps["to"]>;
     label: string;
@@ -71,9 +68,9 @@ interface NavGroup {
   }[];
 }
 
-const DEPLOYED_MODELS_ITEM: NavGroup["items"][number] = {
+const MODELS_ITEM: NavGroup["items"][number] = {
   to: "/tasks",
-  label: "Deployed models",
+  label: "Models",
   icon: Rocket,
 };
 
@@ -85,28 +82,28 @@ export const TRAINING_ITEMS: NavGroup["items"] = [
     icon: FlaskRound,
     activeRoutes: ["/training/runs", "/training/trainers"],
   },
-  DEPLOYED_MODELS_ITEM,
 ];
 
-const INFERENCE_GROUP: NavGroup = {
-  label: "Inference",
-  items: [
-    { to: "/models", label: "Models", icon: PackageOpen },
-    { to: "/playground", label: "Playground", icon: MessagesSquare },
-    { to: "/api-keys", label: "API keys", icon: KeyRound },
-    { to: "/usage", label: "Usage", icon: ChartNoAxesCombined },
-    { to: "/logs", label: "Logs", icon: Logs },
-    { to: "/billing", label: "Billing", icon: WalletCards },
-  ],
-};
-
-export const sidebarNavGroups = (gradTraining: boolean): NavGroup[] => [
-  {
-    label: "Training",
-    items: gradTraining ? TRAINING_ITEMS : [DEPLOYED_MODELS_ITEM],
-  },
-  INFERENCE_GROUP,
+const INFERENCE_ITEMS: NavGroup["items"] = [
+  { to: "/playground", label: "Playground", icon: MessagesSquare },
+  { to: "/api-keys", label: "API keys", icon: KeyRound },
 ];
+
+/* One list, in the order of the work: data, runs, the models they make,
+   then trying and calling them. Usage, Logs and Billing live in Settings. */
+export const sidebarNavItems = (gradTraining: boolean): NavGroup["items"] => [
+  ...(gradTraining ? TRAINING_ITEMS : []),
+  MODELS_ITEM,
+  ...INFERENCE_ITEMS,
+];
+
+/* The pages the sidebar's Settings item stands for. */
+export const SETTINGS_ROUTES = [
+  "/settings",
+  "/usage",
+  "/logs",
+  "/billing",
+] as const satisfies readonly NonNullable<LinkProps["to"]>[];
 
 export const AppSidebar = ({
   user,
@@ -127,7 +124,7 @@ export const AppSidebar = ({
 }) => {
   const { isMobile } = useSidebar();
   const matchRoute = useMatchRoute();
-  const groups = sidebarNavGroups(TRAINING_AVAILABLE);
+  const items = sidebarNavItems(TRAINING_AVAILABLE);
   const [signOutFailed, setSignOutFailed] = useState(false);
   const { organizationCreated, workspaceCreated } = useScopeCreation();
   const selectedWorkspace = workspaces.find(
@@ -215,9 +212,7 @@ export const AppSidebar = ({
       </SidebarHeader>
 
       <SidebarContent>
-        {groups.map((group) => (
-          <NavSection key={group.label} group={group} />
-        ))}
+        <NavSection group={{ items }} />
       </SidebarContent>
 
       <SidebarFooter>
@@ -237,7 +232,9 @@ export const AppSidebar = ({
             <SidebarMenuButton
               asChild
               tooltip="Settings"
-              isActive={Boolean(matchRoute({ to: "/settings", fuzzy: true }))}
+              isActive={SETTINGS_ROUTES.some((to) =>
+                Boolean(matchRoute({ to, fuzzy: true })),
+              )}
             >
               <Link to="/settings">
                 <Settings />
@@ -338,7 +335,9 @@ const NavSection = ({
 
   return (
     <SidebarGroup className={className}>
-      <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+      {group.label ? (
+        <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+      ) : null}
       <SidebarGroupContent>
         <SidebarMenu>
           {group.items.map(({ to, label, icon: Icon, activeRoutes }) => {

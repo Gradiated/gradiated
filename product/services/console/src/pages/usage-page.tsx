@@ -343,6 +343,7 @@ export const UsagePage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="usage"
       title="Usage"
       description="Review spend and model activity for the selected workspace."

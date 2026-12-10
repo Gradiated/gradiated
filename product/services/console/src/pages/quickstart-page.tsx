@@ -268,7 +268,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
 
   const skip = () => {
     writeFlag("skipped", workspaceId);
-    void navigate({ to: "/models" });
+    void navigate({ to: "/tasks" });
   };
 
   const currentStep =
@@ -288,7 +288,7 @@ const QuickstartBody = ({ workspaceId }: { workspaceId: string }) => {
       <Finish
         deployed={deployed}
         runId={run?.id}
-        onSkip={() => void navigate({ to: "/models" })}
+        onSkip={() => void navigate({ to: "/tasks" })}
       />
     );
 

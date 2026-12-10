@@ -55,7 +55,7 @@ const TasksPageBody = () => {
   return (
     <ConsolePage
       page="tasks"
-      title="Deployed models"
+      title="Models"
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {tasks.length ? (

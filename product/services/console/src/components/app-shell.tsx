@@ -68,7 +68,6 @@ export const AppShell = ({
     | "api-keys"
     | "billing"
     | "logs"
-    | "models"
     | "playground"
     | "tasks"
     | "training"

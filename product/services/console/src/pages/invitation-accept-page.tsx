@@ -333,7 +333,7 @@ const useOpenOrganization = () => {
     selectOrganization(organization.id);
     selectWorkspace(organization.default_workspace_id);
     await client.invalidateQueries({ queryKey: queryKeys.me });
-    await navigate({ to: "/models" });
+    await navigate({ to: "/tasks" });
   };
 };
 

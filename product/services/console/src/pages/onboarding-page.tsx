@@ -116,13 +116,13 @@ export const OnboardingPage = () => {
         </main>
       );
     return (
-      <Navigate to={setUp && TRAINING_AVAILABLE ? "/quickstart" : "/models"} />
+      <Navigate to={setUp && TRAINING_AVAILABLE ? "/quickstart" : "/tasks"} />
     );
   }
 
   const skip = () => {
     skipOnboarding(user.id);
-    void navigate({ to: "/models" });
+    void navigate({ to: "/tasks" });
   };
 
   return (
@@ -261,7 +261,7 @@ const OrganizationSetup = ({
 
       if (TRAINING_AVAILABLE) return;
 
-      await navigate({ to: "/models", search: { welcome: true } });
+      await navigate({ to: "/tasks" });
     },
   });
 

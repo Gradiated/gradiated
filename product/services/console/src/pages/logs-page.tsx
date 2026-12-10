@@ -129,6 +129,7 @@ export const LogsPage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="logs"
       title="Logs"
       description="Inspect request status, token usage, timing, and cost."

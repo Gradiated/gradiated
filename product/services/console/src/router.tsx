@@ -16,7 +16,6 @@ import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
 import { parseNewRunSearch } from "@/lib/grad/paper-repro";
 import { parseRunsSearch } from "@/lib/grad/runs-unified";
 import { LoginPage } from "@/pages/login-page";
-import { ModelsPage } from "@/pages/models-page";
 import { OnboardingPage } from "@/pages/onboarding-page";
 
 const rootRoute = createRootRoute({ component: Outlet });
@@ -111,15 +110,14 @@ const apiKeysRoute = createRoute({
   component: ApiKeysPage,
 });
 
+/* Retired: the base model list. Old links land on Models (the deployed
+   models). */
 const modelsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/models",
-  validateSearch: (search: Record<string, unknown>) => ({
-    ...(search.welcome === true || search.welcome === "true"
-      ? { welcome: true }
-      : {}),
-  }),
-  component: ModelsPage,
+  beforeLoad: () => {
+    throw redirect({ to: "/tasks" });
+  },
 });
 
 const playgroundRoute = createRoute({

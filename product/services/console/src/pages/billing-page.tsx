@@ -257,6 +257,7 @@ export const BillingPage = () => {
 
   return (
     <ConsolePage
+      inSettings
       page="billing"
       title="Billing"
       description={`Balance and transaction history for ${context.selectedOrganization?.name ?? "the selected organization"}.`}

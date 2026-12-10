@@ -264,6 +264,67 @@ export const completedRun: Run = {
   finishedAt: day("24", "15:21:00"),
 };
 
+const SFT_ID = "run_01jdw2s9t7supportsft";
+const sftBest = metric(1800, 1, day("24", "08:58:00"));
+export const SFT_BEST_CHECKPOINT = `ckpt_${SFT_ID}_1800`;
+
+export const completedSftRun: Run = {
+  ...runBase,
+  id: SFT_ID,
+  name: "support-sft",
+  datasetName: "support-traces",
+  recipeKind: "sft",
+  status: "completed",
+  resolvedConfig: resolvedConfig(
+    "support-sft",
+    "support-traces",
+    "sft",
+    "qwen3-8b",
+  ),
+  maxCostUsd: 20,
+  tokensProcessed: 2000 * 4096,
+  costUsd: 16.38,
+  currentStep: 2000,
+  totalSteps: 2000,
+  attempt: 1,
+  phase: "completing",
+  latestMetric: metric(2000, 1, day("24", "08:58:00")),
+  evalReport: {
+    metricName: "eval_loss",
+    metricMode: "min",
+    selectedStep: 1800,
+    bestStep: 1800,
+    finalStep: 2000,
+    trainRecords: 11_856,
+    evalRecords: 624,
+    warnings: ["3 examples were longer than 8,192 tokens and were truncated."],
+    evalLoss: sftBest.evalLoss ?? null,
+    evalTokenAccuracy: sftBest.evalMetrics?.eval_token_accuracy ?? null,
+    trainedTokenFraction: 0.41,
+    trainExamples: 11_856,
+    evalExamples: 624,
+    truncated: 3,
+  },
+  checkpointEvals: [
+    {
+      name: "support-holdout",
+      step: 1800,
+      checkpointId: SFT_BEST_CHECKPOINT,
+      evalId: "ev_01jdwsftholdout",
+      dataset: "support-holdout",
+      datasetVersion: 1,
+      status: "completed",
+      score: 0.812,
+      costUsd: 0.41,
+      error: null,
+    },
+  ],
+  artifactId: "support-sft@2026-11-24-1",
+  createdAt: day("24", "08:58:00"),
+  updatedAt: day("24", "13:16:00"),
+  finishedAt: day("24", "13:16:00"),
+};
+
 export const queuedRun: Run = {
   ...runBase,
   id: "run_01jdx5r7router",
@@ -348,6 +409,7 @@ export const runs = [
   runningRun,
   queuedRun,
   completedRun,
+  completedSftRun,
   stoppedRun,
   failedRun,
 ];
@@ -365,6 +427,9 @@ const buildEvents = (
       seq: events.length + 1,
     } as RunEvent);
   const at = (offset: number) => minutes(start, offset);
+  // Uploading starts five minutes after the last step (8 steps a minute).
+  const last = finished ? run.totalSteps : run.currentStep;
+  const done = (run.attempt > 1 ? 116 + (last - 800) / 8 : last / 8) + 5;
 
   push({
     type: "phase",
@@ -536,7 +601,7 @@ const buildEvents = (
     push({
       type: "phase",
       attempt: run.attempt,
-      timestamp: at(80),
+      timestamp: at(done),
       phase: "uploading",
       step: lastStep,
       workersOnline: null,
@@ -548,7 +613,7 @@ const buildEvents = (
     push({
       type: "phase",
       attempt: run.attempt,
-      timestamp: at(82),
+      timestamp: at(done + 2),
       phase: "completing",
       step: lastStep,
       workersOnline: null,
@@ -562,7 +627,7 @@ const buildEvents = (
       runId: run.id,
       seq: events.length,
       attempt: run.attempt,
-      timestamp: at(83),
+      timestamp: at(done + 3),
       status: run.status,
       run,
     } as RunEvent);
@@ -574,6 +639,11 @@ const buildEvents = (
 export const runEvents: Record<string, RunEvent[]> = {
   [runningRun.id]: buildEvents(runningRun, day("26", "08:58:00"), false),
   [completedRun.id]: buildEvents(completedRun, day("24", "13:58:00"), true),
+  [completedSftRun.id]: buildEvents(
+    completedSftRun,
+    day("24", "08:58:00"),
+    true,
+  ),
   [queuedRun.id]: [
     {
       type: "phase",
@@ -606,6 +676,8 @@ export const runEvents: Record<string, RunEvent[]> = {
   ],
 };
 
+const bestStep = (run: Run) => (run.evalReport ? run.evalReport.bestStep : 400);
+
 export const checkpoints = (run: Run): Checkpoint[] =>
   (runEvents[run.id] ?? []).flatMap((event) =>
     event.type === "checkpoint"
@@ -622,11 +694,11 @@ export const checkpoints = (run: Run): Checkpoint[] =>
             sha256: "9f2c".padEnd(64, "0"),
             sizeBytes: 167_772_160,
             metadata: {},
-            best: run.status === "completed" && event.step === 400,
+            best: run.status === "completed" && event.step === bestStep(run),
             final: run.status === "completed" && event.step === run.totalSteps,
             expiresAt:
               run.status === "completed" &&
-              (event.step === 400 || event.step === run.totalSteps)
+              (event.step === bestStep(run) || event.step === run.totalSteps)
                 ? null
                 : day("30"),
             createdAt: event.timestamp,
@@ -657,6 +729,19 @@ export const artifact: Artifact = {
     uri: null,
   },
   createdAt: day("24", "15:20:00"),
+};
+
+export const sftArtifact: Artifact = {
+  ...artifact,
+  id: "support-sft@2026-11-24-1",
+  name: "support-sft",
+  runId: completedSftRun.id,
+  checkpointId: SFT_BEST_CHECKPOINT,
+  recipeKind: "sft",
+  sha256: "9c4e2a7b1d0f8e3c6a5b4d2e1f0a9b8c7d6e5f4a3b2c1d0e9f8a7b6c5d4e3f2a",
+  evalReport: completedSftRun.evalReport,
+  provenance: { ...artifact.provenance, runId: completedSftRun.id },
+  createdAt: day("24", "13:14:00"),
 };
 
 export const datasets: Dataset[] = [
@@ -1218,12 +1303,19 @@ export const usageSummary = (groupBy: string) => {
               { key: "eval", cost_usd: 6.84, tokens: 3_000_000, records: 24 },
               { key: "labeling", cost_usd: 0.96, tokens: 700_000, records: 4 },
             ]
-          : daily.map((cost, index) => ({
-              key: `2026-11-${String(index * (groupBy === "week" ? 7 : 2) + 1).padStart(2, "0")}`,
-              cost_usd: cost,
-              tokens: Math.round(cost * 500_000),
-              records: Math.round(cost * 4),
-            }));
+          : daily.map((cost, index) => {
+              const bucket = new Date(Date.UTC(2026, 10, 1));
+              bucket.setUTCDate(
+                bucket.getUTCDate() + index * (groupBy === "week" ? 7 : 2),
+              );
+
+              return {
+                key: bucket.toISOString().slice(0, 10),
+                cost_usd: cost,
+                tokens: Math.round(cost * 500_000),
+                records: Math.round(cost * 4),
+              };
+            });
 
   return {
     from: "2026-11-01T00:00:00Z",

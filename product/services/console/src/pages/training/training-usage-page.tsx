@@ -1,16 +1,33 @@
+import type { models } from "@gradiated/grad";
 import { Link } from "@tanstack/react-router";
 import {
   ChartNoAxesCombined,
+  CircleDollarSign,
   LoaderCircle,
-  RefreshCw,
+  Sigma,
+  Zap,
 } from "@/components/pixel-icons";
-import { useMemo, useState } from "react";
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+} from "recharts";
 
 import { resolvedModelDisplayName } from "@/components/model-label";
 import { OptionSelect } from "@/components/option-select";
-import { SectionCard, Stat, StatGrid } from "@/components/training/training-ui";
-import { Button } from "@/components/ui/button";
+import { SectionCard } from "@/components/training/training-ui";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import {
   ChartContainer,
   ChartTooltip,
@@ -33,107 +50,127 @@ import type { RecipeKind } from "@/lib/grad/types";
 import {
   USAGE_GROUP_OPTIONS,
   USAGE_KIND_LABEL,
-  USAGE_RANGE_OPTIONS,
+  dailyTrainingUsageSeries,
   isTimeGroup,
   isTrainingUsageKind,
   sampledTokensOf,
-  usageRange,
   type UsageGroupBy,
   type UsageKind,
-  type UsageRangeKey,
   type UsageSummary,
 } from "@/lib/grad/usage";
+import { compactNumber, utcDayLabel } from "@/pages/chart-format";
 import { LoadFailed } from "@/pages/console-page";
+import { SegmentedControl } from "@/pages/segmented-control";
+
+const METRIC_OPTIONS = [
+  { value: "cost", label: "Cost" },
+  { value: "tokens", label: "Tokens" },
+] as const;
+
+type TrainingChartMetric = (typeof METRIC_OPTIONS)[number]["value"];
 
 const chartConfig = {
   cost: { label: "Cost", color: "var(--foreground)" },
+  tokens: { label: "Tokens", color: "#4cbd79" },
 } satisfies ChartConfig;
 
-const groupLabel = (groupBy: UsageGroupBy, key: string | null) => {
+const groupLabel = (groupBy: models.UsageGroupBy, key: string | null) => {
   if (key === null) return "No recipe";
   if (groupBy === "kind") return USAGE_KIND_LABEL[key as UsageKind] ?? key;
   if (groupBy === "recipe") return RECIPE_LABEL[key as RecipeKind] ?? key;
   if (groupBy === "model") return resolvedModelDisplayName(key);
-  if (isTimeGroup(groupBy))
-    return new Date(`${key}T00:00:00Z`).toLocaleDateString("en-US", {
-      month: "short",
-      day: "numeric",
-      timeZone: "UTC",
-    });
+  if (isTimeGroup(groupBy)) {
+    const parsed = new Date(`${key}T00:00:00Z`);
+
+    return Number.isNaN(parsed.getTime()) ? key : utcDayLabel(key);
+  }
 
   return key;
 };
 
-export const TrainingUsagePanel = () => {
-  const { workspaceId } = useProductContext();
-
-  return <TrainingUsageBody key={workspaceId} />;
-};
-
-const TrainingUsageBody = () => {
-  const [rangeKey, setRangeKey] = useState<UsageRangeKey>("month");
-  const [groupBy, setGroupBy] = useState<UsageGroupBy>("day");
-  const range = useMemo(() => usageRange(rangeKey, new Date()), [rangeKey]);
-  const usage = useUsageSummary(range, groupBy);
+const chartDescription = (groupBy: models.UsageGroupBy) => {
+  if (groupBy === "day") return "Daily totals for the selected period.";
+  if (groupBy === "week") return "Weekly totals for the selected period.";
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-muted-foreground">
-          Spend on training runs, evals, scoring and labeling in this workspace.
-        </p>
-        <div className="flex items-center gap-2">
-          <OptionSelect
-            label="Training usage time range"
-            value={rangeKey}
-            options={USAGE_RANGE_OPTIONS}
-            onValueChange={setRangeKey}
-            className="min-w-36 bg-card"
-          />
-          <Button
-            variant="outline"
-            size="icon"
-            aria-label="Refresh training usage"
-            onClick={() => void usage.refetch()}
-          >
-            <RefreshCw className={usage.isFetching ? "animate-spin" : ""} />
-          </Button>
-        </div>
-      </div>
+    USAGE_GROUP_OPTIONS.find((option) => option.value === groupBy)?.label ??
+    "Totals for the selected period."
+  );
+};
 
-      {usage.isError ? (
-        <LoadFailed
-          subject="training usage"
-          retrying={usage.isFetching}
-          onRetry={() => void usage.refetch()}
-          className="min-h-80 rounded-xl border bg-card"
+export const TrainingUsagePanel = ({
+  range,
+  onRetry,
+}: {
+  range: { from: string; to: string };
+  onRetry: () => void;
+}) => {
+  const { workspaceId } = useProductContext();
+
+  return (
+    <TrainingUsageBody key={workspaceId} range={range} onRetry={onRetry} />
+  );
+};
+
+const TrainingUsageBody = ({
+  range,
+  onRetry,
+}: {
+  range: { from: string; to: string };
+  onRetry: () => void;
+}) => {
+  const [groupBy, setGroupBy] = useState<UsageGroupBy>("day");
+  const [metric, setMetric] = useState<TrainingChartMetric>("cost");
+  const usage = useUsageSummary(range, groupBy);
+
+  if (usage.isError) {
+    return (
+      <LoadFailed
+        subject="training usage"
+        retrying={usage.isFetching}
+        onRetry={onRetry}
+        className="min-h-80 rounded-xl border bg-card"
+      />
+    );
+  }
+
+  if (usage.isPending) {
+    return (
+      <div className="grid min-h-80 place-items-center rounded-xl border bg-card">
+        <LoaderCircle
+          aria-label="Loading usage"
+          className="size-5 animate-spin text-muted-foreground"
         />
-      ) : usage.isPending ? (
-        <div className="grid min-h-80 place-items-center rounded-xl border bg-card">
-          <LoaderCircle
-            aria-label="Loading usage"
-            className="size-5 animate-spin text-muted-foreground"
-          />
-        </div>
-      ) : (
-        <UsageBody
-          summary={usage.data}
-          groupBy={groupBy}
-          onGroupBy={setGroupBy}
-        />
-      )}
-    </div>
+      </div>
+    );
+  }
+
+  return (
+    <UsageBody
+      summary={usage.data}
+      range={range}
+      groupBy={groupBy}
+      onGroupBy={setGroupBy}
+      metric={metric}
+      onMetric={setMetric}
+    />
   );
 };
 
 const UsageBody = ({
   summary,
+  range,
   groupBy,
   onGroupBy,
+  metric,
+  onMetric,
 }: {
   summary: UsageSummary;
+  range: { from: string; to: string };
   groupBy: UsageGroupBy;
   onGroupBy: (groupBy: UsageGroupBy) => void;
+  metric: TrainingChartMetric;
+  onMetric: (metric: TrainingChartMetric) => void;
 }) => {
   const trainingKinds = summary.byKind.filter((kind) =>
     isTrainingUsageKind(kind.kind),
@@ -147,139 +184,283 @@ const UsageBody = ({
     0,
   );
   const sampledTokens = sampledTokensOf(summary);
-  const data = summary.groups.map((group) => ({
-    label: groupLabel(groupBy, group.key),
-    cost: group.costUsd,
-  }));
-  const vertical = !isTimeGroup(groupBy);
+  // Format with the grouping the data was fetched for so keepPreviousData never
+  // mislabels previous groups while a newly selected grouping is loading.
+  const dataGroupBy = summary.groupBy ?? groupBy;
+  const isDaily = dataGroupBy === "day";
+  const vertical = !isTimeGroup(dataGroupBy);
+
+  const dailySeries = useMemo(
+    () =>
+      isDaily
+        ? dailyTrainingUsageSeries(
+            summary.groups,
+            { from: summary.from, to: summary.to },
+            range,
+          )
+        : [],
+    [isDaily, range, summary.from, summary.groups, summary.to],
+  );
+
+  const barData = useMemo(
+    () =>
+      isDaily
+        ? []
+        : summary.groups.map((group) => ({
+            label: groupLabel(dataGroupBy, group.key),
+            cost: group.costUsd,
+            tokens: group.tokens,
+          })),
+    [dataGroupBy, isDaily, summary.groups],
+  );
+
+  const formatAxisValue = (value: number) =>
+    metric === "cost" ? formatCost(value) : compactNumber(value);
+
+  const formatTooltipValue = (value: unknown) =>
+    metric === "cost"
+      ? formatCost(Number(value))
+      : Number(value).toLocaleString();
+
+  const topRunsTable = (
+    <TopTable
+      title="Top runs"
+      rows={summary.topRuns}
+      link={(row) =>
+        row.kind === "trainer"
+          ? {
+              to: "/training/trainers/$trainerId",
+              params: { trainerId: row.id },
+            }
+          : {
+              to: "/training/runs/$runId",
+              params: { runId: row.id },
+            }
+      }
+    />
+  );
 
   return (
     <div className="space-y-5">
-      <StatGrid>
-        <Stat label="Total spend" value={formatCost(summary.costUsd)} />
-        <Stat
-          label="Tokens"
-          value={formatTokens(summary.tokens)}
-          detail={
-            sampledTokens > 0
-              ? `${formatTokens(sampledTokens)} sampled`
-              : undefined
-          }
-        />
-        <Stat
-          label="Training"
-          value={formatCost(trainingCostUsd)}
-          detail={`${formatTokens(trainingTokens)} tokens`}
-        />
-        <Stat
-          label="Evals and labeling"
-          value={formatCost(Math.max(0, summary.costUsd - trainingCostUsd))}
-        />
-      </StatGrid>
-
-      <SectionCard
-        title="Spend"
-        description={
-          USAGE_GROUP_OPTIONS.find((option) => option.value === groupBy)?.label
-        }
-        actions={
-          <OptionSelect
-            label="Group usage"
-            value={groupBy}
-            options={USAGE_GROUP_OPTIONS}
-            onValueChange={onGroupBy}
-            className="min-w-32 bg-card"
-          />
-        }
-      >
-        {data.length ? (
-          <ChartContainer config={chartConfig} className="h-[280px] w-full">
-            <BarChart
-              data={data}
-              layout={vertical ? "vertical" : "horizontal"}
-              margin={{ left: vertical ? 16 : 4, right: 16, top: 8 }}
-            >
-              <CartesianGrid vertical={vertical} horizontal={!vertical} />
-              {vertical ? (
-                <>
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_280px]">
+        <Card className="overflow-hidden shadow-sm">
+          <CardHeader className="flex-row flex-wrap items-start justify-between gap-4 border-b p-5">
+            <div>
+              <CardTitle className="text-base">
+                {isTimeGroup(dataGroupBy)
+                  ? "Activity over time"
+                  : "Usage breakdown"}
+              </CardTitle>
+              <CardDescription className="mt-1">
+                {chartDescription(dataGroupBy)}
+              </CardDescription>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                value={metric}
+                onChange={onMetric}
+                options={METRIC_OPTIONS}
+              />
+              <OptionSelect
+                label="Group usage"
+                value={groupBy}
+                options={USAGE_GROUP_OPTIONS}
+                onValueChange={onGroupBy}
+                className="min-w-32 bg-card"
+              />
+            </div>
+          </CardHeader>
+          <CardContent className="p-5">
+            {isDaily ? (
+              <ChartContainer config={chartConfig} className="h-[330px] w-full">
+                <AreaChart
+                  data={dailySeries}
+                  margin={{ left: 4, right: 8, top: 12 }}
+                >
+                  <defs>
+                    <linearGradient
+                      id="training-usage-area"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
+                      <stop
+                        offset="5%"
+                        stopColor={`var(--color-${metric})`}
+                        stopOpacity={0.28}
+                      />
+                      <stop
+                        offset="95%"
+                        stopColor={`var(--color-${metric})`}
+                        stopOpacity={0.02}
+                      />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid vertical={false} />
                   <XAxis
-                    type="number"
+                    dataKey="date"
                     axisLine={false}
                     tickLine={false}
-                    tickFormatter={(value: number) => formatCost(value)}
-                  />
-                  <YAxis
-                    dataKey="label"
-                    type="category"
-                    axisLine={false}
-                    tickLine={false}
-                    width={140}
-                  />
-                </>
-              ) : (
-                <>
-                  <XAxis
-                    dataKey="label"
-                    axisLine={false}
-                    tickLine={false}
-                    minTickGap={24}
+                    minTickGap={32}
+                    tickFormatter={utcDayLabel}
                   />
                   <YAxis
                     axisLine={false}
                     tickLine={false}
                     width={56}
-                    tickFormatter={(value: number) => formatCost(value)}
+                    tickFormatter={formatAxisValue}
                   />
-                </>
-              )}
-              <ChartTooltip
-                content={
-                  <ChartTooltipContent
-                    valueFormatter={(value) => formatCost(Number(value))}
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        labelFormatter={(label) => utcDayLabel(String(label))}
+                        valueFormatter={formatTooltipValue}
+                      />
+                    }
                   />
-                }
-              />
-              <Bar
-                dataKey="cost"
-                maxBarSize={vertical ? 28 : 40}
-                fill="var(--color-cost)"
-                radius={vertical ? [0, 4, 4, 0] : [4, 4, 0, 0]}
-              />
-            </BarChart>
-          </ChartContainer>
-        ) : (
-          <div className="grid min-h-52 place-items-center text-center">
-            <div>
-              <ChartNoAxesCombined className="mx-auto size-5 text-muted-foreground" />
-              <p className="mt-3 text-sm font-medium">
-                No usage in this period
-              </p>
-            </div>
-          </div>
-        )}
-      </SectionCard>
+                  <Area
+                    type="monotone"
+                    dataKey={metric}
+                    stroke={`var(--color-${metric})`}
+                    strokeWidth={2}
+                    fill="url(#training-usage-area)"
+                    activeDot={{ r: 4 }}
+                  />
+                </AreaChart>
+              </ChartContainer>
+            ) : barData.length ? (
+              <ChartContainer config={chartConfig} className="h-[330px] w-full">
+                <BarChart
+                  data={barData}
+                  layout={vertical ? "vertical" : "horizontal"}
+                  margin={{ left: vertical ? 16 : 4, right: 16, top: 12 }}
+                >
+                  <CartesianGrid vertical={vertical} horizontal={!vertical} />
+                  {vertical ? (
+                    <>
+                      <XAxis
+                        type="number"
+                        axisLine={false}
+                        tickLine={false}
+                        tickFormatter={formatAxisValue}
+                      />
+                      <YAxis
+                        dataKey="label"
+                        type="category"
+                        axisLine={false}
+                        tickLine={false}
+                        width={140}
+                        tickFormatter={(value: string) =>
+                          value.length > 20 ? `${value.slice(0, 19)}…` : value
+                        }
+                      />
+                    </>
+                  ) : (
+                    <>
+                      <XAxis
+                        dataKey="label"
+                        axisLine={false}
+                        tickLine={false}
+                        minTickGap={24}
+                      />
+                      <YAxis
+                        axisLine={false}
+                        tickLine={false}
+                        width={56}
+                        tickFormatter={formatAxisValue}
+                      />
+                    </>
+                  )}
+                  <ChartTooltip
+                    content={
+                      <ChartTooltipContent
+                        valueFormatter={formatTooltipValue}
+                      />
+                    }
+                  />
+                  <Bar
+                    dataKey={metric}
+                    maxBarSize={vertical ? 28 : 40}
+                    fill={`var(--color-${metric})`}
+                    radius={vertical ? [0, 4, 4, 0] : [4, 4, 0, 0]}
+                  />
+                </BarChart>
+              </ChartContainer>
+            ) : (
+              <div className="grid h-[330px] place-items-center text-center">
+                <div>
+                  <ChartNoAxesCombined className="mx-auto size-5 text-muted-foreground" />
+                  <p className="mt-3 text-sm font-medium">
+                    No usage in this period
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
 
-      <div className="grid gap-5 lg:grid-cols-2">
-        <TopTable
-          title="Top runs"
-          rows={summary.topRuns}
-          link={(row) =>
-            row.kind === "trainer"
-              ? {
-                  to: "/training/trainers/$trainerId",
-                  params: { trainerId: row.id },
-                }
-              : {
-                  to: "/training/runs/$runId",
-                  params: { runId: row.id },
-                }
-          }
-        />
-        <TopTable title="Top evals and labeling" rows={summary.topEvals} />
+        <Card className="divide-y shadow-sm">
+          <SummaryMetric
+            icon={<CircleDollarSign />}
+            label="Total spend"
+            value={formatCost(summary.costUsd)}
+          />
+          <SummaryMetric
+            icon={<Sigma />}
+            label="Total tokens"
+            value={formatTokens(summary.tokens)}
+            detail={
+              sampledTokens > 0
+                ? `${formatTokens(sampledTokens)} sampled`
+                : undefined
+            }
+          />
+          <SummaryMetric
+            icon={<Zap />}
+            label="Training"
+            value={formatCost(trainingCostUsd)}
+            detail={`${formatTokens(trainingTokens)} tokens`}
+          />
+        </Card>
       </div>
+
+      {summary.topEvals.length > 0 ? (
+        <div className="grid gap-5 lg:grid-cols-2">
+          {topRunsTable}
+          <TopTable title="Top evals and labeling" rows={summary.topEvals} />
+        </div>
+      ) : (
+        topRunsTable
+      )}
     </div>
   );
 };
+
+const SummaryMetric = ({
+  icon,
+  label,
+  value,
+  detail,
+}: {
+  icon: ReactNode;
+  label: string;
+  value: string;
+  detail?: string | undefined;
+}) => (
+  <div className="p-5" role="group" aria-label={label}>
+    <div className="flex items-center gap-2 text-xs text-muted-foreground [&_svg]:size-4">
+      {icon}
+      {label}
+    </div>
+    <p className="mt-3 text-2xl font-semibold tracking-[-0.035em] tabular-nums">
+      {value}
+    </p>
+    {detail ? (
+      <p className="mt-1 text-xs text-muted-foreground">{detail}</p>
+    ) : null}
+  </div>
+);
 
 const TopTable = ({
   title,

@@ -1,16 +1,8 @@
 import type { UsageRange, UsageSummary } from "@/api/queries";
 import { NANO_USD_PER_USD } from "@/lib/money";
-import type { Option } from "@/components/option-select";
+import { RANGE_DAYS, RANGE_OPTIONS, type RangeKey } from "@/lib/usage-range";
 
-export const RANGE_OPTIONS = [
-  { value: "7d", label: "Last 7 days" },
-  { value: "30d", label: "Last 30 days" },
-  { value: "90d", label: "Last 90 days" },
-] as const satisfies readonly Option<string>[];
-
-export type RangeKey = (typeof RANGE_OPTIONS)[number]["value"];
-
-const RANGE_DAYS: Record<RangeKey, number> = { "7d": 7, "30d": 30, "90d": 90 };
+export { RANGE_OPTIONS, type RangeKey };
 
 type DailyUsage = UsageSummary["daily"][number];
 

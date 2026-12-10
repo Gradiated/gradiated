@@ -145,6 +145,14 @@ Per tool (SFT greedy similarity to real / pairwise similarity of samples / disti
   2. **Scratchpad search falls back to the most common training shape.** For 3 of 4 calls the greedy answer is a full 20-row page of plausible but invented entries, even when the real store returned 0 rows; samples return 20 rows in 22 of 32 cases. SQL calls with empty real results also often get invented rows when sampled (two calls: greedy 0 and 20 rows; samples 0–21 rows). The model has no signal that a result should be empty.
   3. **File contents and search hits are invented.** `sed`, `cat` and `grep` outputs are plausible code, not the real file, because the simulator never sees the repository (similarity 0.16–0.27).
 
+### Viewer
+
+[replay.py](replay.py) mocks every call of 3 held-out traces (38 calls), teacher-forced, with both models ($0.22). Mean similarity to the real responses per trace: fine-tuned 0.53 / 0.35 / 0.44, base 0.20 / 0.22 / 0.15. [viz.py](viz.py) builds a self-contained local page from the replay and probe outputs:
+- trace replay, turn by turn, with a play mode
+- probe gallery with all 8 samples per call
+
+The page embeds private trace content, so it is written to `.agents/runtime/learning-env/probe/viewer.html` and must not be published or committed.
+
 ## Takeaways
 
 - SFT cuts held-out NLL by 56% (PPL 18.4 → 3.6). Most of the gain arrives within 0.2 epochs, and the second epoch adds about 1%.

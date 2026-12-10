@@ -210,7 +210,8 @@
   position: fixed;
   inset: 0;
   z-index: 50;
-  background: #18181b;
+  /* Where the website's slide ended: the stage's own dark ground. */
+  background: #0a0a0a;
   pointer-events: none;
   animation: stage-arrival 0.3s ease-out both;
 }

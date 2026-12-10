@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { useEffect, useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { toast } from "sonner";
 
 import {
@@ -163,6 +163,9 @@ const CyberAccessSetting = ({
   requestedModelId?: string | undefined;
 }) => {
   const navigate = useNavigate({ from: "/settings/organization" });
+  const mountedRef = useRef(true);
+  const requestedModelIdRef = useRef(requestedModelId);
+  requestedModelIdRef.current = requestedModelId;
   const [modelId, setModelId] = useState(requestedModelId);
   const [open, setOpen] = useState(
     Boolean(requestedModelId) && active && !approved,
@@ -170,18 +173,32 @@ const CyberAccessSetting = ({
   const [requested, setRequested] = useState(false);
 
   useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     setModelId(requestedModelId);
     if (requestedModelId && active && !approved) setOpen(true);
   }, [requestedModelId, active, approved]);
 
   const submit = useMutation({
-    mutationFn: () =>
-      requestCyberAccess(organizationId, modelId ? { model_id: modelId } : {}),
-    onSuccess: () => {
+    mutationFn: (submittedModelId?: string) =>
+      requestCyberAccess(
+        organizationId,
+        submittedModelId ? { model_id: submittedModelId } : {},
+      ),
+    onSuccess: (_data, submittedModelId) => {
       setRequested(true);
       setOpen(false);
       setModelId(undefined);
-      if (requestedModelId) {
+      if (
+        mountedRef.current &&
+        submittedModelId &&
+        requestedModelIdRef.current === submittedModelId
+      ) {
         void navigate({
           to: "/settings/organization",
           search: {},
@@ -205,7 +222,7 @@ const CyberAccessSetting = ({
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    submit.mutate();
+    submit.mutate(modelId);
   };
 
   return (

@@ -19,6 +19,7 @@ import { createRoute, z, type OpenAPIHono } from "@hono/zod-openapi";
 
 import { consoleOnly } from "../http/audience.js";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
+import { serviceLog } from "../logging.js";
 import { toCurrentOrganization } from "./me.js";
 import type { ApiEnvironment } from "../types.js";
 
@@ -409,6 +410,18 @@ export const registerOrganizationRoutes = (
         user.id,
         organization_id,
         input,
+      );
+      serviceLog(
+        "info",
+        updated.cyberAccess
+          ? "staff_cyber_access_granted"
+          : "staff_cyber_access_revoked",
+        {
+          audit: true,
+          request_id: context.get("requestId"),
+          actor_user_id: user.id,
+          organization_id: updated.id,
+        },
       );
 
       return context.json(

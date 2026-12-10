@@ -342,18 +342,38 @@ impl ValkeyServingState {
         keys: &SettlementKeys,
         organization_id: Uuid,
     ) -> Result<Option<GatewayAccount>, ServingStateError> {
-        let read_at = Utc::now().timestamp_millis();
+        let mut read_at = Utc::now().timestamp_millis();
         let Some(record) = self.database.account(organization_id).await? else {
             return Ok(None);
         };
 
-        self.ensure_account(keys, organization_id, &record).await?;
+        self.ensure_account(keys, organization_id, &record, read_at)
+            .await?;
         self.apply_balance_transactions(keys, organization_id)
             .await?;
         self.mark_account_refreshed(keys, record.cyber_access_version, read_at)
             .await?;
 
-        account_from_hash(self.account_hash(&keys.account).await?).map(Some)
+        let mut fields = self.account_hash(&keys.account).await?;
+        if !self.account_metadata_is_current(&fields) {
+            read_at = Utc::now().timestamp_millis();
+            let Some(fresh) = self.database.account(organization_id).await? else {
+                return Ok(None);
+            };
+            self.ensure_account(keys, organization_id, &fresh, read_at)
+                .await?;
+            self.mark_account_refreshed(keys, fresh.cyber_access_version, read_at)
+                .await?;
+            fields = self.account_hash(&keys.account).await?;
+        }
+
+        let is_current = self.account_metadata_is_current(&fields);
+        let mut account = account_from_hash(fields)?;
+        if !is_current {
+            account.cyber_access = false;
+        }
+
+        Ok(Some(account))
     }
 
     fn account_metadata_is_current(&self, fields: &HashMap<String, String>) -> bool {
@@ -376,6 +396,7 @@ impl ValkeyServingState {
         keys: &SettlementKeys,
         organization_id: Uuid,
         record: &AccountRecord,
+        read_at: i64,
     ) -> Result<(), ServingStateError> {
         let seed = &record.seed;
         let replayed_ids: Vec<String> = seed
@@ -384,7 +405,9 @@ impl ValkeyServingState {
             .map(Uuid::to_string)
             .collect();
 
-        let ttl_ms = i64::try_from(self.record_cache_ttl.as_millis()).unwrap_or(i64::MAX);
+        let ttl_ms = i64::try_from(self.record_cache_ttl.as_millis())
+            .unwrap_or(i64::MAX)
+            .max(1);
         let mut connection = self.connection.clone();
         let _: i64 = self
             .ensure_account_script
@@ -399,7 +422,7 @@ impl ValkeyServingState {
             .arg(seed.ledger_head.id.to_string())
             .arg(record.cyber_access.to_string())
             .arg(record.cyber_access_version)
-            .arg(Utc::now().timestamp_millis())
+            .arg(read_at)
             .arg(ttl_ms)
             .arg(replayed_ids)
             .invoke_async(&mut connection)

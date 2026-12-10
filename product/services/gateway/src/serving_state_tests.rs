@@ -103,7 +103,12 @@ impl Fixture {
     async fn ensure_account(&self, record: &AccountRecord) -> Result<(), ServingStateError> {
         let result = self
             .state
-            .ensure_account(&self.keys, self.organization_id, record)
+            .ensure_account(
+                &self.keys,
+                self.organization_id,
+                record,
+                Utc::now().timestamp_millis(),
+            )
             .await;
         self.expire(&self.keys.account).await;
         self.expire(&self.keys.applied_balance_transactions).await;
@@ -1054,6 +1059,62 @@ mod account {
         }
 
         assert!(fixture.account_fields().await.is_empty());
+    }
+
+    #[tokio::test]
+    #[ignore = "requires the local one-node Valkey cluster"]
+    async fn delayed_refresh_cannot_restore_revoked_cyber_access() {
+        let fixture = Fixture::new().await;
+        let run_ensure = |cyber_access: &str, version: i64, read_at: i64, ttl_ms: i64| {
+            let mut invocation = fixture
+                .state
+                .ensure_account_script
+                .key(&fixture.keys.account);
+            invocation.key(&fixture.keys.applied_balance_transactions);
+            invocation
+                .arg(fixture.organization_id.to_string())
+                .arg("customer")
+                .arg("active")
+                .arg("prepaid")
+                .arg(1_000)
+                .arg(0)
+                .arg(Uuid::max().to_string())
+                .arg(cyber_access)
+                .arg(version)
+                .arg(read_at)
+                .arg(ttl_ms);
+            let mut connection = fixture.state.connection.clone();
+
+            async move {
+                invocation
+                    .invoke_async::<i64>(&mut connection)
+                    .await
+                    .unwrap()
+            }
+        };
+
+        assert_eq!(run_ensure("false", 2, 20_000, 15_000).await, 1);
+        // Delayed snapshot read before the revocation cannot overwrite v2 even after TTL elapses.
+        assert_eq!(run_ensure("true", 1, 10_000, 15_000).await, 0);
+        let fields = fixture.account_fields().await;
+        assert_eq!(
+            fields.get("cyber_access").map(String::as_str),
+            Some("false")
+        );
+        assert_eq!(
+            fields.get("cyber_access_version").map(String::as_str),
+            Some("2")
+        );
+
+        // A fresh DB read more than one TTL after the cached read heals a restored database.
+        assert_eq!(run_ensure("false", 0, 40_000, 15_000).await, 0);
+        let fields = fixture.account_fields().await;
+        assert_eq!(
+            fields.get("cyber_access_version").map(String::as_str),
+            Some("0")
+        );
+
+        fixture.cleanup().await;
     }
 }
 

@@ -15,17 +15,20 @@ export interface BootstrapStore {
   redeem(proof: BootstrapProof): Promise<{ token: string } | undefined>;
 }
 
-const NONCE_TTL_MS = 15 * 60 * 1000;
+// Comfortably longer than BOOT_TIMEOUT_SECONDS (15m) so slow-booting H200 VMs
+// always have time to join Tailscale and redeem their bootstrap proof.
+const NONCE_TTL_MS = 30 * 60 * 1000;
 const TOKEN_GRACE_MARGIN_MS = 48 * 60 * 60 * 1000;
 const MAX_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000 - 60 * 1000;
 
 /**
  * Stateless HMAC-signed bootstrap proofs with single-use redemption tracking.
  *
- * Because proofs are verified via HMAC-SHA256 using the orchestrator secret,
- * VMs that are mid-boot when the autoscaler pod restarts can still redeem their
- * proof on the new pod. Successful redemptions are recorded in memory to reject
- * replays; transient mint failures leave the proof redeemable for curl retries.
+ * Proofs are verified via HMAC-SHA256 using the orchestrator secret so VMs
+ * mid-boot during a pod restart can still redeem. Before minting, an optional
+ * `verifyInstance` hook confirms the Nebius VM with that (workerId, leaseId)
+ * still exists and is not deleting, preventing deleted VMs from redeeming
+ * after a restart.
  */
 export const createBootstrapStore = (options: {
   grad: GradInternalClient;
@@ -33,16 +36,20 @@ export const createBootstrapStore = (options: {
   workerKinds: readonly string[];
   gpuMemoryGb: number;
   maxVmAgeMs: number;
+  verifyInstance?: (workerId: string, leaseId: string) => Promise<boolean>;
   now?: () => number;
 }): BootstrapStore => {
   const redeemed = new Map<string, number>(); // workerId -> expiresAtMs
-  const cancelled = new Set<string>();
-  const inFlight = new Map<string, Promise<{ token: string }>>();
+  const cancelled = new Map<string, number>(); // workerId -> expiresAtMs
+  const inFlight = new Map<string, Promise<{ token: string } | undefined>>();
   const nowFn = options.now ?? Date.now;
 
   const prune = (now: number) => {
     for (const [id, exp] of redeemed) {
       if (now >= exp) redeemed.delete(id);
+    }
+    for (const [id, exp] of cancelled) {
+      if (now >= exp) cancelled.delete(id);
     }
   };
 
@@ -68,7 +75,7 @@ export const createBootstrapStore = (options: {
     },
 
     cancel(workerId) {
-      cancelled.add(workerId);
+      cancelled.set(workerId, nowFn() + NONCE_TTL_MS);
     },
 
     async redeem(proof) {
@@ -83,43 +90,48 @@ export const createBootstrapStore = (options: {
         return undefined;
       }
 
-      const expected = Buffer.from(
-        await signProof(proof.workerId, proof.leaseId, proof.expiresAtMs),
-      );
-      const provided = Buffer.from(proof.signature);
-      if (
-        expected.length !== provided.length ||
-        !timingSafeEqual(expected, provided)
-      ) {
-        return undefined;
-      }
-
-      // Deduplicate concurrent retries; only mark redeemed after mint succeeds
-      // so transient grad-server errors can be retried by cloud-init.
+      // Serialize concurrent redemption attempts BEFORE async verification/mint
+      // so two overlapping requests can never mint two tokens for the same VM.
       const existing = inFlight.get(proof.workerId);
       if (existing) return existing;
 
-      const tokenTtlMs = Math.min(
-        Math.max(options.maxVmAgeMs, 60 * 60 * 1000) + TOKEN_GRACE_MARGIN_MS,
-        MAX_TOKEN_TTL_MS,
-      );
-      const expiresAt = new Date(now + tokenTtlMs).toISOString();
+      const promise = (async (): Promise<{ token: string } | undefined> => {
+        const expected = Buffer.from(
+          await signProof(proof.workerId, proof.leaseId, proof.expiresAtMs),
+        );
+        const provided = Buffer.from(proof.signature);
+        if (
+          expected.length !== provided.length ||
+          !timingSafeEqual(expected, provided)
+        ) {
+          return undefined;
+        }
 
-      const promise = options.grad
-        .mintWorkerToken({
+        if (options.verifyInstance) {
+          const exists = await options.verifyInstance(
+            proof.workerId,
+            proof.leaseId,
+          );
+          if (!exists) return undefined;
+        }
+
+        const tokenTtlMs = Math.min(
+          Math.max(options.maxVmAgeMs, 60 * 60 * 1000) + TOKEN_GRACE_MARGIN_MS,
+          MAX_TOKEN_TTL_MS,
+        );
+        const expiresAt = new Date(now + tokenTtlMs).toISOString();
+        const result = await options.grad.mintWorkerToken({
           hostId: proof.workerId,
           leaseId: proof.leaseId,
           kinds: options.workerKinds,
           gpuMemoryGb: options.gpuMemoryGb,
           expiresAt,
-        })
-        .then((result) => {
-          redeemed.set(proof.workerId, proof.expiresAtMs);
-          return result;
-        })
-        .finally(() => {
-          inFlight.delete(proof.workerId);
         });
+        redeemed.set(proof.workerId, proof.expiresAtMs);
+        return result;
+      })().finally(() => {
+        inFlight.delete(proof.workerId);
+      });
 
       inFlight.set(proof.workerId, promise);
       return promise;

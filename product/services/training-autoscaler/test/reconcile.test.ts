@@ -31,6 +31,7 @@ const baseConfig: AutoscalerConfig = {
   trainerImage: "docker.io/gradiated/grad-trainer:0.2.0-alpha.26-gpu",
   workerKinds: ["train", "trainer"],
   tailscaleTags: ["tag:grad-worker"],
+  postRevokeConfirmMs: 0,
 };
 
 const makeMocks = () => {
@@ -246,7 +247,7 @@ describe("training-autoscaler reconciler", () => {
     expect(await restartedStore.redeem(proof)).toBeUndefined();
   });
 
-  it("subtracts idle burst VMs from scale-up deficit instead of halting scale-up", async () => {
+  it("computes scale-up deficit without double-subtracting idle burst VMs", async () => {
     const mocks = makeMocks();
     const reconciler = createReconciler(baseConfig, mocks);
     const idleVm: BurstVm = {
@@ -266,8 +267,8 @@ describe("training-autoscaler reconciler", () => {
       },
       [idleVm],
     );
-    // open=6, totalCapacity=2 (standing 1 + idleVm 1), minus idleBurstCount=1 -> 3
-    expect(result.launched).toHaveLength(3);
+    // open=6, totalCapacity=2 (standing 1 + idleVm 1) -> deficit 4
+    expect(result.launched).toHaveLength(4);
   });
 
   it("deletes a previously-seen VM if it stays silently missing past bootTimeoutMs", async () => {

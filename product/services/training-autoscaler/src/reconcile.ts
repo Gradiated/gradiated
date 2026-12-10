@@ -33,6 +33,9 @@ export type AutoscalerConfig = {
   workerKinds: readonly string[];
   tailscaleTags: readonly string[];
   modelsMirror?: string | undefined;
+  // Delay after revoking a lease token before confirming the worker is not
+  // mid-job prior to VM deletion (defaults to 20s in prod, 0ms in tests).
+  postRevokeConfirmMs?: number | undefined;
 };
 
 export type ReconcileResult = {
@@ -51,11 +54,13 @@ export type ReconcilerDeps = {
   bootstrap: BootstrapStore;
   queryDemand?: () => Promise<DemandSnapshot>;
   now?: () => number;
+  sleep?: (ms: number) => Promise<void>;
   log?: (event: Record<string, unknown>) => void;
 };
 
 const PENDING_LAUNCH_TTL_MS = 3 * 60 * 1000;
 const SILENT_CAPACITY_GRACE_MS = 2 * 60 * 1000;
+const DEFAULT_POST_REVOKE_CONFIRM_MS = 20_000;
 
 const isDeleting = (vm: BurstVm): boolean =>
   vm.state.toUpperCase() === "DELETING";
@@ -91,13 +96,15 @@ export const createReconciler = (
   // - New VMs get bootTimeoutMs to finish cloud-init and register.
   // - Existing VMs after an autoscaler restart get a fresh bootTimeoutMs window
   //   so a transient scrape gap never triggers immediate deletion.
-  // - Permanently silent/dead VMs are deleted once missing for bootTimeoutMs,
-  //   even if workerPhases is empty (Prometheus `up` check already passed).
+  // - Permanently silent/dead VMs are deleted once missing for bootTimeoutMs.
   const missingSince = new Map<string, number>();
-  // Remember recently launched VM names until they show up in Nebius list
-  // results so eventual consistency cannot cause duplicate launches.
   const pendingLaunches = new Map<string, number>();
   const nowFn = deps.now ?? Date.now;
+  const sleepFn =
+    deps.sleep ??
+    ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const postRevokeConfirmMs =
+    config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
   const log = deps.log ?? (() => {});
 
   const launchOne = async (
@@ -111,24 +118,25 @@ export const createReconciler = (
       const shortId = randomBytes(4).toString("hex");
       const name = `grad-worker-h200-burst-${shortId}`;
       const leaseId = randomUUID();
+      // Mint Tailscale key outside the Nebius catch so a Tailscale outage
+      // aborts cleanly instead of misclassifying regions as exhausted.
+      const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
+        config.tailscaleTags,
+      );
       const bootstrapProof = await deps.bootstrap.issue(name, leaseId);
+      const cloudInitUserData = renderCloudInit({
+        workerId: name,
+        tailscaleAuthKey,
+        bootstrapUrl: config.bootstrapUrl,
+        bootstrapProof,
+        gradServerUrl: config.gradServerUrl,
+        trainerImage: config.trainerImage,
+        workerKinds: config.workerKinds,
+        maxVmAgeSeconds: Math.floor(config.maxVmAgeMs / 1000),
+        modelsMirror: config.modelsMirror,
+      });
 
       try {
-        const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
-          config.tailscaleTags,
-        );
-        const cloudInitUserData = renderCloudInit({
-          workerId: name,
-          tailscaleAuthKey,
-          bootstrapUrl: config.bootstrapUrl,
-          bootstrapProof,
-          gradServerUrl: config.gradServerUrl,
-          trainerImage: config.trainerImage,
-          workerKinds: config.workerKinds,
-          maxVmAgeSeconds: Math.floor(config.maxVmAgeMs / 1000),
-          modelsMirror: config.modelsMirror,
-        });
-
         const { id } = await deps.nebius.createBurstInstance({
           name,
           region,
@@ -149,16 +157,11 @@ export const createReconciler = (
         });
         return { name, region, id };
       } catch (error) {
-        deps.bootstrap.cancel(name);
-        const failedInstanceId =
-          error instanceof NebiusCapacityError ||
-          error instanceof NebiusCreateError
-            ? error.instanceId
-            : undefined;
-        if (failedInstanceId) {
-          await deps.nebius.deleteInstance(failedInstanceId).catch(() => {});
-        }
         if (error instanceof NebiusCapacityError) {
+          deps.bootstrap.cancel(name);
+          if (error.instanceId) {
+            await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
+          }
           exhausted.add(region);
           log({
             event: "region_capacity_exhausted",
@@ -167,13 +170,26 @@ export const createReconciler = (
           });
           continue;
         }
-        exhausted.add(region);
-        log({
-          level: "error",
-          event: "region_launch_error",
-          region,
-          message: error instanceof Error ? error.message : String(error),
-        });
+        if (error instanceof NebiusCreateError) {
+          deps.bootstrap.cancel(name);
+          if (error.instanceId) {
+            await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
+          }
+          // Confirmed regional create failure (not capacity): spill without
+          // reporting capacity_exhausted.
+          log({
+            level: "error",
+            event: "region_launch_error",
+            region,
+            message: error.message,
+          });
+          continue;
+        }
+        // Ambiguous transport/timeout error: do NOT cancel the proof or spill
+        // to another region, because Nebius may have accepted the create; let
+        // the next tick's Nebius list resolve whether the VM exists.
+        pendingLaunches.set(name, nowFn());
+        throw error;
       }
     }
 
@@ -184,14 +200,14 @@ export const createReconciler = (
     vm: BurstVm,
     allActiveVms: readonly BurstVm[],
     reason: string,
-    requireStillIdle: boolean,
+    mode: "idle" | "missing" | "immediate",
   ): Promise<
     { name: string; region: string; id: string; reason: string } | undefined
   > => {
-    if (requireStillIdle && deps.queryDemand) {
+    if (mode !== "immediate" && deps.queryDemand) {
       const fresh = await deps.queryDemand();
       const freshPhase = workerPhaseFor(fresh.workerPhases, vm.name);
-      if (freshPhase !== "idle") {
+      if (mode === "idle" && freshPhase !== "idle") {
         idleSince.delete(vm.id);
         log({
           event: "teardown_aborted_worker_busy",
@@ -201,11 +217,21 @@ export const createReconciler = (
         });
         return undefined;
       }
+      if (mode === "missing" && freshPhase) {
+        missingSince.delete(vm.id);
+        log({
+          event: "teardown_aborted_worker_recovered",
+          name: vm.name,
+          id: vm.id,
+          phase: freshPhase,
+        });
+        return undefined;
+      }
     }
 
     deps.bootstrap.cancel(vm.name);
-    // Revoke the worker's lease token BEFORE deleting the VM so grad-server
-    // immediately refuses any new claims (uncached per-request check).
+    // Fence FIRST: revoke the worker's lease token so grad-server immediately
+    // refuses any new claims (uncached per-request check).
     if (
       vm.leaseId &&
       !allActiveVms.some(
@@ -214,6 +240,27 @@ export const createReconciler = (
     ) {
       await deps.grad.revokeWorkerToken(vm.leaseId);
     }
+
+    // For idle teardowns, wait one scrape interval after fencing and confirm
+    // the worker did not transition to an active job phase right before revoke.
+    if (mode === "idle" && deps.queryDemand) {
+      if (postRevokeConfirmMs > 0) {
+        await sleepFn(postRevokeConfirmMs);
+      }
+      const postRevoke = await deps.queryDemand();
+      const postPhase = workerPhaseFor(postRevoke.workerPhases, vm.name);
+      if (postPhase && postPhase !== "idle") {
+        idleSince.delete(vm.id);
+        log({
+          event: "teardown_deferred_post_revoke_active",
+          name: vm.name,
+          id: vm.id,
+          phase: postPhase,
+        });
+        return undefined;
+      }
+    }
+
     await deps.nebius.deleteInstance(vm.id);
     idleSince.delete(vm.id);
     missingSince.delete(vm.id);
@@ -240,7 +287,6 @@ export const createReconciler = (
       const activeIds = new Set(activeVms.map((vm) => vm.id));
       const activeNames = new Set(activeVms.map((vm) => vm.name));
 
-      // Prune tracking state for VMs that no longer exist or are now visible.
       for (const id of idleSince.keys()) {
         if (!activeIds.has(id)) idleSince.delete(id);
       }
@@ -256,8 +302,7 @@ export const createReconciler = (
         }
       }
 
-      // Classify active burst VMs into online/idle vs missing/booting.
-      let idleBurstCount = 0;
+      // Classify active burst VMs into online vs missing/booting.
       let healthyListedBurstCount = 0;
       for (const vm of activeVms) {
         if (isErrorState(vm)) continue;
@@ -265,14 +310,11 @@ export const createReconciler = (
         if (phase) {
           missingSince.delete(vm.id);
           healthyListedBurstCount += 1;
-          if (phase === "idle") idleBurstCount += 1;
         } else {
           const firstMissing = missingSince.get(vm.id) ?? now;
           missingSince.set(vm.id, firstMissing);
           const ageMs =
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
-          // Count newly booting VMs (within bootTimeoutMs) or briefly silent VMs
-          // (< 2m) as healthy capacity; exclude persistently silent VMs.
           const isFreshBoot = ageMs < config.bootTimeoutMs;
           const isBrieflySilent = now - firstMissing < SILENT_CAPACITY_GRACE_MS;
           if (isFreshBoot || isBrieflySilent) {
@@ -287,13 +329,11 @@ export const createReconciler = (
       const errors: string[] = [];
 
       // 1. Scale up when claimable jobs are queued and open jobs exceed healthy
-      //    capacity + any currently idle burst workers. Enforce maxBurst against
-      //    ALL provisioned (non-deleting) VMs. Skip scale-up if any region list
-      //    failed so we never exceed maxBurst on an incomplete snapshot.
+      //    capacity. Enforce maxBurst against ALL provisioned (non-deleting) VMs.
       const healthyBurstCount = healthyListedBurstCount + pendingLaunches.size;
       const provisionedBurstCount = activeVms.length + pendingLaunches.size;
       const totalCapacity = config.standingWorkers + healthyBurstCount;
-      const deficit = Math.max(0, demand.open - totalCapacity - idleBurstCount);
+      const deficit = Math.max(0, demand.open - totalCapacity);
       if (
         !options?.skipScaleUp &&
         demand.queued > 0 &&
@@ -324,7 +364,7 @@ export const createReconciler = (
               vm,
               activeVms,
               "error_state",
-              false,
+              "immediate",
             );
             if (removed) deleted.push(removed);
             continue;
@@ -341,7 +381,12 @@ export const createReconciler = (
                 ageMs <= config.bootTimeoutMs + 2 * 60_000
                   ? "boot_timeout"
                   : "worker_missing";
-              const removed = await teardownOne(vm, activeVms, reason, false);
+              const removed = await teardownOne(
+                vm,
+                activeVms,
+                reason,
+                "missing",
+              );
               if (removed) deleted.push(removed);
             }
             continue;
@@ -354,8 +399,14 @@ export const createReconciler = (
 
           // Worker is idle: retire if past maxVmAgeMs regardless of queue state.
           if (ageMs >= config.maxVmAgeMs) {
-            const removed = await teardownOne(vm, activeVms, "max_age", true);
+            const removed = await teardownOne(vm, activeVms, "max_age", "idle");
             if (removed) deleted.push(removed);
+            continue;
+          }
+
+          // Scale down idle burst VMs only when the claimable queue is empty.
+          if (demand.queued > 0) {
+            idleSince.delete(vm.id);
             continue;
           }
 
@@ -364,18 +415,12 @@ export const createReconciler = (
             idleSince.set(vm.id, now);
             continue;
           }
-          const idleDuration = now - firstIdle;
-
-          const threshold =
-            demand.queued === 0
-              ? config.idleCooldownMs
-              : config.idleCooldownMs * 2;
-          if (idleDuration >= threshold) {
+          if (now - firstIdle >= config.idleCooldownMs) {
             const removed = await teardownOne(
               vm,
               activeVms,
               "idle_cooldown",
-              true,
+              "idle",
             );
             if (removed) deleted.push(removed);
           }

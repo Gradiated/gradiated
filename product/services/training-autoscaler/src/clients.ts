@@ -126,7 +126,7 @@ export const createPrometheusClient = (options: {
       const workerPhases = new Map<string, string>();
       for (const sample of phaseSamples) {
         const value = Number(sample.value?.[1]);
-        const workerId = sample.metric.worker_id ?? sample.metric.worker;
+        const workerId = sample.metric.worker_id;
         const phase = sample.metric.phase;
         if (workerId && phase && Number.isFinite(value) && value > 0) {
           // Prefer non-idle phase if two pods briefly report different phases.
@@ -263,7 +263,7 @@ export const createTailscaleClient = (options: {
                 },
               },
             },
-            expirySeconds: 900,
+            expirySeconds: 1800,
             description: "grad-training-autoscaler burst worker",
           }),
           signal: AbortSignal.timeout(15_000),

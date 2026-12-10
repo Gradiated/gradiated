@@ -133,6 +133,15 @@ const bootstrap = createBootstrapStore({
   workerKinds: config.WORKER_KINDS,
   gpuMemoryGb: config.GPU_MEMORY_GB,
   maxVmAgeMs,
+  verifyInstance: async (workerId, leaseId) => {
+    const { vms } = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
+    return vms.some(
+      (vm) =>
+        vm.name === workerId &&
+        vm.leaseId === leaseId &&
+        vm.state.toUpperCase() !== "DELETING",
+    );
+  },
 });
 
 const reconciler = createReconciler(

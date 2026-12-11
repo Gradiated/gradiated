@@ -130,6 +130,11 @@ const requests: Record<ServiceChannel, [string, string, unknown?]> = {
     "GET",
     `/api/internal/v1/training/workspaces/${workspaceId}/integrations`,
   ],
+  actions: [
+    "POST",
+    "/api/internal/v1/organization-actions",
+    { workspace_id: workspaceId, action: "cli_datasets_import" },
+  ],
 };
 
 const send = (

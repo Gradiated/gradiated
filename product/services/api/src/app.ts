@@ -229,7 +229,12 @@ export const createApp = ({
     payments: services.billingPayments,
   });
   registerMeRoutes(app, services.organizations);
-  registerOAuthDeviceRoutes(app, services.oauthDevice, services.workspaces);
+  registerOAuthDeviceRoutes(
+    app,
+    services.oauthDevice,
+    services.workspaces,
+    services.organizations,
+  );
   registerImpersonationRoutes(app, auth);
   registerOrganizationRoutes(
     app,
@@ -292,7 +297,7 @@ export const createApp = ({
   registerWorkspaceIntegrationRoutes(app, services.workspaceIntegrations);
   registerPlaygroundMcpRoutes(app, services.workspaces, mcpProxy);
   registerGenerationRoutes(app, services.usage, services.traces);
-  registerTrainingRoutes(app, services.training);
+  registerTrainingRoutes(app, services.training, services.organizations);
   registerTrainingTokenRoutes(app, services.workspaces, auth);
   registerGatewayContract(app);
 

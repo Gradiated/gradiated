@@ -5,6 +5,8 @@ import {
   UpdateOrganizationSchema,
   UpdateStaffOrganizationSchema,
   type ContactChannel,
+  type OrganizationAction,
+  type OrganizationCompletedActions,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
@@ -40,6 +42,7 @@ export interface UserOrganization {
   autoJoinDomain: string | null;
   onboardingCompleted: boolean;
   cyberAccess: boolean;
+  completedActions: OrganizationCompletedActions;
 }
 
 export interface SignupUser {
@@ -128,6 +131,14 @@ export interface OrganizationService {
   resetOnboardingSubmission(
     userId: string,
     organizationId: string,
+  ): Promise<void>;
+  recordAction(
+    organizationId: string,
+    action: OrganizationAction,
+  ): Promise<void>;
+  recordActionForWorkspace(
+    workspaceId: string,
+    action: OrganizationAction,
   ): Promise<void>;
 }
 
@@ -250,6 +261,7 @@ export const createOrganizationService = (
       autoJoinDomain: null,
       onboardingCompleted: false,
       cyberAccess: false,
+      completedActions: {},
     };
   };
 
@@ -380,6 +392,22 @@ export const createOrganizationService = (
     async resetOnboardingSubmission(userId, organizationId) {
       await requireOrganizationAdmin(database, { userId, organizationId });
       await records.resetOnboardingSubmission(organizationId);
+    },
+
+    async recordAction(organizationId, action) {
+      await records.recordAction(
+        organizationId,
+        action,
+        new Date().toISOString(),
+      );
+    },
+
+    async recordActionForWorkspace(workspaceId, action) {
+      await records.recordActionForWorkspace(
+        workspaceId,
+        action,
+        new Date().toISOString(),
+      );
     },
 
     async ensureForNewUser(user) {

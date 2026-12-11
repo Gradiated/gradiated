@@ -8,6 +8,8 @@ import {
 } from "./common.js";
 import {
   EmailDomainSchema,
+  OrganizationActionSchema,
+  OrganizationCompletedActionsSchema,
   OrganizationSlugInputSchema,
   OrganizationSlugSchema,
 } from "./me.js";
@@ -110,8 +112,21 @@ export type OrganizationOnboarding = z.infer<
   typeof OrganizationOnboardingSchema
 >;
 
+export const RecordOrganizationActionSchema = z
+  .strictObject({
+    workspace_id: UuidSchema.describe(
+      "Workspace whose organization completed the action.",
+    ),
+    action: OrganizationActionSchema,
+  })
+  .openapi("RecordOrganizationAction");
+export type RecordOrganizationAction = z.infer<
+  typeof RecordOrganizationActionSchema
+>;
+
 export const OrganizationMetadataSchema = z.strictObject({
   schema_version: z.literal(1),
   training_onboarding: OrganizationOnboardingSchema.optional(),
+  completed_actions: OrganizationCompletedActionsSchema.optional(),
 });
 export type OrganizationMetadata = z.infer<typeof OrganizationMetadataSchema>;

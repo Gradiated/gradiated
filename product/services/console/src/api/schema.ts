@@ -2068,12 +2068,18 @@ export interface components {
       onboarding_completed: boolean;
       /** @description Whether the organization is approved to call cyber models. */
       cyber_access: boolean;
+      completed_actions?: components["schemas"]["OrganizationCompletedActions"];
     };
     /** @description Unique organization handle that prefixes its private model names, as in `acme/support-triage`. It is fixed once the organization has a model. */
     OrganizationSlug: string;
     /** @enum {string} */
     OrganizationRole: "admin" | "member";
+    /** @description Timestamps when the organization first completed tracked actions. */
+    OrganizationCompletedActions: {
+      [key: string]: string;
+    };
     OAuthDeviceInfo: {
+      client_id: string;
       client_name: string;
       scopes: string[];
       resources: string[];

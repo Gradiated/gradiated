@@ -224,6 +224,7 @@ it("issues a workspace-bound JWT access token to a dynamically registered MCP cl
       "billing:usage",
       "billing:prices",
       "integrations:resolve",
+      "actions:record",
       "training:mcp",
     ],
     grant_types_supported: expect.arrayContaining([

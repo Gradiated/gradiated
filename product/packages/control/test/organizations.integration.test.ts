@@ -515,6 +515,31 @@ describe("organization slugs", () => {
       ).rejects.toThrow();
     expect((await service.listForUser(userId, own.id))[0]?.slug).toBe(own.slug);
   });
+
+  it("records completed actions in organization metadata and preserves first timestamps", async () => {
+    const userId = await seedUser(db.database);
+    const created = await service.createForUser(userId, name());
+
+    expect(
+      (await service.listForUser(userId, created.id))[0]?.completedActions,
+    ).toEqual({});
+
+    await service.recordAction(created.id, "cli_login");
+    const afterLogin = (await service.listForUser(userId, created.id))[0]
+      ?.completedActions;
+    expect(afterLogin?.cli_login).toEqual(expect.any(String));
+
+    await service.recordAction(created.id, "cli_login");
+    await service.recordActionForWorkspace(
+      created.defaultWorkspaceId,
+      "cli_deploy",
+    );
+
+    const afterDeploy = (await service.listForUser(userId, created.id))[0]
+      ?.completedActions;
+    expect(afterDeploy?.cli_login).toBe(afterLogin?.cli_login);
+    expect(afterDeploy?.cli_deploy).toEqual(expect.any(String));
+  });
 });
 
 const upsertCatalogAuthor = async (db: TestDatabase, author: string) => {

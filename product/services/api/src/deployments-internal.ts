@@ -11,6 +11,7 @@ import {
   problemContent,
 } from "@gradiated/contracts";
 import type {
+  OrganizationService,
   TrainingService,
   WorkspaceApiKeyService,
 } from "@gradiated/control";
@@ -36,6 +37,7 @@ export interface DeploymentsInternalDependencies {
     "artifacts" | "promote" | "getTask" | "getVersion"
   >;
   workspaces: Pick<WorkspaceApiKeyService, "describeMemberWorkspace">;
+  organizations?: Pick<OrganizationService, "recordActionForWorkspace">;
   verifyAccessToken: VerifyAccessToken;
   // The internal routes' audience.
   audience: string;
@@ -203,6 +205,7 @@ export const registerInternalDeploymentRoutes = (
   {
     training,
     workspaces,
+    organizations,
     verifyAccessToken,
     audience,
   }: DeploymentsInternalDependencies,
@@ -297,6 +300,8 @@ export const registerInternalDeploymentRoutes = (
       ...(body.name ? { name: body.name } : {}),
     });
 
+    await organizations?.recordActionForWorkspace(ws, "cli_deploy");
+
     return context.json(
       {
         ...versionResponse(published.task, published.version),
@@ -315,6 +320,8 @@ export const registerInternalDeploymentRoutes = (
       task,
       context.req.valid("json").version_id,
     );
+
+    await organizations?.recordActionForWorkspace(ws, "cli_deploy");
 
     return context.json(taskResponse(promoted), 200);
   });

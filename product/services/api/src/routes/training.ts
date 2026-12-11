@@ -33,6 +33,7 @@ import {
 } from "@gradiated/contracts";
 import {
   TrainingRunsDisabledError,
+  type OrganizationService,
   type TaskRecord,
   type TaskVersionRecord,
   type TrainingService,
@@ -474,6 +475,7 @@ const requireStaff = (user: {
 export const registerTrainingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   training: TrainingService,
+  organizations?: Pick<OrganizationService, "recordActionForWorkspace">,
 ) => {
   const gone = async (c: Context<ApiEnvironment>) => {
     await requireUser(c);
@@ -609,6 +611,8 @@ export const registerTrainingRoutes = (
         version_id: published.version.id,
       });
 
+    await organizations?.recordActionForWorkspace(p.workspace_id, "cli_deploy");
+
     return c.json(
       {
         ...versionResponse(published.task, published.version),
@@ -644,6 +648,8 @@ export const registerTrainingRoutes = (
       // Promotion has just set it.
       version_id: task.productionVersionId!,
     });
+
+    await organizations?.recordActionForWorkspace(p.workspace_id, "cli_deploy");
 
     return c.json(taskResponse(task), 200);
   });

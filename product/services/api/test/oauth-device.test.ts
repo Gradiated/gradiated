@@ -28,6 +28,7 @@ describe("GET /api/v1/me/oauth-device", () => {
   it("returns pending device metadata without leaking device_code", async () => {
     const expiresAt = new Date(now.getTime() + 600_000);
     const lookupPendingDeviceCode = vi.fn(async () => ({
+      clientId: "grad-cli",
       clientName: "grad CLI",
       scopes: ["training", "offline_access"],
       resources: ["https://api.gradiated.com"],
@@ -46,6 +47,7 @@ describe("GET /api/v1/me/oauth-device", () => {
     expect(response.headers.get("cache-control")).toBe("no-store");
     expect(lookupPendingDeviceCode).toHaveBeenCalledWith("BCDF-GHJK");
     await expect(response.json()).resolves.toEqual({
+      client_id: "grad-cli",
       client_name: "grad CLI",
       scopes: ["training", "offline_access"],
       resources: ["https://api.gradiated.com"],
@@ -84,7 +86,7 @@ describe("POST /api/v1/me/oauth-device", () => {
     await expectProblem(response, validationProblem);
   });
 
-  it("verifies workspace training access before approving", async () => {
+  it("verifies workspace training access before approving and records cli_login for grad-cli", async () => {
     const describeTrainingMember = vi.fn(async () => ({
       organizationId,
       workspaceId,
@@ -92,12 +94,15 @@ describe("POST /api/v1/me/oauth-device", () => {
     }));
     const decideDeviceCode = vi.fn(async () => ({
       status: "approved" as const,
+      clientId: "grad-cli",
     }));
+    const recordAction = vi.fn(async () => undefined);
     const app = createTestApp({
       auth: authenticated,
       services: {
         workspaces: { describeTrainingMember },
         oauthDevice: { decideDeviceCode },
+        organizations: { recordAction },
       },
     });
 
@@ -115,7 +120,38 @@ describe("POST /api/v1/me/oauth-device", () => {
       userId: user.id,
       workspaceId,
     });
+    expect(recordAction).toHaveBeenCalledWith(organizationId, "cli_login");
     await expect(response.json()).resolves.toEqual({ status: "approved" });
+  });
+
+  it("does not record cli_login for non-grad device clients", async () => {
+    const describeTrainingMember = vi.fn(async () => ({
+      organizationId,
+      workspaceId,
+      role: "admin" as const,
+    }));
+    const decideDeviceCode = vi.fn(async () => ({
+      status: "approved" as const,
+      clientId: "other-client",
+    }));
+    const recordAction = vi.fn(async () => undefined);
+    const app = createTestApp({
+      auth: authenticated,
+      services: {
+        workspaces: { describeTrainingMember },
+        oauthDevice: { decideDeviceCode },
+        organizations: { recordAction },
+      },
+    });
+
+    const response = await postJson(app, "/api/v1/me/oauth-device", {
+      user_code: "BCDF-GHJK",
+      accept: true,
+      workspace_id: workspaceId,
+    });
+
+    expect(response.status).toBe(200);
+    expect(recordAction).not.toHaveBeenCalled();
   });
 
   it("denies without requiring workspace_id", async () => {

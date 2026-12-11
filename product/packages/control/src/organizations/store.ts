@@ -4,12 +4,15 @@ import { z } from "zod";
 import {
   CurrentOrganizationSchema,
   EmailDomainSchema,
+  OrganizationActionSchema,
   OrganizationMetadataSchema,
   OrganizationNdaSchema,
   OrganizationOnboardingSchema,
+  TimestampSchema,
   UpdateOrganizationSchema,
   UpdateStaffOrganizationSchema,
   UuidSchema,
+  type OrganizationAction,
   type OrganizationNda,
   type OrganizationOnboarding,
   type UpdateOrganization,
@@ -47,10 +50,12 @@ const OrganizationRecordSchema = CurrentOrganizationSchema.pick({
     autoJoinDomain: EmailDomainSchema.nullable(),
     onboardedAt: z.date().nullable(),
     cyberAccess: z.boolean(),
+    metadata: OrganizationMetadataSchema,
   })
-  .transform(({ onboardedAt, ...organization }) => ({
+  .transform(({ onboardedAt, metadata, ...organization }) => ({
     ...organization,
     onboardingCompleted: onboardedAt !== null,
+    completedActions: metadata.completed_actions ?? {},
   }));
 
 const SignupEmailSchema = z.object({
@@ -68,6 +73,7 @@ const organizationColumns = (userId: string) => ({
   autoJoinDomain: organizations.autoJoinDomain,
   onboardedAt: organizations.onboardedAt,
   cyberAccess: organizations.cyberAccess,
+  metadata: organizations.metadata,
 });
 
 const MetadataRowSchema = z
@@ -79,6 +85,7 @@ const StaffOrganizationUpdateRowSchema = z.object({
 });
 
 const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
+const completedActionsPath = sql`${organizations.metadata} -> 'completed_actions'`;
 
 export const createOrganizationStore = (database: ControlDatabase) => {
   const readOnboarding = async (organizationId: string) => {
@@ -235,6 +242,55 @@ export const createOrganizationStore = (database: ControlDatabase) => {
           updatedAt: new Date(),
         })
         .where(eq(organizations.id, organizationId));
+    },
+
+    async recordAction(
+      organizationId: string,
+      action: OrganizationAction,
+      recordedAt: string,
+    ) {
+      const parsedOrgId = UuidSchema.parse(organizationId);
+      const parsedAction = OrganizationActionSchema.parse(action);
+      const parsedTimestamp = TimestampSchema.parse(recordedAt);
+      const patch = JSON.stringify({ [parsedAction]: parsedTimestamp });
+
+      await database
+        .update(organizations)
+        .set({
+          // Existing keys win so the first completion timestamp is preserved.
+          metadata: sql`jsonb_set(${organizations.metadata}, '{completed_actions}', ${patch}::jsonb || coalesce(${completedActionsPath}, '{}'::jsonb))`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            eq(organizations.id, parsedOrgId),
+            sql`not (coalesce(${completedActionsPath}, '{}'::jsonb) ? ${parsedAction})`,
+          ),
+        );
+    },
+
+    async recordActionForWorkspace(
+      workspaceId: string,
+      action: OrganizationAction,
+      recordedAt: string,
+    ) {
+      const parsedWorkspaceId = UuidSchema.parse(workspaceId);
+      const parsedAction = OrganizationActionSchema.parse(action);
+      const parsedTimestamp = TimestampSchema.parse(recordedAt);
+      const patch = JSON.stringify({ [parsedAction]: parsedTimestamp });
+
+      await database
+        .update(organizations)
+        .set({
+          metadata: sql`jsonb_set(${organizations.metadata}, '{completed_actions}', ${patch}::jsonb || coalesce(${completedActionsPath}, '{}'::jsonb))`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            sql`${organizations.id} = (select ${workspaces.organizationId} from ${workspaces} where ${workspaces.id} = ${parsedWorkspaceId})`,
+            sql`not (coalesce(${completedActionsPath}, '{}'::jsonb) ? ${parsedAction})`,
+          ),
+        );
     },
 
     async findUser(userId: string) {

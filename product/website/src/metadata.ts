@@ -4,7 +4,11 @@ import { models } from "./models";
 import { paperMeta } from "./papers/meta";
 import { articles, authorOf } from "./articles";
 import { ogImageFor } from "./og-pages";
+export { twitterCardFor } from "./og-pages";
 import { team } from "./team";
+
+/* Job postings without a share image of their own (jobs sync from Ashby). */
+const jobImage = "/assets/editorial/working-with-us-v2.png";
 
 export const siteOrigin = "https://gradiated.com";
 
@@ -391,7 +395,7 @@ const metadataDetailsFor = (
     pathname.startsWith("/careers/")
   ) {
     return {
-      image: "/assets/editorial/working-with-us-v2.png",
+      image: ogImageFor(pathname) ?? jobImage,
       kind: "job",
       publishedAt: "2026-08-28",
     };
@@ -430,7 +434,7 @@ export const getPageMetadata = (pathname: string): PageMetadata => {
     return {
       title: job.title,
       description: job.summary,
-      image: "/assets/editorial/working-with-us-v2.png",
+      image: ogImageFor(normalizedPath) ?? jobImage,
       index: true,
       kind: "job",
       publishedAt: job.datePosted ?? "2026-08-28",

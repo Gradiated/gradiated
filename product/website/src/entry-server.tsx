@@ -9,6 +9,7 @@ import {
   getAllPagePaths,
   getPageMetadata,
   getStructuredData,
+  twitterCardFor,
 } from "./metadata";
 
 export const renderPage = (pathname: string): string =>
@@ -19,6 +20,8 @@ export const renderPage = (pathname: string): string =>
       </StaticRouter>
     </StrictMode>,
   );
+
+export { twitterCardFor };
 
 export const getSeoPages = () =>
   getAllPagePaths().map((path) => ({

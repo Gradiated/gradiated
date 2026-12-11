@@ -14,8 +14,13 @@ const outputRoot = join(websiteRoot, "dist");
 const serverRoot = join(outputRoot, "server");
 const serverEntry = join(serverRoot, "entry-server.js");
 
-const { docsGenerated, getNotFoundPage, getSeoPages, renderPage } =
-  await import(serverEntry);
+const {
+  docsGenerated,
+  getNotFoundPage,
+  getSeoPages,
+  renderPage,
+  twitterCardFor,
+} = await import(serverEntry);
 const generated = docsGenerated();
 
 const template = await readFile(join(outputRoot, "index.html"), "utf8");
@@ -50,8 +55,7 @@ const renderHead = ({ metadata, path, structuredData, title }) => {
     `<meta property="og:url" content="${canonicalUrl}" />`,
     `<meta property="og:image" content="${imageUrl}" />`,
     `<meta property="og:image:alt" content="${escapeHtml(`${metadata.title} - Gradiated`)}" />`,
-    // The square brand mark is the only image made for a small card.
-    `<meta name="twitter:card" content="${metadata.image.includes("gradiated-mark") ? "summary" : "summary_large_image"}" />`,
+    `<meta name="twitter:card" content="${twitterCardFor(metadata.image)}" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(metadata.description)}" />`,
     `<meta name="twitter:image" content="${imageUrl}" />`,

@@ -1,7 +1,7 @@
 ---
 name: Trevor Kensiski
 role: Technical Staff
-summary: Scales our training and inference infrastructure and keeps it reliable. Previously at Twilio, Clockwise, LlamaIndex and HackerOne.
+summary: Scales our training and inference infrastructure and keeps it reliable. Previously at Twilio, LlamaIndex and HackerOne.
 order: 7
 # Where you are based, to the city. Public, and puts you on the map.
 location:
@@ -28,9 +28,17 @@ is not shown, so delete nothing: fill in what you want. -->
 paragraphs read better than one long one. Until you write this, your summary
 above is shown as your bio. -->
 
-The more work companies hand to models, the more it matters who controls them. Gradiated trains open models on the data a company already has, so they own the intelligence they run on.
+Hey, I'm Trevor. Jack of a lot of trades, master of a few. I like variety, and infrastructure has plenty: there's something new nearly every day. I also enjoy diving deep into things and understanding how they work.
 
-I'm working on scaling the training and inference infrastructure behind that, and keeping it reliable.
+I started my career as a web developer building stuff on a LAMP stack, then became a backend software engineer at a few smaller companies, where I built all sorts of internal tooling and systems. Throughout that time I ended up constantly setting up new servers, and found I really enjoyed it more.
+
+So I transitioned into a sysadmin role, which eventually turned into everything infra, DevOps, SRE and internal developer platforms at Twilio, LlamaIndex and HackerOne. I've worked on access and identity, security, networking, observability, and build and release: basically anything that lets product engineers do their jobs faster, more reliably and with confidence, without having to think about the underlying infrastructure.
+
+In my previous role at HackerOne, it became apparent to me how much value autonomous agents can bring to the table. But how do we trust them to do the right things? That question has been driving my interests ever since. I've been building out my homelab to run agents securely and reliably, on local models to keep my data safe. Gradiated wants everyone to have models they can run and control themselves, and that's why I'm here.
+
+## Outside work
+
+When I'm not remodeling my house or building agents in my homelab, I'm usually cooking in the kitchen I just finished remodeling. I smoke pork butts and just about any cut of beef, and bake cookies, croissants and sourdough. I also brew: hazy and non-hazy IPAs, lagers, stouts and porters. Otherwise I'm in the garage getting my hands dirty, tinkering on woodworking projects, electronics or my vehicles.
 
 ## Working on
 
@@ -39,6 +47,11 @@ on each, and what the open question is. Keep this one current.
 
 - **An area of research.** What you are trying to find out.
 -->
+
+- **Scaling training and inference:** Getting models onto GPUs, and keeping the right amount of capacity behind each one as demand moves.
+- **Reliability:** On-call, alerting and incident response, so the right person finds out quickly when something breaks.
+- **Developer tooling:** The things that let the team ship faster with confidence, such as our automated AI code review.
+- **Access, security and compliance:** Making sure people and systems can reach what they need and nothing more.
 
 ## Things I've done
 

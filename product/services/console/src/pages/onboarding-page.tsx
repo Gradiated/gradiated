@@ -10,7 +10,6 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 
 import { updateOrganization, type CurrentUser } from "@/api/queries";
 import { ImpersonationBanner } from "@/components/impersonation-banner";
-import { AuthCard } from "@/components/auth-card";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -36,55 +35,36 @@ import {
   organizationToRevisit,
   suggestedOrganizationName,
 } from "@/lib/onboarding";
-import { POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { queryKeys } from "@/lib/query-keys";
 import { LoadFailed } from "@/pages/console-page";
-import {
-  chooseAccount,
-  parseOnboardingSearch,
-} from "@/lib/engineer-onboarding";
+import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
 import { Split } from "@/onboarding/split";
 import { Stage } from "@/onboarding/stage";
 import { WelcomeScreen } from "@/onboarding/welcome-screen";
-import { PostTrainingOnboarding } from "@/pages/engineer-onboarding/post-training-onboarding";
 import { useWorkspaceSelection } from "@/store/workspace-selection";
 
 export const OnboardingPage = () => {
   // Search params the route does not validate still reach useSearch from the
   // root, so parse again rather than trust them.
   const {
-    journey,
     organization: requestedOrganization,
-    from,
     next,
     step,
   } = parseOnboardingSearch(useSearch({ from: "/onboarding" }));
   const router = useRouter();
   const navigate = useNavigate();
-  const postTraining = journey === POST_TRAINING_JOURNEY;
   const { user, signOut } = useSession();
   const me = useCurrentUser();
-  const [onboarded, setOnboarded] = useState<string>();
   const [welcomed, setWelcomed] = useState(false);
   const finishWelcome = useCallback(() => setWelcomed(true), []);
   const [setUp, setSetUp] = useState(false);
-  /* Post-training sets up only the organization it will use: none until one
-     is picked from several, and only an active one the user administers. */
-  const choice =
-    postTraining && user ? chooseAccount(user, requestedOrganization) : null;
   /* Back from the quickstart, until the organization is saved again. */
-  const revisiting = step === "organization" && !postTraining && !setUp;
-  const organization = !choice
-    ? revisiting
-      ? organizationToRevisit(user, requestedOrganization)
-      : organizationToOnboard(user, requestedOrganization)
-    : choice.kind === "ready"
-      ? organizationToOnboard(user, choice.account.organizationId)
-      : undefined;
+  const revisiting = step === "organization" && !setUp;
+  const organization = revisiting
+    ? organizationToRevisit(user, requestedOrganization)
+    : organizationToOnboard(user, requestedOrganization);
 
-  const shouldResumeNext = Boolean(
-    user && !organization && !postTraining && next,
-  );
+  const shouldResumeNext = Boolean(user && !organization && next);
   useEffect(() => {
     if (shouldResumeNext && next) router.history.replace(next);
   }, [shouldResumeNext, next, router]);
@@ -107,7 +87,7 @@ export const OnboardingPage = () => {
       </main>
     );
 
-  if (!organization && !postTraining) {
+  if (!organization) {
     if (next)
       return (
         <main className="grid min-h-svh place-items-center bg-muted">
@@ -122,13 +102,13 @@ export const OnboardingPage = () => {
   return (
     <>
       <ImpersonationBanner user={user} />
-      {organization && !postTraining && !welcomed && !revisiting ? (
+      {!welcomed && !revisiting ? (
         <WelcomeScreen
           userId={user.id}
           name={user.name}
           onStart={finishWelcome}
         />
-      ) : organization && !postTraining ? (
+      ) : (
         <Stage home={false} footer={false}>
           <Split
             pose="org"
@@ -159,57 +139,33 @@ export const OnboardingPage = () => {
               <CardContent className="p-0">
                 <OrganizationSetup
                   key={organization.id}
-                  stage
                   user={user}
                   organization={organization}
                   next={next}
                   onSetUp={() => setSetUp(true)}
-                  onOnboarded={undefined}
                   onSignOut={() => void signOut()}
                 />
               </CardContent>
             </Card>
           </Split>
         </Stage>
-      ) : organization ? (
-        <AuthCard>
-          <OrganizationSetup
-            key={organization.id}
-            user={user}
-            organization={organization}
-            next={next}
-            onSetUp={() => setSetUp(true)}
-            onOnboarded={setOnboarded}
-            onSignOut={() => void signOut()}
-          />
-        </AuthCard>
-      ) : (
-        <PostTrainingOnboarding
-          user={user}
-          organization={requestedOrganization ?? onboarded}
-          from={from}
-        />
       )}
     </>
   );
 };
 
 const OrganizationSetup = ({
-  stage = false,
   user,
   organization,
   next,
   onSetUp,
   onSignOut,
-  onOnboarded,
 }: {
-  stage?: boolean;
   user: CurrentUser;
   organization: CurrentUser["organizations"][number];
   next?: string | undefined;
   onSetUp: () => void;
   onSignOut: () => void;
-  onOnboarded: ((organizationId: string) => void) | undefined;
 }) => {
   const domain = user.company_email_domain;
   const [name, setName] = useState(() =>
@@ -251,7 +207,6 @@ const OrganizationSetup = ({
       }),
     onSuccess: async (updated) => {
       onSetUp();
-      onOnboarded?.(updated.id);
       client.setQueryData<CurrentUser>(
         queryKeys.me,
         (current) =>
@@ -268,7 +223,6 @@ const OrganizationSetup = ({
         selectOrganization(updated.id);
         selectWorkspace(updated.default_workspace_id);
       }
-      if (onOnboarded) return;
 
       if (next) {
         router.history.push(next);
@@ -288,26 +242,10 @@ const OrganizationSetup = ({
     <form className="p-6 md:p-9" onSubmit={submit}>
       <FieldGroup>
         <div className="flex flex-col gap-2">
-          {stage ? (
-            <>
-              <h2 className="text-2xl font-bold tracking-tight">
-                Set up your org
-              </h2>
-              <p className="leading-6 text-muted-foreground">
-                Name it after your company, or yourself if it&apos;s just you.
-              </p>
-            </>
-          ) : (
-            <>
-              <h1 className="text-2xl font-bold tracking-tight">
-                Set up your organization
-              </h1>
-              <p className="text-sm leading-6 text-muted-foreground">
-                Your organization holds your team&apos;s workspaces, API keys
-                and billing. You can change this later in Settings.
-              </p>
-            </>
-          )}
+          <h2 className="text-2xl font-bold tracking-tight">Set up your org</h2>
+          <p className="leading-6 text-muted-foreground">
+            Name it after your company, or yourself if it&apos;s just you.
+          </p>
         </div>
         <Field>
           <FieldLabel htmlFor="organization-name">Organization name</FieldLabel>

@@ -28,7 +28,7 @@ import {
   buildOneClickConsoleUrl,
   singleGpuModelsFor,
 } from "../papers/helpers";
-import { CONSOLE_BASE_URL, loginThen, POST_TRAINING_LOGIN_URL } from "../urls";
+import { CONSOLE_BASE_URL, LOGIN_URL, loginThen } from "../urls";
 import {
   paperModelDisplayName,
   paperModelIcon,
@@ -435,7 +435,7 @@ const PaperLaunchRail = ({ paper }: { paper: PaperGuide }): ReactElement => {
           href={
             runUrl
               ? loginThen(runUrl.slice(CONSOLE_BASE_URL.length))
-              : POST_TRAINING_LOGIN_URL
+              : LOGIN_URL
           }
         >
           Start Research

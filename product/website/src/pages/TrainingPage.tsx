@@ -12,7 +12,7 @@ import {
   Substrate,
 } from "../components/design";
 import { Arrow } from "../components/design";
-import { POST_TRAINING_LOGIN_URL } from "../urls";
+import { LOGIN_URL } from "../urls";
 import "../styles/index.css";
 
 const FEATURES = [
@@ -47,10 +47,7 @@ export const TrainingPage = (): ReactElement => (
       <Module index={1}>
         <Features items={FEATURES} />
         <div className="gr-features-action">
-          <a
-            className="gr-button gr-button--main"
-            href={POST_TRAINING_LOGIN_URL}
-          >
+          <a className="gr-button gr-button--main" href={LOGIN_URL}>
             Start research
             <Arrow />
           </a>
@@ -73,10 +70,7 @@ export const TrainingPage = (): ReactElement => (
               new model is ready to take on.
             </p>
             <div style={{ marginBlockStart: "1.5rem" }}>
-              <a
-                className="gr-button gr-button--main"
-                href={POST_TRAINING_LOGIN_URL}
-              >
+              <a className="gr-button gr-button--main" href={LOGIN_URL}>
                 Start research
                 <Arrow />
               </a>

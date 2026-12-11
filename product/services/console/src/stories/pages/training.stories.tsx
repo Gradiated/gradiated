@@ -160,10 +160,6 @@ export const NoTasks: PageStory = {
   args: { path: "/tasks" },
   parameters: { msw: noTasksHandlers() },
 };
-export const NoTasksProjectStarted: PageStory = {
-  args: { path: "/tasks" },
-  parameters: { msw: noTasksHandlers(true) },
-};
 export const Task: PageStory = {
   args: { path: "/tasks/support-assistant" },
 };

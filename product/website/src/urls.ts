@@ -11,9 +11,6 @@ export const SAND_TO_THOUGHT_URL = "/library/sand-to-thought/";
    then the form and stickers come in). */
 export const LOGIN_URL = `${CONSOLE_BASE_URL}/login?from=website`;
 
-/* The console takes post-training sign-ins straight to training onboarding. */
-export const POST_TRAINING_LOGIN_URL = `${LOGIN_URL}&journey=post-training`;
-
 /* Sign in, then on to a console page. */
 export const loginThen = (path: string) =>
   `${LOGIN_URL}&next=${encodeURIComponent(path)}`;

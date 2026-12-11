@@ -73,9 +73,7 @@ export const ogPages: Record<string, string> = {
   "/handbook/working-with-posthog/": "PostHog",
   "/inference/": "Inference",
   "/library/": "Library",
-  "/library/gemma-inference-engine/": "Library",
   "/library/sand-to-thought/": "Sand to Thought",
-  "/library/sand-to-thought/fabricating-a-transistor/": "Sand to Thought",
   "/library/sand-to-thought/fpga/": "Sand to Thought",
   "/library/sand-to-thought/how-to-get-an-answer-out-of-sand/":
     "Sand to Thought",
@@ -112,7 +110,18 @@ export const ogPages: Record<string, string> = {
   "/training/": "Training",
 };
 
+/* Articles with their own designed share image, kept in public/og and not
+   made from the template. */
+export const ogArtPages = new Set([
+  "/library/0-to-1-weeks-at-gradiated/",
+  "/library/2026-10-starting-on-hard-mode/",
+  "/library/2026-11-finding-the-bottleneck/",
+  "/library/gemma-inference-engine/",
+  "/library/kimi-k-3-point-1-pro/",
+  "/library/sand-to-thought/fabricating-a-transistor/",
+]);
+
 export const ogImageFor = (path: string): string | undefined =>
-  ogPages[path]
+  ogPages[path] || ogArtPages.has(path)
     ? `/og/${path === "/" ? "home" : path.slice(1, -1).replaceAll("/", "--")}.jpg`
     : undefined;

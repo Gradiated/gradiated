@@ -50,7 +50,7 @@ on each, and what the open question is. Keep this one current.
 
 - **Scaling training and inference:** Getting models onto GPUs, and keeping the right amount of capacity behind each one as demand moves.
 - **Reliability:** On-call, alerting and incident response, so the right person finds out quickly when something breaks.
-- **Developer tooling:** The things that let the team ship faster with confidence, such as our automated AI code review.
+- **Developer tooling:** The things that let the team ship faster with confidence, such as automated AI code review.
 - **Access, security and compliance:** Making sure people and systems can reach what they need and nothing more.
 
 ## Things I've done

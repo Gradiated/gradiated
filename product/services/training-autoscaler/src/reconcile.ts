@@ -423,8 +423,15 @@ export const createReconciler = (
     if (d.activeWorkerIds.size < (d.busyWorkers ?? 0)) return false;
     return !isWorkerActiveInSet(d.activeWorkerIds, vmName);
   };
-  const isAggregateIdle = (d: DemandSnapshot, vmName: string): boolean =>
-    isPoolCompletelyIdle(d) || isIdleByActiveWorkers(d, vmName);
+  const isAggregateIdle = (d: DemandSnapshot, vmName: string): boolean => {
+    if (
+      d.activeWorkerIds !== undefined &&
+      isWorkerActiveInSet(d.activeWorkerIds, vmName)
+    ) {
+      return false;
+    }
+    return isPoolCompletelyIdle(d) || isIdleByActiveWorkers(d, vmName);
+  };
 
   const teardownOne = async (
     vm: BurstVm,

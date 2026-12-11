@@ -24,7 +24,6 @@ import {
 } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -134,7 +133,6 @@ const TrainerDetail = ({
   const releaseSnapshot = useReleaseTrainerSnapshot(trainer.id);
 
   const [closeDialogOpen, setCloseDialogOpen] = useState(false);
-  const [abortPending, setAbortPending] = useState(false);
   const [releasingSnapshot, setReleasingSnapshot] = useState<Snapshot | null>(
     null,
   );
@@ -142,8 +140,6 @@ const TrainerDetail = ({
   const ended = isEndedTrainer(trainer);
   const mode = trainer.mode ?? "train";
   const committed = trainer.usage.costUsd + trainer.reservedCostUsd;
-  const sq = trainer.sampleQueue ?? { queued: 0, running: 0 };
-  const totalQueued = trainer.pendingOps + sq.queued;
   const metricOps = history.data?.ops ?? [];
   const snapshotRows = snapshots.data ?? [];
 
@@ -200,7 +196,6 @@ const TrainerDetail = ({
               variant="outline"
               className="text-destructive hover:text-destructive"
               onClick={() => {
-                setAbortPending(false);
                 setCloseDialogOpen(true);
               }}
             >
@@ -350,24 +345,12 @@ const TrainerDetail = ({
           <DialogHeader>
             <DialogTitle>Stop this interactive run?</DialogTitle>
             <DialogDescription>
-              {abortPending
-                ? "Fails ops the worker has not started (trainer_closed); the running op finishes. Saves the final state as a checkpoint and releases the GPU."
-                : "Runs the ops already submitted, saves the final state as a checkpoint, and releases the GPU."}{" "}
-              A stopped run takes no more ops.
+              {mode === "sample"
+                ? "Releases the GPU."
+                : `Saves the weights at step ${formatCount(trainer.step)} as a checkpoint and releases the GPU.`}{" "}
+              Ops your code has queued are cancelled.
             </DialogDescription>
           </DialogHeader>
-          {totalQueued > 0 ? (
-            <label className="flex items-center gap-2 text-sm">
-              <Checkbox
-                checked={abortPending}
-                onCheckedChange={(checked) => setAbortPending(checked === true)}
-              />
-              <span>
-                Abort {formatCount(totalQueued)} pending op
-                {totalQueued === 1 ? "" : "s"} instead of running them
-              </span>
-            </label>
-          ) : null}
           <DialogFooter>
             <Button
               type="button"
@@ -381,19 +364,22 @@ const TrainerDetail = ({
               variant="destructive"
               disabled={close.isPending}
               onClick={() =>
-                close.mutate(abortPending ? { abort: true } : {}, {
-                  onSuccess: () => {
-                    setCloseDialogOpen(false);
-                    toast.success("Interactive run closing");
-                    onRefresh();
+                close.mutate(
+                  { abort: true },
+                  {
+                    onSuccess: () => {
+                      setCloseDialogOpen(false);
+                      toast.success("Interactive run closing");
+                      onRefresh();
+                    },
                   },
-                })
+                )
               }
             >
               {close.isPending ? (
                 <LoaderCircle className="animate-spin" />
               ) : null}
-              {abortPending ? "Abort and stop" : "Stop run"}
+              Stop run
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -75,9 +75,7 @@ advisory locking elects settlement, and projection is level-triggered and
 idempotent. Do not create separate projection, ingestion or billing services.
 
 Training runs in grad ([TRAINING_CLOUD_INTEGRATION.md](TRAINING_CLOUD_INTEGRATION.md)).
-The old product training stack (the Temporal `temporal-worker`, run routes and
-training Jobs) is retired; the API publishes grad artifacts as task versions
-and serves them.
+The API publishes grad artifacts as task versions and serves them.
 
 ## Customer MCP server
 
@@ -208,7 +206,7 @@ egress proxies; the cluster is the trust boundary. Customer authentication stays
 at the gateway. GPU management and Desmond local control retain separate
 host-local credentials.
 
-Kubernetes schedules model Rollouts and training Jobs onto virtual RunPod Nodes.
+Kubernetes schedules model Rollouts onto virtual RunPod Nodes.
 The EKS controller owns Kubernetes credentials; GPU hosts execute only the pinned
 runtime catalogue. Native health precedes production SDK qualification before a
 replica becomes available. Previously qualified replicas drain on deletion. The

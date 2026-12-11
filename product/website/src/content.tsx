@@ -537,9 +537,7 @@ export const SubprocessorsContent = (): ReactNode => (
     <h2>Other vendors</h2>
     <p>
       We use other vendors that do not receive your request content, so they are
-      not subprocessors. For example, Temporal Cloud runs our training
-      workflows, but their payloads are encrypted with keys that Temporal does
-      not hold. ClickHouse Cloud stores usage records keyed by internal
+      not subprocessors. ClickHouse Cloud stores usage records keyed by internal
       identifiers: model, token counts, charges, timing and status. Resend
       delivers sign-in codes and invitations, and Stripe processes payments.
       Product analytics use PostHog, which is part of PostHog Inc., the same

@@ -7,15 +7,14 @@ repository, not in this monorepo.
 ## What lives in `Gradiated/infrastructure`
 
 - **Terraform & Terragrunt** (`environments/prod/us-east-1/terraform/`,
-  `modules/`, `bootstrap/`) — AWS networking, EKS, RDS, ClickHouse, Temporal,
+  `modules/`, `bootstrap/`) — AWS networking, EKS, RDS, ClickHouse,
   Tailscale, Argo CD bootstrap, monitoring, secrets, and account bootstrap
   roots.
 - **Kubernetes & Argo CD GitOps manifests**
   (`environments/prod/us-east-1/kubernetes/`) — Cluster platform Applications,
   application Deployments/Rollouts, GPU inference host inventory and model
   pools, and operational workloads.
-- **Infrastructure container images** (`images/`) — Custom `falco` and
-  `temporal-ui` images.
+- **Infrastructure container images** (`images/`) — Custom `falco` image.
 - **Infrastructure CI & operations** (`.github/workflows/`) — Terraform
   plan/apply, Kubernetes manifest & observability checks, pinned GPU image
   verification, weekly EKS node patching, weekly Prowler SOC 2 scans, and AWS

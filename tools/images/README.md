@@ -10,7 +10,7 @@ returns their exact digests. It does not deploy workloads.
 | `model-deployment.yml` | Launch checks, GPU base image, verified runtime bundle and release record | Artifact publication; GPU qualification and serving rollout remain pending |
 
 The application requires `product`, `gateway`, `proxy` and `collector`. The collector builds separately. When an explicit rollback source predates the collector catalog entry, the collector uses the deployment workflow revision while the other images use the requested source. The gateway, the proxy and the collector build from the shared `product/services/rust-service.Dockerfile`, which pins its builder and distroless runtime images by digest; each service selects its final stage with `target`. The GPU controller is a separate pinned image.
-The model workflow publishes the GPU base and verified model bundles.
+The model workflow publishes the GPU base image and the verified model bundles.
 See `tools/models/README.md` for build order and the separate Kubernetes rollout
 and SDK qualification steps. Runtime publication does not deploy a model.
 

@@ -79,8 +79,7 @@ jobs:
       - run: python3 -m unittest discover -s product/inference/host/tests -p 'test_*.py'
       - run: test -z "$(gofmt -l tools/virtual-kubelet/cmd/gpu-controller/*.go)"
 
-  # Beside the tests, so a mismatch fails within about two minutes and a registry
-  # outage doesn't hide test results.
+  # Its own job, so a registry outage doesn't hide the test results.
   controller-image:
     name: GPU controller image
     needs: changes
@@ -93,7 +92,8 @@ jobs:
       - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
         with:
           go-version-file: tools/virtual-kubelet/go.mod
-          cache-dependency-path: tools/virtual-kubelet/go.sum
+          # The build runs in Docker; sharing test's cache key could save an empty cache.
+          cache: false
       # An image older than go.mod fails here (the golang image sets
       # GOTOOLCHAIN=local); a newer one fails the next step.
       - run: docker build -t gpu-controller:ci tools/virtual-kubelet

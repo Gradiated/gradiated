@@ -97,6 +97,9 @@ test("an expiry preset sets the key's expiry date", async ({ page }) => {
 
   await page.getByRole("button", { name: "Done" }).click();
   await revoke(page, keyName);
+  await expect(page.getByRole("row").filter({ hasText: keyName })).toHaveCount(
+    0,
+  );
 });
 
 test("an expired key is listed under Expired, not Active", async ({ page }) => {

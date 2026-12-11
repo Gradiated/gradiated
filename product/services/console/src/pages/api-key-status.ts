@@ -1,4 +1,4 @@
-import { addDays, addMonths, addYears } from "date-fns";
+import { addMonths, addYears } from "date-fns";
 import { z } from "zod";
 
 import type { ApiKey } from "@/api/queries";
@@ -48,16 +48,20 @@ export const API_KEY_EXPIRY_OPTIONS: readonly Option<ApiKeyExpiryChoice>[] = [
 
 type ApiKeyExpiryPreset = Exclude<ApiKeyExpiryChoice, "never" | "custom">;
 
+// Fixed 24-hour days, so a clock change does not shorten the key's life.
+const addElapsedDays = (now: Date, days: number): Date =>
+  new Date(now.getTime() + days * 86_400_000);
+
 const PRESET_EXPIRY: Record<ApiKeyExpiryPreset, (now: Date) => Date> = {
-  "1d": (now) => addDays(now, 1),
-  "7d": (now) => addDays(now, 7),
-  "30d": (now) => addDays(now, 30),
-  "90d": (now) => addDays(now, 90),
+  "1d": (now) => addElapsedDays(now, 1),
+  "7d": (now) => addElapsedDays(now, 7),
+  "30d": (now) => addElapsedDays(now, 30),
+  "90d": (now) => addElapsedDays(now, 90),
   "6m": (now) => addMonths(now, 6),
   "1y": (now) => addYears(now, 1),
 };
 
-// The instant a preset expires: the full duration from now.
+// The instant a preset expires: elapsed days, or calendar months and years.
 export const apiKeyPresetExpiry = (
   choice: ApiKeyExpiryChoice,
   now: Date,

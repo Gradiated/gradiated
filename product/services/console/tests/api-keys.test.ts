@@ -50,14 +50,22 @@ describe("firstSelectableExpiry", () => {
 describe("apiKeyPresetExpiry", () => {
   const now = new Date(2026, 7, 31, 15, 45);
 
+  // Spans the autumn clock change in most time zones that have one.
   it.each([
-    ["1d", new Date(2026, 8, 1, 15, 45)],
-    ["7d", new Date(2026, 8, 7, 15, 45)],
-    ["30d", new Date(2026, 8, 30, 15, 45)],
-    ["90d", new Date(2026, 10, 29, 15, 45)],
+    ["1d", "2026-10-25T12:00:00.000Z"],
+    ["7d", "2026-10-31T12:00:00.000Z"],
+    ["30d", "2026-11-23T12:00:00.000Z"],
+    ["90d", "2027-01-22T12:00:00.000Z"],
+  ] as const)("adds exact 24-hour days for %s", (choice, expected) => {
+    const start = new Date("2026-10-24T12:00:00.000Z");
+
+    expect(apiKeyPresetExpiry(choice, start)?.toISOString()).toBe(expected);
+  });
+
+  it.each([
     ["6m", new Date(2027, 1, 28, 15, 45)],
     ["1y", new Date(2027, 7, 31, 15, 45)],
-  ] as const)("adds the %s preset to now", (choice, expected) => {
+  ] as const)("adds calendar time for %s", (choice, expected) => {
     expect(apiKeyPresetExpiry(choice, now)).toEqual(expected);
   });
 

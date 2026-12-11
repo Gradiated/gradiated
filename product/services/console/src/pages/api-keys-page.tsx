@@ -438,7 +438,14 @@ const CreateKeyDialog = ({
                       <Button
                         type="button"
                         variant="outline"
+                        ref={field.ref}
                         aria-label="Expiry date"
+                        aria-invalid={Boolean(form.formState.errors.customDay)}
+                        aria-describedby={
+                          form.formState.errors.customDay
+                            ? "key-expiry-error"
+                            : undefined
+                        }
                         className="w-full justify-start text-left font-normal"
                       >
                         <CalendarIcon className="size-4 text-muted-foreground" />
@@ -468,7 +475,11 @@ const CreateKeyDialog = ({
               />
             ) : null}
             {form.formState.errors.customDay?.message ? (
-              <p className="text-xs text-destructive">
+              <p
+                id="key-expiry-error"
+                role="alert"
+                className="text-xs text-destructive"
+              >
                 {form.formState.errors.customDay.message}
               </p>
             ) : presetExpiry ? (

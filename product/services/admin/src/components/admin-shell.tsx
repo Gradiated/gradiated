@@ -27,6 +27,7 @@ export const useAdminUser = () =>
   useQuery({
     queryKey: ["me"],
     queryFn: getCurrentUser,
+    refetchOnWindowFocus: true,
   });
 
 export const LoadFailed = ({

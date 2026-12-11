@@ -19,6 +19,7 @@ import { isGradKey } from "@/lib/grad/config";
 import { loginSearchFor } from "@/lib/engineer-onboarding";
 import { toastMutationError } from "@/lib/mutation-errors";
 import { endSession } from "@/lib/session";
+import { consumeExternalIdentityHandoff } from "@/lib/session-sync";
 import { applyTheme, holdTheme } from "@/lib/theme";
 import { endWebsiteArrival, WEBSITE_ARRIVAL } from "@/lib/website-arrival";
 import { router } from "@/router";
@@ -67,6 +68,7 @@ const queryClient: QueryClient = new QueryClient({
   },
 });
 
+consumeExternalIdentityHandoff();
 applyTheme();
 // From the website the sign-in starts dark; its switch changes it back.
 if (WEBSITE_ARRIVAL) {

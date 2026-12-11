@@ -1,5 +1,6 @@
 import createClient from "openapi-fetch";
 
+import { verifyIdentityBeforeWrite } from "@/lib/session-sync";
 import type { components, paths } from "./schema";
 
 type ProblemField = keyof Pick<
@@ -13,9 +14,36 @@ interface FetchResult<T> {
   response: Response;
 }
 
+const IDENTITY_EXEMPT_PATHS = new Set([
+  "/api/v1/admin/impersonations/stop",
+  "/api/v1/invitations/preview",
+  "/api/v1/invitations/accept",
+]);
+
 export const api = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_URL ?? "",
   credentials: "include",
+});
+
+api.use({
+  async onRequest({ request }) {
+    if (request.method === "GET" || request.method === "HEAD") return request;
+
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "http://127.0.0.1";
+    const pathname = new URL(request.url, origin).pathname;
+    if (
+      IDENTITY_EXEMPT_PATHS.has(pathname) ||
+      pathname.startsWith("/api/auth/")
+    ) {
+      return request;
+    }
+
+    await verifyIdentityBeforeWrite();
+    return request;
+  },
 });
 
 export class ApiError extends Error {

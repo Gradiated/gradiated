@@ -196,7 +196,7 @@ const setup = async (
   });
   page.on("dialog", (dialog) => void dialog.accept());
 
-  return { requests, invitations, me };
+  return { requests, invitations, me, staffProfile };
 };
 
 test("admins invite, change roles and remove members", async ({ page }) => {
@@ -436,4 +436,71 @@ test("ordinary unauthenticated bootstrap does not attempt staff restoration", as
       (request) => request.path === "/api/v1/admin/impersonations/stop",
     ),
   ).toBe(false);
+});
+
+test("external admin impersonation handoff clears stale state and reloads open console tabs", async ({
+  page,
+  context,
+}) => {
+  const { me } = await setup(page, { isStaff: true });
+  await page.goto("/api-keys");
+  await expect(page.getByText("Viewing as", { exact: false })).toHaveCount(0);
+
+  await page.evaluate(() => {
+    localStorage.setItem(
+      "gradiated-workspace-selection",
+      JSON.stringify({
+        state: { organizationId: "stale-org", workspaceId: "stale-ws" },
+        version: 0,
+      }),
+    );
+  });
+
+  Object.assign(me, {
+    id: "user-sam",
+    email: "sam@acme.com",
+    name: "Customer",
+    is_staff: false,
+    impersonated_by: "user-alex",
+    impersonation_expires_at: new Date(
+      Date.now() + 15 * 60 * 1000,
+    ).toISOString(),
+  });
+
+  const handoff = await context.newPage();
+  await handoff.goto("/api-keys?identity=switched");
+  await expect(handoff).toHaveURL(/\/api-keys$/);
+  await expect(
+    handoff.getByRole("status").filter({ hasText: "Viewing as" }),
+  ).toContainText("sam@acme.com");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Viewing as" }),
+  ).toContainText("sam@acme.com");
+  const stored = await handoff.evaluate(() =>
+    localStorage.getItem("gradiated-workspace-selection"),
+  );
+  expect(stored ?? "").not.toContain("stale-org");
+});
+
+test("external return to staff blocks stale mutations and reloads console tabs", async ({
+  page,
+}) => {
+  const { me, staffProfile, requests } = await setup(page, {
+    impersonating: true,
+  });
+  await page.goto("/settings/members");
+  await expect(
+    page.getByRole("status").filter({ hasText: "Viewing as" }),
+  ).toContainText("sam@acme.com");
+
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  Object.assign(me, staffProfile);
+
+  await page
+    .getByRole("button", { name: "Actions for jordan@acme.com" })
+    .click();
+  await page.getByRole("menuitem", { name: "Remove from Acme" }).click();
+
+  await expect(page.getByText("Viewing as", { exact: false })).toHaveCount(0);
+  expect(requests.some((request) => request.method === "DELETE")).toBe(false);
 });

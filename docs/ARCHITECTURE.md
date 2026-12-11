@@ -677,7 +677,9 @@ The staff creator remains a visible member until another admin removes them.
 From an organization's users view in the admin portal, staff can impersonate a verified customer.
 `POST /api/v1/admin/impersonations` starts a separate Better Auth session with a
 15-minute expiry and the staff actor and original session IDs attached, then
-navigates to `console.gradiated.com/api-keys`. The
+navigates to `console.gradiated.com/api-keys?identity=switched`. On arrival, the
+console resets persisted workspace/playground state, broadcasts a session-revision
+update to other console tabs, and strips the query parameter. The
 original session is retained in a signed HttpOnly cookie using Better Auth's
 cookie helpers. The console clears its selected scope and reloads on identity
 changes, displays a viewing-as banner with the server-provided expiry countdown,
@@ -687,7 +689,9 @@ staff session at expiry. Requests also enforce an absolute 15-minute limit from
 impersonation creation, so session refreshes cannot extend access. Identity
 switches and sign-out notify other console tabs through BroadcastChannel and an
 opaque local-storage revision. Other tabs clear cached identity and workspace
-state and reload; focus/visibility checks catch changes missed while suspended.
+state and reload; focus/visibility checks and pre-write identity verification
+after tab blur catch cross-origin session switches made in the standalone admin
+portal before any stale mutation can execute.
 The synchronization messages contain no authentication tokens or user content.
 On a cold load after expiry, the unauthorized code
 `staff_session_recovery_required` distinguishes a valid retained staff session

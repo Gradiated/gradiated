@@ -44,3 +44,32 @@ export const switchConsoleIdentity = (destination: string) => {
     window.location.assign(destination);
   }
 };
+
+export const consumeExternalIdentityHandoff = () => {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get("identity") !== "switched") return false;
+
+  url.searchParams.delete("identity");
+  try {
+    resetIdentityState();
+    announceSessionChange();
+  } finally {
+    const search = url.searchParams.toString();
+    const nextUrl = `${url.pathname}${search ? `?${search}` : ""}${url.hash}`;
+    window.history.replaceState(window.history.state, "", nextUrl);
+  }
+
+  return true;
+};
+
+type IdentityVerifier = () => Promise<void>;
+
+let identityVerifier: IdentityVerifier | null = null;
+
+export const registerIdentityVerifier = (verifier: IdentityVerifier | null) => {
+  identityVerifier = verifier;
+};
+
+export const verifyIdentityBeforeWrite = async () => {
+  await identityVerifier?.();
+};

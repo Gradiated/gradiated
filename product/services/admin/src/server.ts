@@ -95,6 +95,8 @@ const resolveStaticFile = (
 
 export const createAdminServer = (options: AdminServerOptions): Server => {
   const clientDir = path.resolve(options.clientDir);
+  const indexPath = path.join(clientDir, "index.html");
+  const assetsPrefix = `${path.join(clientDir, "assets")}${path.sep}`;
   const runtimeConfigScript = serializeRuntimeConfig(
     options.apiUrl,
     options.consoleUrl,
@@ -102,10 +104,12 @@ export const createAdminServer = (options: AdminServerOptions): Server => {
   let cachedIndexHtml: Promise<string> | undefined;
 
   const readIndexHtml = () => {
-    cachedIndexHtml ??= readFile(
-      path.join(clientDir, "index.html"),
-      "utf8",
-    ).then(injectRuntimeConfigScript);
+    cachedIndexHtml ??= readFile(indexPath, "utf8")
+      .then(injectRuntimeConfigScript)
+      .catch((error: unknown) => {
+        cachedIndexHtml = undefined;
+        throw error;
+      });
 
     return cachedIndexHtml;
   };
@@ -169,13 +173,13 @@ export const createAdminServer = (options: AdminServerOptions): Server => {
     }
 
     const staticPath = resolveStaticFile(clientDir, pathname);
-    if (staticPath && pathname !== "/index.html") {
+    if (staticPath && staticPath !== indexPath) {
       try {
         const entry = await stat(staticPath);
         if (entry.isFile()) {
           const content = await readFile(staticPath);
           const extension = path.extname(staticPath).toLowerCase();
-          const cacheControl = pathname.startsWith("/assets/")
+          const cacheControl = staticPath.startsWith(assetsPrefix)
             ? "public, max-age=31536000, immutable"
             : "no-cache, max-age=0, must-revalidate";
 
@@ -242,19 +246,65 @@ export const createAdminServer = (options: AdminServerOptions): Server => {
   });
 };
 
+const parseOriginUrl = (
+  name: string,
+  raw: string | undefined,
+  fallback: string,
+): string => {
+  const candidate = (raw === undefined ? fallback : raw).trim();
+  if (!candidate) {
+    throw new Error(`${name} must be a non-empty http(s) URL.`);
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    throw new Error(`Invalid ${name}: ${candidate}`);
+  }
+
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`Invalid ${name} protocol: ${parsed.protocol}`);
+  }
+
+  return candidate.replace(/\/+$/, "");
+};
+
+export interface AdminServerEnvironment {
+  host: string;
+  port: number;
+  apiUrl: string;
+  consoleUrl: string;
+}
+
+export const parseAdminServerEnvironment = (
+  env: NodeJS.ProcessEnv = process.env,
+): AdminServerEnvironment => {
+  const host = env.HOST || "127.0.0.1";
+  const port = Number(env.PORT || 3008);
+
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
+    throw new Error(`Invalid PORT: ${env.PORT}`);
+  }
+
+  const apiUrl = parseOriginUrl(
+    "API_URL",
+    env.API_URL,
+    "https://api.gradiated.com",
+  );
+  const consoleUrl = parseOriginUrl(
+    "CONSOLE_URL",
+    env.CONSOLE_URL,
+    "https://console.gradiated.com",
+  );
+
+  return { host, port, apiUrl, consoleUrl };
+};
+
 const startFromEnvironment = () => {
   const currentDir = path.dirname(fileURLToPath(import.meta.url));
   const clientDir = path.resolve(currentDir, "client");
-  const host = process.env.HOST || "127.0.0.1";
-  const port = Number(process.env.PORT || 3008);
-  const apiUrl = (process.env.API_URL ?? "").replace(/\/+$/, "");
-  const consoleUrl = (
-    process.env.CONSOLE_URL || "https://console.gradiated.com"
-  ).replace(/\/+$/, "");
-
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) {
-    throw new Error(`Invalid PORT: ${process.env.PORT}`);
-  }
+  const { host, port, apiUrl, consoleUrl } = parseAdminServerEnvironment();
 
   const server = createAdminServer({ clientDir, apiUrl, consoleUrl });
   server.listen(port, host, () => {

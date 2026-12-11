@@ -10,6 +10,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
+const callbackOrigin = () =>
+  import.meta.env.DEV && window.location.hostname === "127.0.0.1"
+    ? `${window.location.protocol}//localhost${window.location.port ? `:${window.location.port}` : ""}`
+    : window.location.origin;
+
 export const LoginPage = () => {
   const callbackError = new URLSearchParams(window.location.search).get(
     "error",
@@ -22,7 +27,7 @@ export const LoginPage = () => {
     setError(null);
 
     try {
-      const origin = window.location.origin;
+      const origin = callbackOrigin();
       const result = await authClient.signIn.social({
         provider: "google",
         callbackURL: `${origin}/`,
@@ -95,7 +100,7 @@ const LocalDevSignIn = () => {
     setError(null);
 
     try {
-      const origin = window.location.origin;
+      const origin = callbackOrigin();
       const result = await authClient.signIn.magicLink({
         email: trimmed,
         callbackURL: `${origin}/`,

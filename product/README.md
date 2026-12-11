@@ -199,12 +199,13 @@ listeners before it starts one persistent SSH session. Press `Control-C` to
 stop all forwarded ports. Visit `http://gradiated-dev.test:3000` for port 3000
 and use the same pattern for the other ports.
 
-In production, the console is hosted at `https://console.gradiated.com` and the
-API at `https://api.gradiated.com`. Set `VITE_API_URL` when building the console,
+In production, the console is hosted at `https://console.gradiated.com`, the
+staff admin portal at `https://admin.gradiated.com`, and the API at
+`https://api.gradiated.com`. Set `VITE_API_URL` when building the console,
 `BETTER_AUTH_URL` to the API origin, and `CONSOLE_URL` to the console origin.
-`TRUSTED_ORIGINS` must contain the exact console and website origins. Local
-development leaves `VITE_API_URL` unset and uses the configured console and
-website ports.
+`TRUSTED_ORIGINS` must contain the exact console, admin portal, and website
+origins. Local development leaves `VITE_API_URL` unset and uses the configured
+console, admin, and website ports.
 
 Training, task pages, custom LoRA uploads and production task models in the
 playground are available to every signed-in workspace member, subject to their

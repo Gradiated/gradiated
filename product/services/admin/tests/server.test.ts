@@ -5,7 +5,10 @@ import path from "node:path";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { createAdminServer } from "../src/server.js";
+import {
+  createAdminServer,
+  parseAdminServerEnvironment,
+} from "../src/server.js";
 
 describe("admin static server", () => {
   let directory = "";
@@ -138,5 +141,69 @@ describe("admin static server", () => {
     } finally {
       await rm(parentSecret, { force: true });
     }
+  });
+
+  it("injects runtime config even on normalized index.html paths", async () => {
+    for (const pathname of ["//index.html", "/assets/%2e%2e/index.html"]) {
+      const response = await fetch(`${baseUrl}${pathname}`);
+      const body = await response.text();
+
+      expect(response.status).toBe(200);
+      expect(body).toContain('<script src="/runtime-config.js"></script>');
+    }
+  });
+
+  it("retries reading index.html after a transient read failure", async () => {
+    await rm(path.join(directory, "index.html"));
+    const failed = await fetch(`${baseUrl}/`);
+    expect(failed.status).toBe(500);
+
+    await writeFile(
+      path.join(directory, "index.html"),
+      "<!doctype html><html><head><title>Recovered</title></head><body></body></html>",
+    );
+    const recovered = await fetch(`${baseUrl}/`);
+    expect(recovered.status).toBe(200);
+    expect(await recovered.text()).toContain(
+      '<script src="/runtime-config.js"></script>',
+    );
+  });
+});
+
+describe("parseAdminServerEnvironment", () => {
+  it("defaults API_URL and CONSOLE_URL to production origins", () => {
+    expect(parseAdminServerEnvironment({})).toEqual({
+      host: "127.0.0.1",
+      port: 3008,
+      apiUrl: "https://api.gradiated.com",
+      consoleUrl: "https://console.gradiated.com",
+    });
+  });
+
+  it("strips trailing slashes and rejects empty or invalid URLs", () => {
+    expect(
+      parseAdminServerEnvironment({
+        HOST: "0.0.0.0",
+        PORT: "4000",
+        API_URL: "https://api.example.com///",
+        CONSOLE_URL: "https://console.example.com/",
+      }),
+    ).toEqual({
+      host: "0.0.0.0",
+      port: 4000,
+      apiUrl: "https://api.example.com",
+      consoleUrl: "https://console.example.com",
+    });
+
+    expect(() => parseAdminServerEnvironment({ API_URL: "" })).toThrow(
+      /API_URL/,
+    );
+    expect(() => parseAdminServerEnvironment({ API_URL: "not-a-url" })).toThrow(
+      /API_URL/,
+    );
+    expect(() =>
+      parseAdminServerEnvironment({ CONSOLE_URL: "javascript:alert(1)" }),
+    ).toThrow(/CONSOLE_URL/);
+    expect(() => parseAdminServerEnvironment({ PORT: "0" })).toThrow(/PORT/);
   });
 });

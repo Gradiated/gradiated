@@ -59,7 +59,9 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { canManageOrganization } from "@/lib/roles";
 import { errorMessage } from "@/lib/errors";
 import {
+  API_KEY_EXPIRY_OPTIONS,
   apiKeyExpiresAt,
+  apiKeyExpiryDay,
   apiKeyStatus,
   firstSelectableExpiry,
   type ApiKeyStatus,
@@ -351,15 +353,19 @@ const CreateKeyDialog = ({
   const [expiryOpen, setExpiryOpen] = useState(false);
   const form = useForm<CreateKeyValues>({
     resolver: zodResolver(CreateKeySchema),
-    defaultValues: { name: "", expiresAt: undefined },
+    defaultValues: { name: "", expiry: "never", customDay: undefined },
   });
   const mutation = useCreateApiKey(organizationId, workspaceId);
+  const expiry = form.watch("expiry");
+  const expiryDay = apiKeyExpiryDay(expiry, undefined, new Date());
 
-  const submit = (values: CreateKeyValues) =>
+  const submit = (values: CreateKeyValues) => {
+    const day = apiKeyExpiryDay(values.expiry, values.customDay, new Date());
+
     mutation.mutate(
       {
         name: values.name,
-        expires_at: values.expiresAt ? apiKeyExpiresAt(values.expiresAt) : null,
+        expires_at: day ? apiKeyExpiresAt(day) : null,
       },
       {
         onSuccess: (result) => {
@@ -372,6 +378,7 @@ const CreateKeyDialog = ({
           }),
       },
     );
+  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -408,14 +415,21 @@ const CreateKeyDialog = ({
             ) : null}
           </div>
           <div className="space-y-2">
-            <Label>Expiry (optional)</Label>
-            <Controller
-              control={form.control}
-              name="expiresAt"
-              render={({ field }) => {
-                const firstExpiry = firstSelectableExpiry(new Date());
-
-                return (
+            <Label>Expiry</Label>
+            <OptionSelect
+              value={expiry}
+              options={API_KEY_EXPIRY_OPTIONS}
+              onValueChange={(value) =>
+                form.setValue("expiry", value, { shouldValidate: true })
+              }
+              label="Expiry"
+              className="w-full"
+            />
+            {expiry === "custom" ? (
+              <Controller
+                control={form.control}
+                name="customDay"
+                render={({ field }) => (
                   <Popover open={expiryOpen} onOpenChange={setExpiryOpen}>
                     <PopoverTrigger asChild>
                       <Button
@@ -429,7 +443,7 @@ const CreateKeyDialog = ({
                           format(field.value, "PPP")
                         ) : (
                           <span className="text-muted-foreground">
-                            Never expires
+                            Pick a date
                           </span>
                         )}
                       </Button>
@@ -438,34 +452,27 @@ const CreateKeyDialog = ({
                       <Calendar
                         mode="single"
                         selected={field.value}
-                        disabled={{ before: firstExpiry }}
+                        disabled={{ before: firstSelectableExpiry(new Date()) }}
                         onSelect={(date) => {
                           field.onChange(date);
                           if (date) setExpiryOpen(false);
                         }}
                         autoFocus
                       />
-                      {field.value ? (
-                        <div className="border-t p-2">
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="w-full"
-                            onClick={() => {
-                              field.onChange(undefined);
-                              setExpiryOpen(false);
-                            }}
-                          >
-                            Clear expiry
-                          </Button>
-                        </div>
-                      ) : null}
                     </PopoverContent>
                   </Popover>
-                );
-              }}
-            />
+                )}
+              />
+            ) : null}
+            {form.formState.errors.customDay?.message ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.customDay.message}
+              </p>
+            ) : expiryDay ? (
+              <p className="text-xs text-muted-foreground">
+                Expires {format(expiryDay, "PPP")}
+              </p>
+            ) : null}
           </div>
           {form.formState.errors.root?.message ? (
             <p role="alert" className="text-sm text-destructive">
@@ -493,9 +500,15 @@ const CreateKeyDialog = ({
   );
 };
 
-const CreateKeySchema = z.object({
-  name: z.string().trim().min(1, "Enter a name.").max(200),
-  expiresAt: z.date().optional(),
-});
+const CreateKeySchema = z
+  .object({
+    name: z.string().trim().min(1, "Enter a name.").max(200),
+    expiry: z.enum(["1d", "7d", "30d", "90d", "6m", "1y", "never", "custom"]),
+    customDay: z.date().optional(),
+  })
+  .refine((values) => values.expiry !== "custom" || values.customDay, {
+    path: ["customDay"],
+    message: "Pick an expiry date.",
+  });
 
 type CreateKeyValues = z.infer<typeof CreateKeySchema>;

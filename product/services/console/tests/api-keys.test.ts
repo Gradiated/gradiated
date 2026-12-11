@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   apiKeyExpiresAt,
+  apiKeyExpiryDay,
   apiKeyStatus,
   firstSelectableExpiry,
 } from "@/pages/api-key-status";
@@ -41,5 +42,30 @@ describe("firstSelectableExpiry", () => {
     expect(firstSelectableExpiry(new Date(2026, 8, 30, 15, 45))).toEqual(
       new Date(2026, 9, 1),
     );
+  });
+});
+
+describe("apiKeyExpiryDay", () => {
+  const now = new Date(2026, 7, 31, 15, 45);
+  const custom = new Date(2027, 2, 14);
+
+  it.each([
+    ["1d", new Date(2026, 8, 1, 15, 45)],
+    ["7d", new Date(2026, 8, 7, 15, 45)],
+    ["30d", new Date(2026, 8, 30, 15, 45)],
+    ["90d", new Date(2026, 10, 29, 15, 45)],
+    ["6m", new Date(2027, 1, 28, 15, 45)],
+    ["1y", new Date(2027, 7, 31, 15, 45)],
+  ] as const)("adds the %s preset to now", (choice, expected) => {
+    expect(apiKeyExpiryDay(choice, custom, now)).toEqual(expected);
+  });
+
+  it("has no expiry day for a key that never expires", () => {
+    expect(apiKeyExpiryDay("never", custom, now)).toBeUndefined();
+  });
+
+  it("uses the picked day for a custom expiry", () => {
+    expect(apiKeyExpiryDay("custom", custom, now)).toEqual(custom);
+    expect(apiKeyExpiryDay("custom", undefined, now)).toBeUndefined();
   });
 });

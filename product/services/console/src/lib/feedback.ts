@@ -7,6 +7,7 @@ export const MAX_FEEDBACK_LENGTH = 5000;
 
 const LOAD_TIMEOUT_MS = 5000;
 const LOAD_POLL_MS = 200;
+const SEND_TIMEOUT_MS = 15_000;
 // Mail clients drop or cut a mailto past roughly 2,000 characters.
 const MAILTO_BODY_LIMIT = 1500;
 const LOADING_REASONS: readonly ConversationsUnavailableReason[] = [
@@ -55,12 +56,20 @@ export const sendFeedback = async (
   const reason = await unavailableReason();
   if (reason) throw new Error(reason);
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS);
+  });
+
   // Each submission opens its own ticket instead of extending the last one.
-  const sent = await posthog.conversations.sendMessage(
-    message,
-    { name: user.name, email: user.email },
-    true,
-  );
+  const sent = await Promise.race([
+    posthog.conversations.sendMessage(
+      message,
+      { name: user.name, email: user.email },
+      true,
+    ),
+    timeout,
+  ]).finally(() => clearTimeout(timer));
 
   if (!sent) throw new Error("not_loaded");
 

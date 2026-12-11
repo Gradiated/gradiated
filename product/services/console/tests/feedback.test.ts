@@ -85,6 +85,19 @@ describe("sendFeedback", () => {
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("gives up on a send that never settles", async () => {
+    vi.useFakeTimers();
+    conversations.sendMessage.mockReturnValue(new Promise(() => undefined));
+    const { sendFeedback } = await load("phc_test");
+
+    const failed = expect(sendFeedback("Hello", USER)).rejects.toThrow(
+      "timeout",
+    );
+    await vi.advanceTimersByTimeAsync(15_000);
+
+    await failed;
+  });
+
   it("fails when the SDK drops the message", async () => {
     conversations.sendMessage.mockResolvedValue(null);
     const { sendFeedback } = await load("phc_test");

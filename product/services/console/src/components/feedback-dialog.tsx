@@ -3,7 +3,7 @@ import NiceModal, {
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useEffect, useId, useRef, type FC } from "react";
+import { useId, type FC, type FormEvent } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -50,47 +50,45 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     });
 
     const sending = form.formState.isSubmitting;
-    // Reopening during the exit animation reuses this instance. Each close ends
-    // a session, so a send only touches the dialog that started it.
-    const session = useRef(0);
 
-    useEffect(() => {
-      if (modal.visible) form.reset();
-    }, [modal.visible, form]);
-
-    const emailInstead = (message: string) =>
-      window.location.assign(feedbackMailto(message));
-
-    const close = () => {
-      session.current += 1;
+    const hide = () => {
       modal.resolve();
       void modal.hide();
     };
 
-    const send = async ({ message }: { message: string }) => {
-      const started = session.current;
+    // A send is bounded by a timeout, so the dialog stays until it settles.
+    const close = () => {
+      if (sending) return;
 
+      form.clearErrors();
+      hide();
+    };
+
+    const send = async (message: string) => {
       try {
         await sendFeedback(message, user);
       } catch (error) {
         console.error("feedback_failed", errorMessage(error, "unknown"));
-
-        if (session.current !== started) {
-          toast.error("Your feedback was not sent.", {
-            action: {
-              label: "Email it instead",
-              onClick: () => emailInstead(message),
-            },
-          });
-        } else {
-          form.setError("root", { message: "Your feedback was not sent." });
-        }
-
-        return;
+        form.setError("root", { message: "Your feedback was not sent." });
+        return false;
       }
 
+      return true;
+    };
+
+    // The form is cleared only after the submit has settled, so a reused
+    // instance does not start out marked as submitted.
+    const submit = async (event: FormEvent) => {
+      let sent = false;
+
+      await form.handleSubmit(async ({ message }) => {
+        sent = await send(message);
+      })(event);
+      if (!sent) return;
+
       toast.success("Thanks. Your feedback was sent.");
-      if (session.current === started) close();
+      form.reset();
+      hide();
     };
 
     return (
@@ -104,7 +102,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
           className="max-h-[calc(100svh-2rem)] overflow-y-auto"
           onCloseAutoFocus={() => modal.remove()}
         >
-          <form className="space-y-5" onSubmit={form.handleSubmit(send)}>
+          <form className="space-y-5" onSubmit={(event) => void submit(event)}>
             <DialogHeader>
               <DialogTitle>Feedback</DialogTitle>
               <DialogDescription>
@@ -133,7 +131,9 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
                   href={`mailto:${FEEDBACK_EMAIL}`}
                   onClick={(event) => {
                     event.preventDefault();
-                    emailInstead(form.getValues("message").trim());
+                    window.location.assign(
+                      feedbackMailto(form.getValues("message").trim()),
+                    );
                   }}
                 >
                   {FEEDBACK_EMAIL}
@@ -142,7 +142,12 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
               </FieldError>
             ) : null}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={close}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={close}
+              >
                 Cancel
               </Button>
               <Button type="submit" disabled={sending}>

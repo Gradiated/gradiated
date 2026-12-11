@@ -533,12 +533,14 @@ when all of these hold:
 
   It must show the host on that digest, and on no other, for hours up to the
   switch, well past the 120-second trial. Gaps of a few minutes while operator
-  pods restart are normal. Each operator pod exports both metrics and keeps
-  their last values whenever it stops reporting, as when a rollout pass fails
-  before it reports or around a lease handoff. Pairing each digest with the same
-  pod's last-seen time keeps only samples from a recent sighting, so one old
-  sighting can't look like hours on the digest. A digest seen only briefly may
-  be a bad bundle whose trial was cut short; leave it failed.
+  pods restart are normal, but not across the switch itself: a gap there can
+  hide a later trial of the same digest that was cut short, so leave it failed.
+  Each operator pod exports both metrics and keeps their last values whenever it
+  stops reporting, as when a rollout pass fails before it reports or around a
+  lease handoff. Pairing each digest with the same pod's last-seen time keeps
+  only samples from a recent sighting, so one old sighting can't look like hours
+  on the digest. A digest seen only briefly may be a bad bundle whose trial was
+  cut short; leave it failed.
 - The bundle directory, if it is still there, verifies. The agent doesn't
   download a digest whose directory already exists, so a corrupt one would fail
   again. The script runs the launcher's own `verified()` on it and refuses on

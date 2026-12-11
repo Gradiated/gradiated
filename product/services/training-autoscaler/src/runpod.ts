@@ -60,10 +60,25 @@ const isCapacityMessage = (msg: string): boolean => {
     lower.includes("capacity") ||
     lower.includes("out of stock") ||
     lower.includes("insufficient") ||
-    lower.includes("quota") ||
-    lower.includes("limit")
+    lower.includes("quota")
   );
 };
+
+const redactErrorText = (text: string): string =>
+  text
+    .replace(/tskey-[A-Za-z0-9_-]+/g, "[REDACTED_TS_KEY]")
+    .replace(/"signature"\s*:\s*"[^"]+"/g, '"signature":"[REDACTED]"')
+    .slice(0, 240);
+
+class RunPodApiError extends Error {
+  readonly definite: boolean;
+
+  constructor(message: string, definite: boolean) {
+    super(redactErrorText(message));
+    this.name = "RunPodApiError";
+    this.definite = definite;
+  }
+}
 
 const parseEnvList = (
   env: readonly string[] | undefined,
@@ -148,8 +163,11 @@ export const createRunPodClient = (options: {
     });
     const text = await res.text();
     if (!res.ok) {
-      throw new Error(
-        `RunPod GraphQL HTTP ${res.status}: ${text.slice(0, 300)}`,
+      // 4xx is a definite rejection; 5xx is ambiguous (RunPod may have accepted).
+      const definite = res.status >= 400 && res.status < 500;
+      throw new RunPodApiError(
+        `RunPod GraphQL HTTP ${res.status}: ${text}`,
+        definite,
       );
     }
     const parsed = JSON.parse(text) as GraphQlResponse<T>;
@@ -157,10 +175,10 @@ export const createRunPodClient = (options: {
       const msg = parsed.errors
         .map((e) => e.message ?? "unknown error")
         .join("; ");
-      throw new Error(msg);
+      throw new RunPodApiError(msg, true);
     }
     if (!parsed.data) {
-      throw new Error("RunPod GraphQL returned empty data");
+      throw new RunPodApiError("RunPod GraphQL returned empty data", false);
     }
     return parsed.data;
   };
@@ -194,7 +212,14 @@ export const createRunPodClient = (options: {
           gpuMemRaw && /^\d+$/.test(gpuMemRaw) ? Number(gpuMemRaw) : undefined;
         const rawStatus = (pod.desiredStatus ?? "UNKNOWN").toUpperCase();
         const state =
-          rawStatus === "EXITED" || rawStatus === "DEAD" ? "ERROR" : rawStatus;
+          rawStatus === "TERMINATED"
+            ? "DELETING"
+            : rawStatus === "EXITED" ||
+                rawStatus === "DEAD" ||
+                rawStatus === "PAUSED" ||
+                rawStatus === "STOPPED"
+              ? "ERROR"
+              : rawStatus;
         const dc = pod.machine?.dataCenterId ?? "unknown";
 
         vms.push({
@@ -237,7 +262,11 @@ export const createRunPodClient = (options: {
           continue;
         }
         const avail = (dc.gpuAvailability ?? []).find(
-          (g) => g.gpuTypeId === gpuTypeId && g.available,
+          (g) =>
+            g.gpuTypeId === gpuTypeId &&
+            g.available !== false &&
+            Boolean(g.stockStatus) &&
+            g.stockStatus !== "None",
         );
         if (!avail) continue;
         matches.push({
@@ -285,11 +314,15 @@ export const createRunPodClient = (options: {
         ) {
           throw error;
         }
-        const msg = error instanceof Error ? error.message : String(error);
-        if (isCapacityMessage(msg)) {
-          throw new RunPodCapacityError(region, msg);
+        if (error instanceof RunPodApiError && error.definite) {
+          if (isCapacityMessage(error.message)) {
+            throw new RunPodCapacityError(region, error.message);
+          }
+          throw new RunPodCreateError(region, error.message);
         }
-        throw new RunPodCreateError(region, msg);
+        // Ambiguous transport/timeout/5xx error: rethrow raw so reconciler
+        // keeps pendingLaunches and does not double-provision.
+        throw error;
       }
     },
 

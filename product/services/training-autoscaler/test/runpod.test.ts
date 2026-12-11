@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 
 import { createBootstrapStore } from "../src/bootstrap.js";
@@ -238,7 +239,7 @@ describe("createRunPodClient", () => {
 });
 
 describe("renderRunPodDockerArgs", () => {
-  it("routes http:// via tailscaled HTTP_PROXY while keeping HTTPS_PROXY unset and HF_TOKEN absent", () => {
+  it("uses non-login bash -c, resolves *.ts.net via tailscale ip -4, routes http:// via HTTP_PROXY, and keeps HF_TOKEN absent", () => {
     const args = renderRunPodDockerArgs({
       workerId: "grad-worker-h200-runpod-burst-abcd",
       bootstrapUrl: "http://training-autoscaler.tail186117.ts.net",
@@ -246,13 +247,18 @@ describe("renderRunPodDockerArgs", () => {
       workerKinds: ["train", "trainer"],
       maxVmAgeSeconds: 3600,
     });
+    expect(args.startsWith("bash -c ")).toBe(true);
+    expect(args).toContain("command -v grad-trainer");
     expect(args).toContain("--tun=userspace-networking");
     expect(args).toContain("--outbound-http-proxy-listen=127.0.0.1:1055");
+    expect(args).toContain("ip -4");
     expect(args).toContain("HTTP_PROXY=http://127.0.0.1:1055");
     expect(args).toContain("unset HTTPS_PROXY https_proxy");
     expect(args).toContain("HF_XET_HIGH_PERFORMANCE=1");
-    expect(args).toContain("http://training-autoscaler.tail186117.ts.net/hf");
+    expect(args).toContain('HF_ENDPOINT="${BOOTSTRAP_URL}/hf"');
     expect(args).not.toContain("HF_TOKEN");
+    // Verify the outer bash command and inner script both parse cleanly.
+    execFileSync("bash", ["-n", "-c", args]);
 
     const env = buildRunPodEnv({
       leaseId: "lease-xyz",

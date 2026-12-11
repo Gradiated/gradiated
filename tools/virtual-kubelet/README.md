@@ -537,25 +537,29 @@ back again, and clears `failed`. If a step fails or the session drops, it stops
 without clearing `failed`; either way it resumes `gradiated-host`, and it
 refuses to start if the launcher's parent isn't `gradiated-host`. While
 `gradiated-host` is stopped it supervises nothing (launcher, control bridge,
-Tailscale), so this takes seconds, not minutes. The exited launcher stays a
-zombie until `gradiated-host` resumes, so the script waits for `"running": ""`
-in `status.json` rather than for the process to disappear.
+Tailscale), so this takes seconds, not minutes. The script waits for the
+launcher process to exit, which leaves it a zombie until `gradiated-host`
+resumes. Only then does it check that the launcher's last write left
+`"running": ""` in `status.json`. That field alone isn't proof, because it is
+already empty while the host runs the recovery agent.
 
 ```sh
 bash -s <<'EOF'
 set -eu
 status=/var/lib/gradiated-kubelet/host/status.json
 field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1"; }
+proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
+exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
 launcher=$(field launcher_pid)
-host=$(ps -o ppid= -p "$launcher" | tr -d ' ')
+host=$(proc 2)
 [ "$host" != 1 ] && tr '\0' ' ' < "/proc/$host/cmdline" | grep -q 'gradiated-host start' ||
   { echo "launcher $launcher's parent is not gradiated-host; stopping" >&2; exit 1; }
 trap 'kill -CONT "$host"' EXIT
 trap 'exit 1' HUP INT TERM PIPE
 kill -STOP "$host"
 kill -TERM "$launcher"
-for _ in $(seq 30); do [ -z "$(field running)" ] && break; sleep 1; done
-[ -z "$(field running)" ] || { echo "launcher did not stop cleanly; failed left as is" >&2; exit 1; }
+for _ in $(seq 30); do exited && break; sleep 1; done
+exited && [ -z "$(field running)" ] || { echo "launcher did not stop cleanly; failed left as is" >&2; exit 1; }
 python3 - "$status" <<'PY'
 import json, os, sys
 path = sys.argv[1]

@@ -9,7 +9,7 @@ Closes #
 - [ ] Relevant tests/checks run
 - [ ] Evidence or screenshots saved in the repository when relevant
 - [ ] CI expected to pass
-- [ ] Approved by the `gradiated-review` app (after Claude and Codex reviews) or by a person other than the author, and every review thread resolved, which the `main` ruleset requires (comment `@gradiated-review` to re-check)
+- [ ] Approved by the `gradiated-review` app (after Claude and Codex reviews) or by a person other than the author; P0/P1 findings fixed or answered, and every review thread resolved, which the `main` ruleset requires (comment `@gradiated-review` to re-check)
 
 ## Risks and rollback
 

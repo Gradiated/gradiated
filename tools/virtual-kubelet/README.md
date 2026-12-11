@@ -505,8 +505,8 @@ host's rollout at Verify with "The host rejected or rolled back bundle …", and
 the agent reads `failed` from `status.json` and won't stage that digest, and the
 launcher would drop a `pending` request for it anyway. Don't edit `status.json`
 while the launcher runs. The agent and operator read the edited file, but the
-launcher keeps its own copy in memory and writes `failed` back on its next
-update, which leaves the host's state inconsistent.
+launcher keeps its own copy in memory: it silently drops the retry's `pending`
+request, then writes `failed` back the next time it saves `status.json`.
 
 The launcher records the same error, "Unclean launcher exit, interrupted trial
 or invalid host bundle", for an unclean exit, an interrupted trial and a bundle
@@ -528,20 +528,23 @@ when all of these hold:
 
   If it prints `False`, stop: the directory needs replacing, and model workers
   may still run code from it.
+- No trial is running: `trial` in `status.json` is empty. A launcher stopped
+  mid-trial rolls that trial back on its next start and marks it `failed`.
 
 The fix changes processes inside the provider pod, not the pod, so model workers
 and the reservation are untouched. Run it in one go as root over Tailscale SSH;
 don't do the steps by hand. The script stops `gradiated-host` so it can't
 restart the launcher, stops the launcher cleanly so its next start doesn't roll
-back again, and clears `failed`. If a step fails or the session drops, it stops
-without clearing `failed`; either way it resumes `gradiated-host`, and it
-refuses to start if the launcher's parent isn't `gradiated-host`. While
-`gradiated-host` is stopped it supervises nothing (launcher, control bridge,
-Tailscale), so this takes seconds, not minutes. The script waits for the
-launcher process to exit, which leaves it a zombie until `gradiated-host`
-resumes. Only then does it check that the launcher's last write left
-`"running": ""` in `status.json`. That field alone isn't proof, because it is
-already empty while the host runs the recovery agent.
+back again, and clears `failed` with the launcher's own `write()`. It refuses to
+start unless `launcher_pid` is the running `supervise.py` (its start time
+matches `launcher_birth`) and its parent is `gradiated-host`, or while a trial
+runs. If a step fails or the session drops, it stops without clearing `failed`;
+either way it resumes `gradiated-host`. While `gradiated-host` is stopped it
+supervises nothing (launcher, control bridge, Tailscale), so this takes seconds,
+not minutes. The script waits for the launcher process to exit, which leaves it
+a zombie until `gradiated-host` resumes. Only then does it check that the
+launcher's last write left `running` and `trial` empty. `running` alone isn't
+proof, because it is already empty while the host runs the recovery agent.
 
 ```sh
 bash -s <<'EOF'
@@ -550,27 +553,34 @@ status=/var/lib/gradiated-kubelet/host/status.json
 field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1"; }
 proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
 exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
+abort() { echo "$1; failed left as is" >&2; exit 1; }
 launcher=$(field launcher_pid)
+birth=$(field launcher_birth)
+[ -n "$launcher" ] && [ -n "$birth" ] && [ "$(proc 20)" = "$birth" ] &&
+  tr '\0' ' ' < "/proc/$launcher/cmdline" | grep -q 'supervise\.py' ||
+  abort "launcher_pid $launcher is not the running launcher"
 host=$(proc 2)
 [ "$host" != 1 ] && tr '\0' ' ' < "/proc/$host/cmdline" | grep -q 'gradiated-host start' ||
-  { echo "launcher $launcher's parent is not gradiated-host; stopping" >&2; exit 1; }
+  abort "launcher $launcher's parent is not gradiated-host"
+[ -z "$(field trial)" ] || abort "a bundle trial is running"
 trap 'kill -CONT "$host"' EXIT
 trap 'exit 1' HUP INT TERM PIPE
 kill -STOP "$host"
 kill -TERM "$launcher"
 for _ in $(seq 30); do exited && break; sleep 1; done
-exited && [ -z "$(field running)" ] || { echo "launcher did not stop cleanly; failed left as is" >&2; exit 1; }
-python3 - "$status" <<'PY'
-import json, os, sys
-path = sys.argv[1]
-state = json.load(open(path))
+exited || abort "launcher did not stop"
+[ -z "$(field running)" ] && [ -z "$(field trial)" ] || abort "launcher did not stop cleanly"
+python3 -B - "$status" <<'PY'
+import sys
+from pathlib import Path
+sys.path.insert(0, '/opt/gradiated/kubelet')
+import supervise
+path = Path(sys.argv[1])
+state = supervise.read(path)
+if not state:
+    sys.exit(f'{path} is unreadable; failed left as is')
 state['failed'] = ''
-fd = os.open(path + '.clear', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-with os.fdopen(fd, 'w') as output:
-    json.dump(state, output)
-    output.flush()
-    os.fsync(output.fileno())
-os.replace(path + '.clear', path)
+supervise.write(path, state)
 PY
 echo "failed cleared; gradiated-host restarts the launcher within seconds"
 EOF

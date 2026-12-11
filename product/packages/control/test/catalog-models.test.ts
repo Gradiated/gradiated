@@ -5,6 +5,7 @@ import {
 import {
   catalogModel,
   modelSupportedUses,
+  TRAINING_BASE_MODELS,
 } from "@gradiated/contracts/model-catalog";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -36,7 +37,11 @@ describe("model configurations", () => {
     (model) => {
       const properties = ModelPropertiesInputSchema.parse(model.properties);
 
-      expect(model.id).toBe(model.id.toLowerCase());
+      // The proxy recognizes hosted models by lowercase name.
+      expect([
+        model.id,
+        ...("aliases" in model ? (model.aliases ?? []) : []),
+      ]).toContain(model.id.toLowerCase());
       for (const output of properties.output_modalities) {
         expect(output.default_length?.value ?? 0).toBeLessThanOrEqual(
           output.max_length.value,
@@ -127,6 +132,11 @@ describe("model configurations", () => {
     "gradiated/router-1": { input: [10, 10], output: [0] },
     // Retired: the router runtime's base before it was renamed gradiated/router-1.
     "gradiated/router-heads": { input: [10, 10], output: [0] },
+    "Qwen/Qwen3.5-0.8B": { input: [20, 20], output: [30, 30] },
+    "Qwen/Qwen3.5-2B": { input: [30, 30], output: [50, 50] },
+    "Qwen/Qwen3.5-4B": { input: [50, 50], output: [80, 80] },
+    "Qwen/Qwen3.5-9B": { input: [100, 100], output: [150, 150] },
+    "Qwen/Qwen3.8-27B": { input: [40, 20], output: [2_300, 2_300] },
   };
 
   it.each([...catalogModels, ...legacyModels])(
@@ -167,6 +177,11 @@ describe("model configurations", () => {
       "posthog/jevk5": null,
       "gradiated/router-1": null,
       "gradiated/router-heads": null,
+      "Qwen/Qwen3.5-0.8B": null,
+      "Qwen/Qwen3.5-2B": null,
+      "Qwen/Qwen3.5-4B": null,
+      "Qwen/Qwen3.5-9B": null,
+      "Qwen/Qwen3.8-27B": null,
     });
     for (const mapping of Object.values(mappings)) {
       if (typeof mapping === "string") OpenRouterModelIdSchema.parse(mapping);
@@ -210,6 +225,11 @@ describe("model configurations", () => {
       "chat",
       "chat",
       "decision",
+      "chat",
+      "chat",
+      "chat",
+      "chat",
+      "chat",
       "decision",
       "decision",
     ]);
@@ -342,6 +362,30 @@ it("offers the router runtime's base gradiated/router-1 and retires gradiated/ro
   expect(
     legacyModels.find((item) => item.id === "gradiated/router-heads")?.status,
   ).toBe("retired");
+});
+
+it("prices grad's training bases for serving before they launch", () => {
+  const qwen = catalogModels.filter((model) => model.id.startsWith("Qwen/"));
+
+  expect(qwen.map((model) => model.id)).toEqual(
+    TRAINING_BASE_MODELS.map((model) => model.id),
+  );
+  for (const model of qwen) {
+    expect(model.status).toBe("unavailable");
+    expect(modelSupportedUses(model.id)).toEqual(["training", "serving"]);
+    expect(model.properties).toMatchObject({
+      hugging_face_id: model.id,
+      input_modalities: [
+        {
+          type: "text",
+          supported_inputs: { max_context_length: { value: 32_768 } },
+        },
+      ],
+      output_modalities: [{ type: "text", streaming: true }],
+    });
+  }
+  // Each is defined once: a second definition would overwrite its prices.
+  expect(trainingOnlyModels()).toEqual([]);
 });
 
 it("gives gradiated/router-1 its backbone's 262,144-token context", () => {

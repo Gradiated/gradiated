@@ -158,13 +158,13 @@ func TestGPUSlotsMultiplyTheAdvertisedGPUsButNotThePhysicalCount(t *testing.T) {
 	}{
 		"no slots":   {gpuHostObject(first, 4), "4"},
 		"one slot":   {slottedHostObject(first, 4, int64(1)), "4"},
-		"four slots": {slottedHostObject(first, 2, int64(4)), "8"},
+		"four slots": {slottedHostObject(first, 1, int64(4)), "4"},
 	} {
 		h, err := hostFromObject(c.object.Object)
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
-		resources := nodeResources(h)
+		resources := nodeResources(h, true)
 		gpu := resources["nvidia.com/gpu"]
 		if gpu.String() != c.gpus {
 			t.Errorf("%s: node offers %s GPUs, want %s", name, gpu.String(), c.gpus)
@@ -200,13 +200,14 @@ func TestAnInvalidGpuHostIsSkippedNotTheWholeFleet(t *testing.T) {
 	unreserved := slottedHostObject(first, 1, int64(4))
 	delete(unreserved.Object["spec"].(map[string]any), "extraTaints")
 	for name, object := range map[string]*unstructured.Unstructured{
-		"misnamed":         misnamed,
-		"too many GPU":     gpuHostObject(first, 9),
-		"no GPUs":          gpuHostObject(first, 0),
-		"unknown provider": unknown,
-		"too many slots":   slottedHostObject(first, 4, int64(9)),
-		"negative slots":   slottedHostObject(first, 4, int64(-1)),
-		"unreserved slots": unreserved,
+		"misnamed":          misnamed,
+		"too many GPU":      gpuHostObject(first, 9),
+		"no GPUs":           gpuHostObject(first, 0),
+		"unknown provider":  unknown,
+		"too many slots":    slottedHostObject(first, 1, int64(9)),
+		"negative slots":    slottedHostObject(first, 4, int64(-1)),
+		"unreserved slots":  unreserved,
+		"slots on two GPUs": slottedHostObject(first, 2, int64(4)),
 	} {
 		hosts, err := listHosts(context.Background(), fleetClient(object, gpuHostObject(second, 8)))
 		if err != nil || len(hosts) != 1 || hosts[0].InstanceID != second {

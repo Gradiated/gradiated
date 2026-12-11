@@ -50,10 +50,10 @@ keeps the claim it was admitted with; changing `shared_gpu` affects new pods.
 - **Only the first pod on a shared GPU checks it for stray compute processes.**
   Hosts are containers, where `nvidia-smi` cannot tell another pod's process
   from a stray one, so a pod that joins others skips the check.
-- **A host with `gpuSlots` above 1 must carry a `gradiated.com/reserved` taint.**
-  Kubernetes cannot see claims, so an exclusive pod could otherwise be placed
-  there. The controller skips a host without one, and keeps the node not ready
-  until its agent can share GPUs.
+- **A host with `gpuSlots` above 1 must have one GPU and carry a
+  `gradiated.com/reserved` taint.** Kubernetes counts slots, not claims, so it
+  could otherwise place an exclusive pod there or crowd one GPU. The controller
+  skips a host that breaks this, and offers no GPUs until its agent can share.
 
 `product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. The
 agent accepts one runtime container per pod and rejects commands, environment

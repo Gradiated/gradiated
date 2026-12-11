@@ -44,8 +44,11 @@ def main() -> None:
     ap.add_argument("--model", default="stream")
     ap.add_argument("--label", default="Simulator")
     args = ap.parse_args()
-    rp = json.loads(Path(args.replay).read_text())
-    m = args.model
+    print(build(json.loads(Path(args.replay).read_text()), Path(args.out), args.model, args.label))
+
+
+def build(rp: dict, out: Path, m: str = "stream", label: str = "Simulator") -> str:
+    """Write the whole-run viewer for model m of a replay dict; return a one-line summary."""
     by = collections.OrderedDict()
     for w in rp["traces"]:
         by.setdefault(w["source_run"], []).append(w)
@@ -69,11 +72,11 @@ def main() -> None:
                      "sim": round(sum(c["sim"] for c in scored) / max(1, len(scored)), 3),
                      "exact": sum(c["exact"] for w in windows for c in w["calls"]),
                      "tools": [k for k, _ in collections.Counter(c["label"] for w in windows for c in w["calls"]).most_common(3)]})
-    data = {"label": args.label, "temp": rp.get("temperatures", {}).get(m, 0.0), "runs": runs}
+    data = {"label": label, "temp": rp.get("temperatures", {}).get(m, 0.0), "runs": runs}
     blob = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
-    Path(args.out).write_text(TEMPLATE.replace("__DATA__", blob))
-    print(f"wrote {args.out} ({len(blob) / 1e6:.1f} MB): {len(runs)} runs, {sum(r['n_calls'] for r in runs)} mocked calls, "
-          f"windows per run {[len(r['windows']) for r in runs]}")
+    Path(out).write_text(TEMPLATE.replace("__DATA__", blob))
+    return (f"wrote {out} ({len(blob) / 1e6:.1f} MB): {len(runs)} runs, {sum(r['n_calls'] for r in runs)} mocked calls, "
+            f"windows per run {[len(r['windows']) for r in runs]}")
 
 
 TEMPLATE = r"""<!doctype html>
@@ -130,7 +133,7 @@ const LAB=D.label+(D.temp?` (sampled, T=${D.temp})`:' (greedy)');
 const range=a=>!a.length?'none':a.length===1?`#${a[0]}`:`#${a[0]}–#${a[a.length-1]}`;
 let cur=0;const list=document.getElementById('list');
 D.runs.forEach((r,i)=>list.append($('button',{class:'item',onclick:()=>{cur=i;draw()}},
-  $('div',{class:'t'},`Run ${i+1} · ${r.n_calls} calls · ${r.windows.length} windows`),$('div',{class:'s'},r.tools.join(', ')),$('div',{class:'s'},`mean similarity ${r.sim.toFixed(2)}, exact ${r.exact}`))));
+  $('div',{class:'t'},`Run ${i+1} · ${r.n_calls} calls · ${r.windows.length} window${r.windows.length===1?'':'s'}`),$('div',{class:'s'},r.tools.join(', ')),$('div',{class:'s'},`mean similarity ${r.sim.toFixed(2)}, exact ${r.exact}`))));
 document.getElementById('prev').onclick=()=>{cur=(cur+D.runs.length-1)%D.runs.length;draw()};
 document.getElementById('next').onclick=()=>{cur=(cur+1)%D.runs.length;draw()};
 addEventListener('keydown',e=>{if(e.key==='ArrowRight')document.getElementById('next').click();if(e.key==='ArrowLeft')document.getElementById('prev').click()});
@@ -141,7 +144,7 @@ function body(c){const nl=c.indexOf('\n');const head=c.slice(0,nl).replace('[AGE
  try{const a=JSON.parse(b);b=a&&typeof a.command==='string'?a.command:JSON.stringify(a,null,1)}catch(e){}return [head,b]}
 function draw(){[...list.children].forEach((b,i)=>b.setAttribute('aria-current',i===cur));list.children[cur].scrollIntoView({block:'nearest'});
  const r=D.runs[cur],root=document.getElementById('body');root.replaceChildren();
- root.append($('h2',{},`Run ${cur+1}: ${r.n_calls} mocked calls in ${r.windows.length} windows`));
+ root.append($('h2',{},`Run ${cur+1}: ${r.n_calls} mocked calls in ${r.windows.length} window${r.windows.length===1?'':'s'}`));
  const map=$('table',{},$('tr',{},$('th',{},'Window'),$('th',{},'The model first sees'),$('th',{},'Then mocks calls')));
  r.windows.forEach((w,i)=>map.append($('tr',{},$('td',{},$('a',{href:'#w'+i},`Window ${i+1}`)),
    $('td',{},i===0?'the task prompt (start of the run)':`the task prompt again + carried ${range(w.carried.map(c=>c.n))}`+(w.carried.length?'':' (the previous call was too big to carry)')),

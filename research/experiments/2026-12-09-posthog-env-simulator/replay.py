@@ -61,25 +61,14 @@ def pick_runs(evals: list[dict], n: int) -> list[dict]:
     return out
 
 
-def main() -> None:
-    ap = argparse.ArgumentParser()
-    ap.add_argument("--dataset", default=str(DATASET), help="build whose eval.jsonl holds the held-out traces/windows")
-    ap.add_argument("--out", default=str(DATASET.parent / "probe" / "replay.json"))
-    ap.add_argument("--convs", type=int, default=3)
-    ap.add_argument("--whole-runs", type=int, default=0, help="instead of --convs: every window of this many long runs")
-    ap.add_argument("--models", default=DEFAULT_MODELS, help="name=weights,... with base, artifact:NAME@VER or checkpoint:ID")
-    ap.add_argument("--max-cost", type=float, default=3.0)
-    ap.add_argument("--temps", default="", help="name=temperature;... (default 0 = greedy), e.g. stream_t1=1.0")
-    args = ap.parse_args()
-    models = dict(m.split("=", 1) for m in args.models.split(","))
-    temps = {n: 0.0 for n in models} | {k: float(v) for k, v in (x.split("=", 1) for x in args.temps.split(";") if "=" in x)}
-    evals = load(Path(args.dataset) / "eval.jsonl")
-    convs = pick_runs(evals, args.whole_runs) if args.whole_runs else pick(evals, args.convs)
+def replay(convs: list[dict], models: dict[str, str], temps: dict[str, float], max_cost: float) -> dict:
+    """Mock every non-carried call of these sequences with each model (hot-swapped in one sample-only
+    session); a call whose prompt leaves no room to generate within max_seq_len is kept but skipped."""
     prompts = [(ci, k) for ci, c in enumerate(convs) for k in calls(c)]
     print(f"{len(convs)} sequences, {len(prompts)} calls: {collections.Counter(c['turns'][k]['label'] for ci, c in enumerate(convs) for k in calls(c))}", flush=True)
     client = Grad(api_key=os.environ.get("GRADIATED_API_KEY") or os.environ["AI_GATEWAY_GRADIATED_API_KEY"], timeout=120)
     mocks = {}
-    with client.trainers.open_sampler(model="qwen/qwen3.5-4b", max_cost_usd=args.max_cost, name="posthog-env-sim-replay") as sampler:
+    with client.trainers.open_sampler(model="qwen/qwen3.5-4b", max_cost_usd=max_cost, name="posthog-env-sim-replay") as sampler:
         sampler.wait_ready(timeout_s=3600)
         # A prompt must leave room to generate: measure each sequence with the worker's own render (free)
         rendered = []
@@ -102,7 +91,7 @@ def main() -> None:
         for j, (cj, k) in enumerate(prompts):
             if cj != ci:
                 continue
-            t = {**c["turns"][k], "skipped": (ci, k) not in fits, "user": c["messages"][1 + 2 * k]["content"], "real": c["messages"][2 + 2 * k]["content"],
+            t = {**c["turns"][k], "k": c["turns"][k].get("k", k), "skipped": (ci, k) not in fits, "user": c["messages"][1 + 2 * k]["content"], "real": c["messages"][2 + 2 * k]["content"],
                  "mocks": {name: mocks[name][j][0] for name in models}, "finish": {name: mocks[name][j][1] for name in models}}
             for name in ("sft", "base"):  # keys viz.py reads
                 if name in models:
@@ -112,9 +101,27 @@ def main() -> None:
                    for i, t in enumerate(c["turns"]) if t.get("reason") == "carried"]
         out["traces"].append({"task_run_id": c["task_run_id"], "source_run": c.get("source_run", c["task_run_id"]),
                               "window": c.get("window", 0), "carried_turns": len(carried), "carried": carried, "turns": turns})
+    return out
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--dataset", default=str(DATASET), help="build whose eval.jsonl holds the held-out traces/windows")
+    ap.add_argument("--out", default=str(DATASET.parent / "probe" / "replay.json"))
+    ap.add_argument("--convs", type=int, default=3)
+    ap.add_argument("--whole-runs", type=int, default=0, help="instead of --convs: every window of this many long runs")
+    ap.add_argument("--models", default=DEFAULT_MODELS, help="name=weights,... with base, artifact:NAME@VER or checkpoint:ID")
+    ap.add_argument("--max-cost", type=float, default=3.0)
+    ap.add_argument("--temps", default="", help="name=temperature;... (default 0 = greedy), e.g. stream_t1=1.0")
+    args = ap.parse_args()
+    models = dict(m.split("=", 1) for m in args.models.split(","))
+    temps = {n: 0.0 for n in models} | {k: float(v) for k, v in (x.split("=", 1) for x in args.temps.split(";") if "=" in x)}
+    evals = load(Path(args.dataset) / "eval.jsonl")
+    convs = pick_runs(evals, args.whole_runs) if args.whole_runs else pick(evals, args.convs)
+    out = replay(convs, models, temps, args.max_cost)
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out))
-    print(f"wrote {args.out}; usage {usage}")
+    print(f"wrote {args.out}; usage {out['usage']}")
 
 
 if __name__ == "__main__":

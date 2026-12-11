@@ -68,7 +68,7 @@ const PRINCIPLES = [
     title: "One company",
   },
   {
-    body: "Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
+    body: "Gradiated exists so one team can concentrate on training, serving, and optimizing open models without diluting that work.",
     icon: <PixelIcon name="crosshair" />,
     title: "A distinct focus",
   },
@@ -102,9 +102,10 @@ export const AboutPage = (): ReactElement => {
           </h1>
           <p className="gr-body gr-muted">
             Gradiated began inside PostHog, from a question about what AI
-            builders would need next: better access to efficient, dependable
-            inference. PostHog created Gradiated as a focused brand for
-            answering that question across software, systems, and hardware.
+            builders would need next: open models good enough to replace
+            frontier models on their own work. PostHog created Gradiated as a
+            focused brand for answering that question, from post-training down
+            to the systems that serve the models.
           </p>
           <div className="gr-page-hero-actions">
             <a className="gr-button gr-button--main" href={BOOKING_URL}>

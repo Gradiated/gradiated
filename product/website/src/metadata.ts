@@ -83,7 +83,7 @@ const pageMetadata: Record<string, PageMetadataContent> = {
   "/careers/": {
     title: "Careers",
     description:
-      "Join Gradiated to make open-model inference more efficient across models, software, systems, and silicon.",
+      "Join Gradiated to build open models that beat frontier models on real work, across post-training, inference, systems, and silicon.",
   },
   "/careers/internal-referral/": {
     title: "Internal referrals",

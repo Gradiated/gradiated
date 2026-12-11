@@ -292,7 +292,7 @@ const SECTIONS: readonly Section[] = [
     cards: [
       {
         title: "Careers",
-        blurb: "Come make AI use less energy.",
+        blurb: "Come build models that beat the frontier.",
         href: "/careers/",
         image: "/brand/nav/careers.webp",
       },

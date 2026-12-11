@@ -1,10 +1,10 @@
 We build the tools that turn a team's production traces into open models that beat frontier models on that team's work.
 
-Most of the work AI does is specific and repeated. A model trained on the real inputs, edge cases and failures of one job learns what good looks like there, so it outperforms a general-purpose model on that job while running faster and far cheaper.
+Most of the work AI does is specific and repeated. A model trained on the real inputs, edge cases and failures of one job learns what good looks like there, so it can outperform a general-purpose model on that job while running faster and far cheaper.
 
-[`grad`](https://github.com/Gradiated/grad) is our open-source post-training stack. It imports traces from tools like PostHog, Langfuse and Braintrust, and has recipes for routers, decision models, fine-tuning and reinforcement learning. It shows what a training run will cost before it starts. Teams can self-host it or use Gradiated, and they keep their data and own the weights.
+[`grad`](https://github.com/Gradiated/grad) is our open-source post-training stack. It imports traces from tools like PostHog, Langfuse and Braintrust, and has recipes for routers, decision models, fine-tuning and reinforcement learning. It estimates what a training run will cost before it starts, and lets teams cap spend. Teams can self-host it or use Gradiated, and they keep their data and own the weights.
 
-Around it, we serve the models we help create, route the hardest work to frontier models when a job needs it, and release specialized open models for problems we've hit ourselves.
+Around it, we serve the models we help create, help teams train routers that send only the hardest work to frontier models, and release specialized open models for problems we've hit ourselves.
 
 The sequence is: find a specific job that matters, build evals that tell us whether it's done well, improve prompts, routing or training until the quality and economics work, serve the workload reliably, then optimize the systems underneath as demand grows.
 

@@ -31,6 +31,8 @@ const runtimes = Object.values(
   ) as Record<string, Runtime>,
 ).filter((runtime) => runtime.release.lora_enabled);
 // Trimmed from each pool model's pinned Hugging Face config.json.
+// Qwen3.5 and 3.8 are listed as qwen3, with adaptable attention in every layer,
+// which counts more than they adapt: most of their layers use linear attention.
 const configs = JSON.parse(
   readFileSync(
     new URL("fixtures/lora-pool-configs.json", import.meta.url),

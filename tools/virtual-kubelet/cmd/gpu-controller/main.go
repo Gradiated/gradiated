@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -42,17 +43,19 @@ import (
 )
 
 type host struct {
-	Runtimes    json.RawMessage `json:"-"`
-	InstanceID  string          `json:"instance_id"`
-	Provider    string          `json:"provider"`
-	Endpoint    string          `json:"endpoint"`
-	TokenFile   string          `json:"token_file"`
-	GPUCount    int64           `json:"gpu_count"`
-	CPU         int64           `json:"cpu"`
-	MemoryGiB   int64           `json:"memory_gib"`
-	GPUProduct  string          `json:"gpu_product"`
-	FaultDomain string          `json:"fault_domain,omitempty"`
-	ExtraTaints hostTaints      `json:"extra_taints,omitempty"`
+	Runtimes   json.RawMessage `json:"-"`
+	InstanceID string          `json:"instance_id"`
+	Provider   string          `json:"provider"`
+	Endpoint   string          `json:"endpoint"`
+	TokenFile  string          `json:"token_file"`
+	GPUCount   int64           `json:"gpu_count"`
+	// Pods that may share each GPU; 0 means 1.
+	GPUSlots    int64      `json:"gpu_slots,omitempty"`
+	CPU         int64      `json:"cpu"`
+	MemoryGiB   int64      `json:"memory_gib"`
+	GPUProduct  string     `json:"gpu_product"`
+	FaultDomain string     `json:"fault_domain,omitempty"`
+	ExtraTaints hostTaints `json:"extra_taints,omitempty"`
 }
 
 // Hosts and their host bundles come from GpuHost objects; the ConfigMap
@@ -69,6 +72,8 @@ type provider struct {
 	mu     sync.Mutex
 	pods   map[string]*v1.Pod
 	node   *v1.Node
+	// Whether the host's agent said, when last pinged, that pods can share a GPU.
+	sharesGPUs atomic.Bool
 }
 
 type statusPods struct{ typedv1.PodInterface }
@@ -342,6 +347,7 @@ func (p *provider) NotifyPods(ctx context.Context, callback func(*v1.Pod)) {
 func (p *provider) Ping(ctx context.Context) error {
 	var result struct {
 		InstanceID string `json:"instance_id"`
+		SharedGPU  bool   `json:"shared_gpu"`
 	}
 	if err := p.call(ctx, "ping", "", nil, &result); err != nil {
 		return err
@@ -349,6 +355,7 @@ func (p *provider) Ping(ctx context.Context) error {
 	if result.InstanceID != p.host.InstanceID {
 		return fmt.Errorf("host identity mismatch")
 	}
+	p.sharesGPUs.Store(result.SharedGPU)
 	return nil
 }
 func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)) {
@@ -368,6 +375,8 @@ func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)
 				if p.Ping(ctx) != nil {
 					ready = v1.ConditionFalse
 				}
+				// The agent may have changed since the node was created.
+				p.offer(copy)
 				copy.Status.Conditions = []v1.NodeCondition{{Type: v1.NodeReady, Status: ready, LastHeartbeatTime: metav1.Now(), LastTransitionTime: metav1.Now()}}
 				callback(copy)
 			}
@@ -390,13 +399,39 @@ func (p *provider) startupParts(ctx context.Context) ([]string, error) {
 }
 
 // nodeLabels are the labels a host's node is created with. The provider label
-// comes from the GpuHost, so a workload can select runpod or aws hosts.
+// comes from the GpuHost, so a workload can select one provider's hosts.
 func nodeLabels(h host) map[string]string {
 	labels := map[string]string{"type": "virtual-kubelet", "kubernetes.io/hostname": "gpu-" + h.InstanceID, providerLabel: h.Provider, "gradiated.com/instance-id": h.InstanceID, "nvidia.com/gpu.product": h.GPUProduct, "nvidia.com/gpu.count": fmt.Sprint(h.GPUCount)}
 	if h.FaultDomain != "" {
 		labels[faultDomainLabel] = h.FaultDomain
 	}
 	return labels
+}
+
+// nodeResources is what a host's node offers the scheduler. Each GPU counts
+// once per slot, so shared pods can each request one. An agent that cannot
+// share GPUs would claim a shared pod's GPU for it alone, so until it can, a
+// host with several slots offers none; its running pods stay.
+func nodeResources(h host, sharesGPUs bool) v1.ResourceList {
+	gpus := h.GPUCount
+	if h.GPUSlots > 1 {
+		gpus = 0
+		if sharesGPUs {
+			gpus = h.GPUCount * h.GPUSlots
+		}
+	}
+	return v1.ResourceList{
+		v1.ResourceCPU:    *resource.NewQuantity(h.CPU, resource.DecimalSI),
+		v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)),
+		v1.ResourcePods:   resource.MustParse("16"),
+		"nvidia.com/gpu":  *resource.NewQuantity(gpus, resource.DecimalSI),
+	}
+}
+
+// offer sets what the host's node offers, given what its agent last said.
+func (p *provider) offer(node *v1.Node) {
+	node.Status.Capacity = nodeResources(p.host, p.sharesGPUs.Load())
+	node.Status.Allocatable = node.Status.Capacity.DeepCopy()
 }
 
 // runHost drives h's virtual node until ctx ends or a controller fails. It
@@ -406,7 +441,7 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	name := "gpu-" + h.InstanceID
-	resources := v1.ResourceList{v1.ResourceCPU: *resource.NewQuantity(h.CPU, resource.DecimalSI), v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)), v1.ResourcePods: resource.MustParse("16"), "nvidia.com/gpu": *resource.NewQuantity(h.GPUCount, resource.DecimalSI)}
+	resources := nodeResources(h, false)
 	labels := nodeLabels(h)
 	if err := labelNode(ctx, client, h); err != nil {
 		return err
@@ -426,6 +461,7 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err := p.Ping(ctx); err != nil {
 		return err
 	}
+	p.offer(spec)
 	broadcaster := record.NewBroadcaster()
 	defer broadcaster.Shutdown()
 	broadcaster.StartRecordingToSink(&typedv1.EventSinkImpl{Interface: client.CoreV1().Events(namespace)})

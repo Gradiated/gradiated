@@ -16,6 +16,7 @@ COPY packages/control/package.json ./packages/control/package.json
 COPY packages/gpu-hosts/package.json ./packages/gpu-hosts/package.json
 COPY packages/credentials/package.json ./packages/credentials/package.json
 COPY packages/valkey/package.json ./packages/valkey/package.json
+COPY services/admin/package.json ./services/admin/package.json
 COPY services/api/package.json ./services/api/package.json
 COPY services/console/package.json ./services/console/package.json
 COPY services/gateway/package.json ./services/gateway/package.json
@@ -34,13 +35,14 @@ COPY services ./services
 COPY inference/images/gpu-base/base-id ./inference/images/gpu-base/base-id
 
 RUN mkdir -p packages/*/.turbo services/*/.turbo \
-  && pnpm turbo run build --filter=@gradiated/api... --filter=@gradiated/worker... --filter=@gradiated/ops-mcp... --filter=@gradiated/mcp... --filter=@gradiated/gpu-fleet... --filter=@gradiated/training-autoscaler...
+  && pnpm turbo run build --filter=@gradiated/admin... --filter=@gradiated/api... --filter=@gradiated/worker... --filter=@gradiated/ops-mcp... --filter=@gradiated/mcp... --filter=@gradiated/gpu-fleet... --filter=@gradiated/training-autoscaler...
 # Reinstall only the runtime closure: an in-place --prod install keeps every
 # build and test tool in the pnpm virtual store. better-auth still resolves
 # drizzle-kit and vitest as optional peers, which bring esbuild's Go binaries;
 # nothing at runtime imports esbuild, so remove it.
 RUN rm -rf node_modules packages/*/node_modules services/*/node_modules \
   && pnpm install --prod --offline --frozen-lockfile \
+  --filter=@gradiated/admin... \
   --filter=@gradiated/api... \
   --filter=@gradiated/worker... --filter=@gradiated/ops-mcp... \
   --filter=@gradiated/mcp... \

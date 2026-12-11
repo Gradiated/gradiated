@@ -7,6 +7,11 @@ import { ApiError, api, requireData } from "@/api/client";
 import type { components } from "@/api/schema";
 import type { paths as GradDatasetPaths } from "@/api/grad-dataset-schema";
 import { authorizedFetch, type TokenSource } from "@/lib/grad/authorized-fetch";
+import {
+  getActiveTabIdentity,
+  SESSION_IDENTITY_HEADER,
+  verifyIdentityBeforeWrite,
+} from "@/lib/session-sync";
 
 const PRODUCT_API_URL = import.meta.env.VITE_API_URL ?? "";
 
@@ -33,17 +38,28 @@ const productJson = async (response: Response) => {
 // (aud=training) for the signed-in member, minted with Better Auth's jwt().
 export const fetchTrainingToken = async (
   workspaceId: string,
-): Promise<TrainingToken> =>
-  trainingTokenSchema.parse(
+): Promise<TrainingToken> => {
+  await verifyIdentityBeforeWrite();
+  const expectedIdentity = getActiveTabIdentity();
+  const headers = expectedIdentity
+    ? { [SESSION_IDENTITY_HEADER]: expectedIdentity }
+    : undefined;
+
+  return trainingTokenSchema.parse(
     await productJson(
       await fetch(
         productUrl(
           `/api/v1/workspaces/${encodeURIComponent(workspaceId)}/training-tokens`,
         ),
-        { method: "POST", credentials: "include" },
+        {
+          method: "POST",
+          credentials: "include",
+          ...(headers ? { headers } : {}),
+        },
       ),
     ),
   );
+};
 
 export const tokenStaleTime = (expiresAt: string, now: number) =>
   Math.max(Date.parse(expiresAt) - now - TRAINING_TOKEN_RENEWAL_MS, 0);

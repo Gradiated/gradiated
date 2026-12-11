@@ -15,7 +15,7 @@ export const ImpersonationBanner = ({
   const stop = useMutation({
     mutationFn: stopImpersonation,
     onSuccess: () => {
-      switchConsoleIdentity("/admin");
+      switchConsoleIdentity("/api-keys");
     },
     onError: (error) =>
       toast.error(

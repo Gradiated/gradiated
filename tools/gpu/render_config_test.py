@@ -898,7 +898,9 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(single['spec']['groups'][0]['rules'][1]['expr'], 'vector(1)')
         self.assertEqual(by_rollout['glm-dealign-sglang-h200'], {
             'gradiated_model_desired_replicas': 'vector(0)', 'gradiated_model_minimum_replicas': 'vector(0)',
-            'gradiated_model_ready_slots': 'vector(0)'})
+            # Replicas of a switched-off pool that have not stopped yet still count.
+            'gradiated_model_ready_slots':
+                '(max(rollout_info_replicas_available{namespace="gpu-inference",name="glm-dealign-sglang-h200"}) or vector(0)) * 3'})
         rendered = yaml.safe_load(renderer.REPLICA_RULES.read_text().split('\n', 1)[1])
         self.assertEqual(rendered, renderer.replica_rules(pools))
 

@@ -8,6 +8,7 @@ import type {
 } from "../src/clients.js";
 import {
   NebiusCapacityError,
+  NebiusCreateError,
   type BurstVm,
   type NebiusClient,
 } from "../src/nebius.js";
@@ -709,5 +710,68 @@ describe("training-autoscaler reconciler", () => {
     ]);
     expect(r1.launched).toHaveLength(1);
     expect(r1.launched[0]?.region).toBe("eu-west1");
+  });
+
+  it("prefers H200 across all regions and falls back to H100 in the same regions when H200s are exhausted", async () => {
+    const mocks = makeMocks();
+    const attempts: Array<{
+      region: string;
+      platform: string;
+      gpuMemoryGb?: number | undefined;
+    }> = [];
+    mocks.nebius.createBurstInstance = async (input) => {
+      attempts.push({
+        region: input.region,
+        platform: input.platform,
+        gpuMemoryGb: input.gpuMemoryGb,
+      });
+      if (input.platform === "gpu-h200-sxm") {
+        throw new NebiusCapacityError(input.region, 503, "out of H200");
+      }
+      if (input.region !== "eu-north1") {
+        throw new NebiusCreateError(
+          input.region,
+          "platform gpu-h100-sxm not supported",
+        );
+      }
+      return { id: `vm-${input.region}-h100` };
+    };
+
+    const reconciler = createReconciler(
+      {
+        ...baseConfig,
+        fallbackPlatforms: [
+          {
+            platform: "gpu-h100-sxm",
+            preset: "1gpu-16vcpu-200gb",
+            gpuMemoryGb: 80,
+          },
+        ],
+      },
+      mocks,
+    );
+
+    const r = await reconciler.reconcile(
+      {
+        queued: 1,
+        open: 2,
+        busyWorkers: 1,
+        onlineWorkers: 1,
+        workerPhases: new Map(),
+      },
+      [],
+    );
+
+    expect(attempts).toEqual([
+      { region: "us-central1", platform: "gpu-h200-sxm", gpuMemoryGb: 141 },
+      { region: "eu-west1", platform: "gpu-h200-sxm", gpuMemoryGb: 141 },
+      { region: "eu-north1", platform: "gpu-h200-sxm", gpuMemoryGb: 141 },
+      { region: "us-central1", platform: "gpu-h100-sxm", gpuMemoryGb: 80 },
+      { region: "eu-west1", platform: "gpu-h100-sxm", gpuMemoryGb: 80 },
+      { region: "eu-north1", platform: "gpu-h100-sxm", gpuMemoryGb: 80 },
+    ]);
+    expect(r.launched).toHaveLength(1);
+    expect(r.launched[0]?.region).toBe("eu-north1");
+    expect(r.launched[0]?.name).toMatch(/^grad-worker-h100-burst-/);
   });
 });

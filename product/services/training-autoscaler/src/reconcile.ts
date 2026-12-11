@@ -14,6 +14,12 @@ import {
   type NebiusClient,
 } from "./nebius.js";
 
+export type GpuPlatformTier = {
+  platform: string;
+  preset: string;
+  gpuMemoryGb: number;
+};
+
 export type AutoscalerConfig = {
   standingWorkers: number;
   maxBurst: number;
@@ -25,6 +31,7 @@ export type AutoscalerConfig = {
   platform: string;
   preset: string;
   gpuMemoryGb: number;
+  fallbackPlatforms?: readonly GpuPlatformTier[] | undefined;
   diskGib: number;
   imageFamily: string;
   imageIds?: Readonly<Record<string, string>> | undefined;
@@ -61,7 +68,16 @@ export type ReconcilerDeps = {
 const PENDING_LAUNCH_TTL_MS = 3 * 60 * 1000;
 const SILENT_CAPACITY_GRACE_MS = 2 * 60 * 1000;
 const REGION_COOLDOWN_MS = 5 * 60 * 1000;
+const UNSUPPORTED_PLATFORM_COOLDOWN_MS = 15 * 60 * 1000;
 const DEFAULT_POST_REVOKE_CONFIRM_MS = 20_000;
+
+const targetKey = (region: string, platform: string): string =>
+  `${region}:${platform}`;
+
+const platformSlug = (platform: string): string => {
+  const match = platform.match(/h\d+|b\d+|l\d+|a\d+/i);
+  return match ? match[0].toLowerCase() : "gpu";
+};
 
 const isDeleting = (vm: BurstVm): boolean =>
   vm.state.toUpperCase() === "DELETING";
@@ -109,97 +125,128 @@ export const createReconciler = (
   const missingSince = new Map<string, number>();
   const pendingLaunches = new Map<string, number>();
   // Nebius can return 200 OK and create a STOPPED VM when a region lacks GPUs.
-  const regionCooldownUntil = new Map<string, number>();
+  // Keyed by `${region}:${platform}` so H200 exhaustion in a region still allows
+  // H100 fallback in the same region.
+  const targetCooldownUntil = new Map<string, number>();
   const seenStoppedVms = new Map<string, string>(); // vmId -> region
   const nowFn = deps.now ?? Date.now;
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
   const log = deps.log ?? (() => {});
+  const gpuTiers: readonly GpuPlatformTier[] = [
+    {
+      platform: config.platform,
+      preset: config.preset,
+      gpuMemoryGb: config.gpuMemoryGb,
+    },
+    ...(config.fallbackPlatforms ?? []),
+  ];
 
   const launchOne = async (
     preferredRegions: readonly string[],
-    exhausted: Set<string>,
-  ): Promise<{ name: string; region: string; id: string } | undefined> => {
-    const candidateRegions = preferredRegions.filter((r) => !exhausted.has(r));
-    if (candidateRegions.length === 0) return undefined;
-
-    for (const region of candidateRegions) {
-      const shortId = randomBytes(4).toString("hex");
-      const name = `grad-worker-h200-burst-${shortId}`;
-      const leaseId = randomUUID();
-      // Mint Tailscale key outside the Nebius catch so a Tailscale outage
-      // aborts cleanly instead of misclassifying regions as exhausted.
-      const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
-        config.tailscaleTags,
+    skipTargets: Set<string>,
+    newlyExhaustedRegions: Set<string>,
+  ): Promise<
+    { name: string; region: string; id: string; platform: string } | undefined
+  > => {
+    for (const tier of gpuTiers) {
+      const candidateRegions = preferredRegions.filter(
+        (r) => !skipTargets.has(targetKey(r, tier.platform)),
       );
-      const bootstrapProof = await deps.bootstrap.issue(name, leaseId);
-      const cloudInitUserData = renderCloudInit({
-        workerId: name,
-        tailscaleAuthKey,
-        bootstrapUrl: config.bootstrapUrl,
-        bootstrapProof,
-        gradServerUrl: config.gradServerUrl,
-        trainerImage: config.trainerImage,
-        workerKinds: config.workerKinds,
-        maxVmAgeSeconds: Math.floor(config.maxVmAgeMs / 1000),
-        modelsMirror: config.modelsMirror,
-      });
+      for (const region of candidateRegions) {
+        const key = targetKey(region, tier.platform);
+        const shortId = randomBytes(4).toString("hex");
+        const name = `grad-worker-${platformSlug(tier.platform)}-burst-${shortId}`;
+        const leaseId = randomUUID();
+        // Mint Tailscale key outside the Nebius catch so a Tailscale outage
+        // aborts cleanly instead of misclassifying regions as exhausted.
+        const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
+          config.tailscaleTags,
+        );
+        const bootstrapProof = await deps.bootstrap.issue(name, leaseId);
+        const cloudInitUserData = renderCloudInit({
+          workerId: name,
+          tailscaleAuthKey,
+          bootstrapUrl: config.bootstrapUrl,
+          bootstrapProof,
+          gradServerUrl: config.gradServerUrl,
+          trainerImage: config.trainerImage,
+          workerKinds: config.workerKinds,
+          maxVmAgeSeconds: Math.floor(config.maxVmAgeMs / 1000),
+          modelsMirror: config.modelsMirror,
+        });
 
-      try {
-        const { id } = await deps.nebius.createBurstInstance({
-          name,
-          region,
-          leaseId,
-          platform: config.platform,
-          preset: config.preset,
-          diskGib: config.diskGib,
-          imageFamily: config.imageFamily,
-          imageId: config.imageIds?.[region],
-          cloudInitUserData,
-        });
-        pendingLaunches.set(name, nowFn());
-        log({
-          event: "burst_vm_launched",
-          name,
-          region,
-          id,
-          lease_id: leaseId,
-        });
-        return { name, region, id };
-      } catch (error) {
-        if (error instanceof NebiusCapacityError) {
-          deps.bootstrap.cancel(name);
-          if (error.instanceId) {
-            await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
-          }
-          exhausted.add(region);
-          log({
-            event: "region_capacity_exhausted",
+        try {
+          const { id } = await deps.nebius.createBurstInstance({
+            name,
             region,
-            message: error.message,
+            leaseId,
+            platform: tier.platform,
+            preset: tier.preset,
+            gpuMemoryGb: tier.gpuMemoryGb,
+            diskGib: config.diskGib,
+            imageFamily: config.imageFamily,
+            imageId: config.imageIds?.[region],
+            cloudInitUserData,
           });
-          continue;
-        }
-        if (error instanceof NebiusCreateError) {
-          deps.bootstrap.cancel(name);
-          if (error.instanceId) {
-            await deps.nebius.deleteInstance(error.instanceId).catch(() => {});
-          }
-          // Confirmed regional create failure (not capacity): spill without
-          // reporting capacity_exhausted.
+          pendingLaunches.set(name, nowFn());
           log({
-            level: "error",
-            event: "region_launch_error",
+            event: "burst_vm_launched",
+            name,
             region,
-            message: error.message,
+            platform: tier.platform,
+            gpu_memory_gb: tier.gpuMemoryGb,
+            id,
+            lease_id: leaseId,
           });
-          continue;
+          return { name, region, id, platform: tier.platform };
+        } catch (error) {
+          if (error instanceof NebiusCapacityError) {
+            deps.bootstrap.cancel(name);
+            if (error.instanceId) {
+              await deps.nebius
+                .deleteInstance(error.instanceId)
+                .catch(() => {});
+            }
+            skipTargets.add(key);
+            newlyExhaustedRegions.add(region);
+            log({
+              event: "region_capacity_exhausted",
+              region,
+              platform: tier.platform,
+              message: error.message,
+            });
+            continue;
+          }
+          if (error instanceof NebiusCreateError) {
+            deps.bootstrap.cancel(name);
+            if (error.instanceId) {
+              await deps.nebius
+                .deleteInstance(error.instanceId)
+                .catch(() => {});
+            }
+            // Skip this (region, platform) pair (e.g. H100 not offered in
+            // us-central1/eu-west1) without reporting capacity_exhausted.
+            skipTargets.add(key);
+            targetCooldownUntil.set(
+              key,
+              nowFn() + UNSUPPORTED_PLATFORM_COOLDOWN_MS,
+            );
+            log({
+              level: "error",
+              event: "region_launch_error",
+              region,
+              platform: tier.platform,
+              message: error.message,
+            });
+            continue;
+          }
+          // Ambiguous transport/timeout error: do NOT cancel the proof or spill
+          // to another region, because Nebius may have accepted the create; let
+          // the next tick's Nebius list resolve whether the VM exists.
+          pendingLaunches.set(name, nowFn());
+          throw error;
         }
-        // Ambiguous transport/timeout error: do NOT cancel the proof or spill
-        // to another region, because Nebius may have accepted the create; let
-        // the next tick's Nebius list resolve whether the VM exists.
-        pendingLaunches.set(name, nowFn());
-        throw error;
       }
     }
 
@@ -381,12 +428,12 @@ export const createReconciler = (
       const launched: ReconcileResult["launched"] = [];
       const deleted: ReconcileResult["deleted"] = [];
       const newlyExhausted = new Set<string>();
-      const skipRegions = new Set<string>();
-      for (const [region, until] of regionCooldownUntil) {
+      const skipTargets = new Set<string>();
+      for (const [key, until] of targetCooldownUntil) {
         if (now < until) {
-          skipRegions.add(region);
+          skipTargets.add(key);
         } else {
-          regionCooldownUntil.delete(region);
+          targetCooldownUntil.delete(key);
         }
       }
       if (!options?.skipScaleUp) {
@@ -402,9 +449,10 @@ export const createReconciler = (
           const ageMs =
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
           if (ageMs < config.bootTimeoutMs) {
-            skipRegions.add(vm.region);
+            const key = targetKey(vm.region, vm.platform ?? config.platform);
+            skipTargets.add(key);
             newlyExhausted.add(vm.region);
-            regionCooldownUntil.set(vm.region, now + REGION_COOLDOWN_MS);
+            targetCooldownUntil.set(key, now + REGION_COOLDOWN_MS);
           }
         }
       }
@@ -426,21 +474,23 @@ export const createReconciler = (
         const toLaunch = Math.min(deficit, headroom, config.maxLaunchesPerTick);
         for (let i = 0; i < toLaunch; i++) {
           try {
-            const beforeSkip = new Set(skipRegions);
-            const created = await launchOne(config.regions, skipRegions);
-            for (const r of skipRegions) {
-              if (!beforeSkip.has(r)) newlyExhausted.add(r);
-            }
+            const created = await launchOne(
+              config.regions,
+              skipTargets,
+              newlyExhausted,
+            );
             if (!created) {
-              if (config.regions.every((r) => skipRegions.has(r))) {
-                log({
-                  event: "all_regions_in_cooldown",
-                  regions: [...skipRegions],
-                });
-              }
+              log({
+                event: "all_targets_unavailable",
+                skipped: [...skipTargets],
+              });
               break;
             }
-            launched.push(created);
+            launched.push({
+              name: created.name,
+              region: created.region,
+              id: created.id,
+            });
           } catch (error) {
             const msg = error instanceof Error ? error.message : String(error);
             errors.push(`launch: ${msg}`);

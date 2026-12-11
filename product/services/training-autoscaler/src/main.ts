@@ -58,6 +58,9 @@ const envSchema = z.object({
   NEBIUS_PLATFORM: z.string().min(1).default("gpu-h200-sxm"),
   NEBIUS_PRESET: z.string().min(1).default("1gpu-16vcpu-200gb"),
   GPU_MEMORY_GB: z.coerce.number().int().min(16).default(141),
+  NEBIUS_FALLBACK_PLATFORM: z.string().optional(),
+  NEBIUS_FALLBACK_PRESET: z.string().min(1).default("1gpu-16vcpu-200gb"),
+  FALLBACK_GPU_MEMORY_GB: z.coerce.number().int().min(16).default(80),
   DISK_GIB: z.coerce.number().int().min(100).default(500),
   NEBIUS_IMAGE_FAMILY: z.string().min(1).default("ubuntu24.04-cuda13.0"),
   NEBIUS_IMAGE_IDS_JSON: z.string().optional(),
@@ -167,14 +170,27 @@ const bootstrap = createBootstrapStore({
   maxVmAgeMs,
   verifyInstance: async (workerId, leaseId) => {
     const { vms } = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
-    return vms.some(
+    const match = vms.find(
       (vm) =>
         vm.name === workerId &&
         vm.leaseId === leaseId &&
         vm.state.toUpperCase() !== "DELETING",
     );
+    if (!match) return false;
+    return { valid: true, gpuMemoryGb: match.gpuMemoryGb };
   },
 });
+
+const fallbackPlatform = config.NEBIUS_FALLBACK_PLATFORM?.trim();
+const fallbackPlatforms = fallbackPlatform
+  ? [
+      {
+        platform: fallbackPlatform,
+        preset: config.NEBIUS_FALLBACK_PRESET,
+        gpuMemoryGb: config.FALLBACK_GPU_MEMORY_GB,
+      },
+    ]
+  : [];
 
 const reconciler = createReconciler(
   {
@@ -188,6 +204,7 @@ const reconciler = createReconciler(
     platform: config.NEBIUS_PLATFORM,
     preset: config.NEBIUS_PRESET,
     gpuMemoryGb: config.GPU_MEMORY_GB,
+    fallbackPlatforms,
     diskGib: config.DISK_GIB,
     imageFamily: config.NEBIUS_IMAGE_FAMILY,
     imageIds,

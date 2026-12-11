@@ -115,27 +115,20 @@ const isWorkerActiveInSet = (
 };
 
 const workerPhaseFor = (
-  demand: DemandSnapshot,
+  workerPhases: ReadonlyMap<string, string>,
   vmName: string,
 ): string | undefined => {
-  if (demand.workerPhases.size > 0) {
-    const exact = demand.workerPhases.get(vmName);
-    const prefix = `${vmName}-`;
-    let matched: string | undefined = exact;
-    for (const [workerId, phase] of demand.workerPhases) {
-      if (!workerId.startsWith(prefix)) continue;
-      // Prefer any active (non-idle) phase if old + new containers briefly overlap.
-      if (!matched || matched === "idle") {
-        matched = phase;
-      }
+  const exact = workerPhases.get(vmName);
+  const prefix = `${vmName}-`;
+  let matched: string | undefined = exact;
+  for (const [workerId, phase] of workerPhases) {
+    if (!workerId.startsWith(prefix)) continue;
+    // Prefer any active (non-idle) phase if old + new containers briefly overlap.
+    if (!matched || matched === "idle") {
+      matched = phase;
     }
-    return matched;
   }
-  if (demand.activeWorkerIds !== undefined) {
-    if (isWorkerActiveInSet(demand.activeWorkerIds, vmName)) return "running";
-    return demand.queued === 0 ? "idle" : undefined;
-  }
-  return undefined;
+  return matched;
 };
 
 export const createReconciler = (
@@ -419,9 +412,19 @@ export const createReconciler = (
   };
 
   const hasPerWorkerPhases = (d: DemandSnapshot): boolean =>
-    d.workerPhases.size > 0 || d.activeWorkerIds !== undefined;
+    d.workerPhases.size > 0;
   const isPoolCompletelyIdle = (d: DemandSnapshot): boolean =>
     d.open === 0 && (d.busyWorkers ?? 0) === 0;
+  const isIdleByActiveWorkers = (
+    d: DemandSnapshot,
+    vmName: string,
+  ): boolean => {
+    if (d.activeWorkerIds === undefined || d.queued > 0) return false;
+    if (d.activeWorkerIds.size < (d.busyWorkers ?? 0)) return false;
+    return !isWorkerActiveInSet(d.activeWorkerIds, vmName);
+  };
+  const isAggregateIdle = (d: DemandSnapshot, vmName: string): boolean =>
+    isPoolCompletelyIdle(d) || isIdleByActiveWorkers(d, vmName);
 
   const teardownOne = async (
     vm: BurstVm,
@@ -434,7 +437,7 @@ export const createReconciler = (
     if (mode !== "immediate" && deps.queryDemand) {
       const fresh = await deps.queryDemand();
       if (hasPerWorkerPhases(fresh)) {
-        const freshPhase = workerPhaseFor(fresh, vm.name);
+        const freshPhase = workerPhaseFor(fresh.workerPhases, vm.name);
         if (mode === "idle" && freshPhase !== "idle") {
           idleSince.delete(vm.id);
           log({
@@ -456,7 +459,7 @@ export const createReconciler = (
           return undefined;
         }
       } else {
-        if (mode === "idle" && !isPoolCompletelyIdle(fresh)) {
+        if (mode === "idle" && !isAggregateIdle(fresh, vm.name)) {
           idleSince.delete(vm.id);
           log({
             event: "teardown_aborted_worker_busy",
@@ -549,7 +552,7 @@ export const createReconciler = (
         : Math.max(0, (demand.onlineWorkers ?? 0) - config.standingWorkers);
       for (const vm of activeVms) {
         if (isErrorState(vm)) continue;
-        const phase = workerPhaseFor(demand, vm.name);
+        const phase = workerPhaseFor(demand.workerPhases, vm.name);
         if (phase) {
           missingSince.delete(vm.id);
           healthyListedBurstCount += 1;
@@ -653,10 +656,10 @@ export const createReconciler = (
             if (now - drainState.sinceMs < postRevokeConfirmMs) continue;
             const drainIdle = hasPerWorkerPhases(demand)
               ? (() => {
-                  const p = workerPhaseFor(demand, vm.name);
+                  const p = workerPhaseFor(demand.workerPhases, vm.name);
                   return !p || p === "idle";
                 })()
-              : isPoolCompletelyIdle(demand);
+              : isAggregateIdle(demand, vm.name);
             // Delete once confirmed not active (idle or offline), or after
             // 2m drain grace if a pre-revoke job is checkpointing.
             if (drainIdle || now - drainState.sinceMs >= 2 * 60 * 1000) {
@@ -676,13 +679,13 @@ export const createReconciler = (
             continue;
           }
 
-          const phase = workerPhaseFor(demand, vm.name);
+          const phase = workerPhaseFor(demand.workerPhases, vm.name);
           const ageMs =
             vm.createdAtMs > 0 ? Math.max(0, now - vm.createdAtMs) : 0;
 
           if (!phase) {
             if (!hasPerWorkerPhases(demand)) {
-              if (isPoolCompletelyIdle(demand)) {
+              if (isAggregateIdle(demand, vm.name)) {
                 // Aggregate-metrics mode (grad_worker_phase has no worker_id):
                 // zero open jobs and zero busy workers means every burst VM is idle.
                 if (ageMs >= config.maxVmAgeMs) {

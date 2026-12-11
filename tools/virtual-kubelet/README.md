@@ -550,11 +550,16 @@ It refuses to start unless `launcher_pid` is the running `supervise.py` (its
 start time matches `launcher_birth`) and its parent is `gradiated-host`, and
 checks that again once `gradiated-host` is stopped. It holds a lock of its own
 so two runs can't overlap. The watchdog described below holds that lock too, so
-if the script is killed outright, a new run waits until the watchdog has resumed
-`gradiated-host`. It checks for a `pending` request under `config.lock`, which
-the agent holds to write one, and keeps holding it while the launcher stops. The
-launcher also takes `config.lock` once a second, so the script lets go after 20
-seconds rather than wait on a launcher that is waiting on it. If a step fails or
+if the script is killed outright, a new run refuses with "another run is in
+progress" until the watchdog has resumed `gradiated-host`. It checks for a
+`pending` request under `config.lock`, which the agent holds to write one, and
+sends the launcher TERM before it lets go. A launcher waiting between its
+once-a-second passes then stops without reading `pending` again. One caught
+mid-pass reads it once more, so a `pending` the agent writes in that instant can
+still start a trial. That needs the pins to move to a new digest during the run,
+because the agent won't stage the failed or running digest. The script then
+stops without clearing `failed`, and the launcher's next start marks that new
+digest failed. Only a change to the launcher can close this. If a step fails or
 the session drops, it stops without clearing `failed` and resumes
 `gradiated-host`. A detached watchdog, which the script waits to start before
 stopping anything, resumes `gradiated-host` after 120 seconds even if the script
@@ -562,19 +567,19 @@ is killed outright. The script doesn't start writing once 90 seconds have passed
 since it started the watchdog, so the watchdog never resumes `gradiated-host`
 under a write. Send `kill -CONT` by hand if both fail. While `gradiated-host` is
 stopped it supervises nothing (launcher, control bridge, Tailscale), so this
-usually takes seconds and at most about a minute. The script waits for the
-launcher process to exit, which leaves it a zombie until `gradiated-host`
-resumes. Only then does it check that the launcher's last write left `running`
-and `trial` empty and `failed` and `error` unchanged. `running` alone isn't
-proof, because it is already empty while the host runs the recovery agent. Right
-before writing, it checks that `gradiated-host` is still stopped and the
-launcher still a zombie, so a host resumed early by hand can't start a launcher
-that writes the old `failed` back. An unreadable `status.json` fails every
-check. Once it starts the write, it ignores interrupts and a dropped session
-until the write finishes or its 15-second timeout kills it, then reports what
-`status.json` holds. If the launcher left either set, or couldn't save that last
-write, the script stops, and the launcher's next start rolls back whatever it
-was running.
+usually takes seconds and at most about a minute and a half. The script waits
+for the launcher process to exit, which leaves it a zombie until
+`gradiated-host` resumes. Only then does it check that the launcher's last write
+left `running` and `trial` empty and `failed` and `error` unchanged. `running`
+alone isn't proof, because it is already empty while the host runs the recovery
+agent. Right before it writes, the writer checks that `gradiated-host` is still
+stopped and the launcher still a zombie, which catches a host resumed early by
+hand. The script stops at the start if it can't read `status.json`, and a read
+that fails later fails that check. Once the write starts, the script and the
+writer ignore interrupts and a dropped session, and the writer stops itself
+after 15 seconds. The script then reports what `status.json` holds. If the
+launcher left either set, or couldn't save that last write, the script stops,
+and the launcher's next start rolls back whatever it was running.
 
 ```sh
 bash -s <pinned-digest> <<'EOF'
@@ -584,14 +589,14 @@ digest=${1:-}
 status=/var/lib/gradiated-kubelet/host/status.json
 host_dir=${status%/*}
 unclean='Unclean launcher exit, interrupted trial or invalid host bundle'
-field() { python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1" || echo '<unreadable>'; }
+field() { timeout -s KILL 10 python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1" || echo '<unreadable>'; }
 proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
-state() { sed 's/.*) //' "/proc/$1/stat" 2>/dev/null | cut -d' ' -f1; }
 exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
 abort() { echo "$1; failed left as is" >&2; exit 1; }
 exec 9>> "${host_dir%/*}/clear-failed.lock"
 flock -n 9 || abort "another run is in progress"
 printf %s "$digest" | grep -Eqx '[0-9a-f]{64}' || abort "pass the pinned digest as the argument"
+[ "$(field failed)" != '<unreadable>' ] || abort "can't read $status"
 [ "$(field failed)" = "$digest" ] || abort "failed is not $digest"
 [ "$(field error)" = "$unclean" ] || abort "error is not the unclean-exit rollback"
 check=0
@@ -628,37 +633,47 @@ trap 'exit 1' HUP INT TERM PIPE
 kill -STOP "$host"
 ! exited && [ "$(field launcher_pid)" = "$launcher" ] && [ "$(proc 20)" = "$birth" ] &&
   [ "$(proc 2)" = "$host" ] || abort "the launcher changed before gradiated-host stopped"
-exec 8< "${host_dir%/*}/config.lock"
+exec 8< "${host_dir%/*}/config.lock" || abort "can't open config.lock"
 flock -w 10 8 || abort "config.lock stayed busy"
 [ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] || abort "a bundle update is in flight"
-kill -TERM "$launcher"
-for _ in $(seq 20); do exited && break; sleep 1; done
+kill -TERM "$launcher" || abort "can't signal the launcher"
 exec 8<&-
-for _ in $(seq 25); do exited && break; sleep 1; done
+for _ in $(seq 60); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
 [ -z "$(field running)" ] && [ -z "$(field trial)" ] ||
   abort "launcher did not save a clean stop, so its next start rolls back what it ran"
-[ "$(state "$host")" = T ] && [ "$(proc 1)" = Z ] || abort "gradiated-host was resumed early"
 [ $((SECONDS - start)) -lt 90 ] || abort "too close to the watchdog to write"
 trap '' HUP INT TERM PIPE
 wrote=0
-timeout -s KILL 15 python3 -I -B - "$status" "$digest" "$unclean" "$launcher" <<'PY' || wrote=$?
-import sys
+python3 -I -B - "$status" "$digest" "$unclean" "$launcher" "$host" <<'PY' || wrote=$?
+import signal, sys
 from pathlib import Path
+for number in (signal.SIGHUP, signal.SIGINT, signal.SIGTERM, signal.SIGPIPE):
+    signal.signal(number, signal.SIG_IGN)
+signal.alarm(15)
 sys.path.insert(0, '/opt/gradiated/kubelet')
 import supervise
-path, digest, unclean, launcher = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
-state = supervise.read(path)
-if (state.get('failed') != digest or state.get('error') != unclean or
-        str(state.get('launcher_pid')) != launcher):
+path, digest, unclean, launcher, host = Path(sys.argv[1]), *sys.argv[2:]
+def state(pid):
+    try:
+        return Path(f'/proc/{pid}/stat').read_text().rsplit(')', 1)[1].split()[0]
+    except (OSError, IndexError):
+        return ''
+status = supervise.read(path)
+if (status.get('failed') != digest or status.get('error') != unclean or
+        str(status.get('launcher_pid')) != launcher):
     sys.exit(3)
-state.update({'failed': '', 'error': ''})
-supervise.write(path, state)
+if state(host) != 'T' or state(launcher) != 'Z':
+    sys.exit(4)
+status.update({'failed': '', 'error': ''})
+supervise.write(path, status)
 PY
 [ "$wrote" != 3 ] || abort "status.json changed while the launcher stopped"
+[ "$wrote" != 4 ] || abort "gradiated-host was resumed early"
 now=$(field failed)
 case $wrote:$now in
   0:) echo "failed cleared; gradiated-host restarts the launcher within seconds" ;;
+  *:) echo "failed cleared, but the write ended with exit $wrote and may not be on disk yet; check status.json once gradiated-host resumes" >&2 ;;
   *:"$digest") abort "status.json was not cleared" ;;
   *) echo "the write didn't finish and failed reads '$now'; check status.json" >&2; exit 1 ;;
 esac

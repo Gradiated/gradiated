@@ -111,8 +111,9 @@ def build(cfg: dict, data: dict) -> list[dict]:
         pair = (jg["pair"].get(pr["pair_id"]) or {}).get("parsed") or {}
         cmp = unblind(jg["compare"].get(pr["pair_id"]), x, y)
         reasons = []
-        if acc["both_completed"] and not (sx["completed"] and sy["completed"]):
-            reasons.append("not_completed")
+        censored = [s["termination"] for s in (sx, sy) if s["termination"] in set(acc.get("reject_terminations", []))]
+        if censored:
+            reasons.append("censored:" + ",".join(censored))
         if vx["verdict"] not in ok_verdicts or vy["verdict"] not in ok_verdicts:
             reasons.append("invalid_rollout" if "invalid" in (vx["verdict"], vy["verdict"]) else "validity_missing_or_uncertain")
         if acc["pair_compatible"] and pair.get("compatible") is not True:

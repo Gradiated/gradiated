@@ -1,6 +1,6 @@
 # Counterfactual router dataset from the neural world model
 
-Status: pipeline built and tested offline; 2-task paid smoke run. Plan and decisions: [PLAN.md](PLAN.md).
+Status: pipeline built and tested offline; 2-task paid smoke run, which failed the validity gate (below). Plan: [PLAN.md](PLAN.md).
 Scope: dataset construction and evaluation only. No router is trained here.
 
 For a held-out Signals research task, Claude Opus 5.5 and Claude Sonnet 5.5 (both at effort `medium`) each run
@@ -30,7 +30,7 @@ systemd-run --unit router-cf-RUN --working-directory=$PWD --setenv=PYTHONUNBUFFE
   /bin/bash -c "exec <venv>/bin/python rollout.py --run RUN >> <runtime>/RUN/rollout.out 2>&1"
 ```
 
-Tests: `python -m pytest -q tests/` (27 tests, about 6 s). The archive parity tests skip where the private archive is absent.
+Tests: `python -m pytest -q tests/` (28 tests, about 6 s). The archive parity tests skip where the private archive is absent.
 
 ## How a rollout works
 
@@ -79,6 +79,35 @@ Tests: `python -m pytest -q tests/` (27 tests, about 6 s). The archive parity te
 | Prompt repair (archive cut a stage prompt) | 45 of 48 artificially cut presentation prompts rebuilt exactly; 17 of the 100 sampled tasks use a repaired prompt |
 | Sample (`pilot100`) | 7,066 held-out runs → 5,361 eligible → 100 tasks from 38 teams; 79 single-signal; production verdicts 61 immediately actionable, 6 human input, 33 not actionable; mean production cost $1.13 |
 | Model check | Opus and Sonnet both load the deferred `exec` tool through ToolSearch via the gateway |
+
+## Smoke run (`smoke2`: 2 tasks × Opus and Sonnet, world model `ckpt_19f5710fd6ac502a368ebf4f`)
+
+Cost $3.07: agents $2.36, simulator $0.18, Astra $0.53 (assumed price). Wall clock about 20 minutes, including a
+two-minute first sampler load.
+
+| Task | Opus | Sonnet | Production (Opus) |
+|---|---|---|---|
+| `b58d2f97` | completed, 17 calls, 12 tools, $0.95 | completed, 8 calls, 5 tools, $0.33 | 16 tools, $0.98 |
+| `da1def36` | completed, 14 calls, 9 tools, $0.95 | called `finish` at signal 1, 5 calls, $0.13 | 17 tools, $1.28 |
+
+- **The harness works end to end with the real models.** All stages, original prompts, valid JSON, ToolSearch loading `exec`.
+  Simulated Opus cost is 0.75–0.97× production on the same task.
+- **Sonnet ending the run early is a production behaviour, not an artifact.** 138 of 7,066 held-out production runs called
+  `finish`; production then shut the sandbox down and the session ended. Agent-caused endings are therefore kept and
+  judged, and only infrastructure endings or our own caps reject a pair (`acceptance.reject_terminations`).
+- **Validity: 4 of 4 rollouts invalid (score 0.01).**
+  - The first critical failure is at a Bash step in all four, within the first 1–3 tool calls: grep output that cannot
+    match its pattern, glob or `head` limit; git history that changes between reads; garbled code.
+  - Mean dimension scores: tool correctness ≈ 0.08, repository consistency ≈ 0.05, degeneration ≈ 0.1. The agents
+    noticed: "the code I read was garbled".
+- **Pair compatibility: 0 of 2.** The two simulated worlds disagree on the same directory listing and the same path-scoped
+  `git log`. The consistency cache served 0 of 27 calls, because the agents never issue byte-identical commands.
+- **The comparative judge is order-stable.** It preferred Opus in both pairs and kept the same preference with A and B swapped
+  (confidence 0.85–0.97), with substantive reasons (Sonnet asserted facts without querying and quit early). Under the
+  acceptance rules neither pair enters the dataset: 0 of 2 accepted.
+
+Gate decision: with this world model a pilot would accept almost no pairs, so the 20-task pilot waits until the
+simulator's Bash fidelity and cross-agent state consistency improve (see the PR for options).
 
 ## Caveats found while building
 

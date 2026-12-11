@@ -276,3 +276,27 @@ def test_ledger_caps(tmp_path):
     with pytest.raises(C.BudgetExceeded):
         led.require("agents", 1.0)
     assert C.Ledger(tmp_path / "l.json", {"agents_usd": 5, "simulator_usd": 1, "judge_usd": 1, "total_usd": 6}).spent["agents"] == 4.5
+
+
+def test_acceptance_keeps_agent_failures_and_rejects_censored_pairs():
+    cfg = C.load_config()
+    task = make_task("t1", rank=0, control=False)
+
+    def events(arm, termination):
+        return [{"type": "start", "rollout_id": f"t1.{arm}.r0", "task_id": "t1", "arm": arm, "weights": "w"},
+                {"type": "agent", "i": 0, "content": [], "usage": {}, "cost": 0.5 if arm == "opus" else 0.2, "latency": 1.0},
+                {"type": "end", "termination": termination, "totals": {}, "answers": {}}]
+
+    def judged(order_opus_first=True):
+        v = {"parsed": {"verdict": "valid", "validity_score": 0.9, "issues": [], "first_critical_failure": None}}
+        cmp = {"A": "t1.opus.r0" if order_opus_first else "t1.sonnet.r0", "B": "t1.sonnet.r0" if order_opus_first else "t1.opus.r0",
+               "parsed": {"quality_a": 7, "quality_b": 3, "preferred": "A", "confidence": 0.8, "comparable": True, "justification": ""}}
+        return {"validity": {"t1.opus.r0": v, "t1.sonnet.r0": v}, "pair": {"t1.opus-sonnet.r0": {"parsed": {"compatible": True, "compatibility_score": 0.9}}},
+                "compare": {"t1.opus-sonnet.r0": cmp}, "retest": {}}
+
+    for sonnet_end, accepted in (("agent_finished", True), ("invalid_json_exhausted", True), ("sim_error", False), ("max_calls", False)):
+        data = {"tasks": {"t1": task}, "rollouts": {"t1.opus.r0": events("opus", "completed"), "t1.sonnet.r0": events("sonnet", sonnet_end)},
+                "judgments": judged()}
+        (row,) = D.build(cfg, data)
+        assert row["accepted"] is accepted, (sonnet_end, row["rejection_reasons"])
+        assert row["delta_R"] == 4 and row["delta_C"] == pytest.approx(0.3)

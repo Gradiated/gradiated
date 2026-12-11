@@ -82,7 +82,9 @@ prices:                      # USD per million tokens
 splits: {train: 0.70, val: 0.15, test: 0.15}   # grouped by team, so no task or team is in two splits
 
 acceptance:                  # a pair enters the dataset when all hold
-  both_completed: true
+  # Agent-caused endings (finish called early, JSON retries exhausted, refusal) are outcomes, kept and judged.
+  # Endings caused by infrastructure or by our own caps censor the comparison, so those pairs are rejected.
+  reject_terminations: [sim_error, api_error, budget, crash, max_calls, timeout]
   min_validity: valid        # valid | uncertain (uncertain also accepted)
   pair_compatible: true
   comparable: true

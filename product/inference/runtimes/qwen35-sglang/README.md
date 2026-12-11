@@ -4,8 +4,8 @@ Serves the five Qwen bases grad trains on, with customers' LoRA adapters, on one
 [Dockerfile](../../bundles/qwen35-sglang/Dockerfile) builds five bundles: a host picks a runtime by image digest and
 rejects environment overrides, so each bundle's `qwen35-bundle` file names its one model.
 
-| Bundle              | Model              | GPU memory budget | GPU                      |
-| ------------------- | ------------------ | ----------------- | ------------------------ |
+| Bundle              | Model               | GPU memory budget | GPU                      |
+| ------------------- | ------------------- | ----------------- | ------------------------ |
 | `qwen35-08b-sglang` | `Qwen/Qwen3.5-0.8B` | 12 GiB            | shared by the four small |
 | `qwen35-2b-sglang`  | `Qwen/Qwen3.5-2B`   | 16 GiB            | shared                   |
 | `qwen35-4b-sglang`  | `Qwen/Qwen3.5-4B`   | 26 GiB            | shared                   |

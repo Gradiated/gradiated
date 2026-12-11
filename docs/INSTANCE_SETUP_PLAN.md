@@ -310,8 +310,7 @@ hashing weighted by each replica's slots. A failed analysis must remain a
 rollout failure; do not bypass it with full promotion. Argo abort restores that
 Rollout's previous ReplicaSet, not replicas of another pool.
 
-Training uses Kubernetes Jobs and the same host agent. Temporal owns attempts,
-leases, artifact grants and cleanup. The gateway still uses the PostgreSQL
+The gateway uses the PostgreSQL
 inventory and existing KV-cache routing; it does not need to know the scheduler.
 See the [RunPod Kubernetes guide](../tools/virtual-kubelet/README.md) for supported
 execution, recovery and limitations.

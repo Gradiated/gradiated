@@ -1022,31 +1022,9 @@ retry in the background, including after process restart. A bounded one-hour
 in-memory cache avoids repeated writes for known tasks. Task listing reads
 PostgreSQL directly and never discovers or creates tasks from trace storage.
 
-Migration 0009 adds a nullable `training_schedule` cron expression to each task.
-Expressions have five fields and use UTC; null disables automatic training.
-Defaults are weekly, with minute, hour and weekday sampled once at insertion.
-Scheduled training is retired with the old training stack: nothing reads or
-writes `training_schedule` or `judge_model_id` any more, and a later migration
-drops both columns.
-
-`training_runs` belong to a task and record the trigger, requester, base model,
-input cutoff, stage, dataset summary and evaluation summary. They were written
-by the retired Temporal training worker and are kept, read only by
-archived-workspace cleanup, until a later migration drops them with
-`training_run_events`.
-
-`training_run_events` belong to a run and have monotonically increasing IDs for
-pagination. Their source names the emitting service. Workflow lifecycle events
-and recovery checkpoints have typed payloads; trainer observations carry an
-extensible name, message, metrics and details. Observations cannot authorize
-workflow transitions.
-
-`task_versions` reference their workspace, task and optional training run. External
-adapters have no training run. Composite
-foreign keys require that the workspace owns the task and that the run belongs
-to that same task. Each run produces at most one version; version names are
-unique within their task. A trained version is named by its input cutoff date,
-`yyyy-mm-dd`, then `-2`, `-3`, ... for further versions that day. Adapter metadata records an immutable URI, digest, byte size,
+`task_versions` reference their workspace and task; a composite foreign key
+requires that the workspace owns the task. Version names are unique within their
+task; a published grad artifact defaults to the artifact's version. Adapter metadata records an immutable URI, digest, byte size,
 format and rank. Large artifacts and datasets remain in object storage.
 
 The task's production-version pointer is changed explicitly by an editor, only
@@ -1057,8 +1035,6 @@ for concurrent authorized requests. Availability means durable serving eligibili
 not residency in an inference runtime's adapter cache. Comparison model IDs may
 name external providers; they are not restricted to the hosted-model table.
 Executor-specific support is checked when admitting a run.
-
-Workspace `default_judge_model` seeds `tasks.judge_model_id` when a task is first captured. Each task can override its judge independently; changing the workspace default never rewrites existing tasks. Migration 0013 renames the workspace field and backfills existing tasks from their workspace’s current default. Training admission snapshots the saved task judge.
 
 ## Organization-owned models
 
@@ -1163,16 +1139,6 @@ configuration, not stored adapter properties. The loader reuses existing task
 version metadata and checks it against the host's local configuration. Signed
 download URLs are temporary grants and are not persisted on versions. See
 [the implementation stack](LORA_HOSTING_PR_STACK.md).
-
-### External adapter uploads
-
-`model_uploads` stores an ID, workspace FK, validated upload intent JSON, creation
-time and nullable published version FK. Grants last one hour. Publication locks
-the upload row and is idempotent. `task_versions.training_run_id` is nullable for
-external adapters; those versions use `runs/<version_id>/output/<sha256>/adapter.tar.gz`
-and have no evaluation. Their initial serving status is `unavailable` until
-promotion qualifies them on a LoRA-enabled allocation. The upload
-intent is retained for artifact cleanup even after its version or task is deleted.
 
 ### Version files
 

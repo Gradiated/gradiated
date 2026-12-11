@@ -339,7 +339,7 @@ Test mode keeps its in-memory transport and does not call Resend.
 
 ### Tasks and training
 
-Training runs in grad ([TRAINING_CLOUD_INTEGRATION.md](../docs/TRAINING_CLOUD_INTEGRATION.md));
-the old Temporal training stack is retired. The collector registers task rows at
+Training runs in grad ([TRAINING_CLOUD_INTEGRATION.md](../docs/TRAINING_CLOUD_INTEGRATION.md)).
+The collector registers task rows at
 capture time and retries PostgreSQL outages from a local queue. Task listing
 reads PostgreSQL without scanning trace storage.

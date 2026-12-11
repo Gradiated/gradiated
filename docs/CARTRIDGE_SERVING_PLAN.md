@@ -37,8 +37,8 @@ needed. Code that reads LoRA-only fields such as `rank` narrows on `format`.
 
 ## Upload
 
-`POST /model-uploads` accepts `format: "cartridge"` with one file grant,
-`cartridge.safetensors`, instead of the LoRA config and weights pair. Completion:
+Cartridges now arrive as grad artifacts (`grad artifacts upload`); the retired
+`model-uploads` API accepted them as one `cartridge.safetensors` file. Validation:
 
 1. reads the safetensors header without loading the tensors, and checks the
    names, dtypes, shapes and metadata above;

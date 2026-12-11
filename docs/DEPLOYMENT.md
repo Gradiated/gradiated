@@ -278,7 +278,7 @@ The workflow prints per-shard wall/CPU/RSS measurements. Change Depot machine si
 only after comparing an identified CPU or memory bottleneck on the same workload;
 network/cache transfer and production soak waits do not benefit from more CPUs.
 
-Kubernetes selects its database, observability, Tailscale, Temporal UI/browser,
+Kubernetes selects its database, observability, Tailscale,
 Argo authentication, and Loki subchecks from `.github/actions/relevant/kubernetes.json`.
 GPU controller builds, configuration generation, and operator-schema validation
 use `.github/actions/relevant/gpu.json`. The relevance action resolves changed

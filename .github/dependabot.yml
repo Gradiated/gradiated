@@ -61,7 +61,8 @@ updates:
     commit-message:
       prefix: deps
 
-  # Toolchain images follow mise.toml and are upgraded with it, not here. GPU
+  # Toolchain images follow mise.toml and are upgraded with it, not here. The
+  # golang builder image follows tools/virtual-kubelet/go.mod instead. GPU
   # inference images are built and validated per model, so they are left out.
   - package-ecosystem: docker
     directories:

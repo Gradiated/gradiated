@@ -121,9 +121,8 @@ All production serving replicas and training Jobs use Kubernetes. Existing
 RunPod containers retain a suspended legacy main process only to preserve their
 reservation; it has no jobs or cluster access. New hosts use the GPU base image.
 
-Use Go 1.26.12, which `go.mod` requires and `mise install` provides, matching
-the compiler pinned in CI and the controller builder image. Run the local
-adapter checks with:
+Use Go 1.26.12, which `go.mod` requires, matching the compiler pinned in CI
+and the controller builder image. Run the local adapter checks with:
 
 ```sh
 cd tools/virtual-kubelet

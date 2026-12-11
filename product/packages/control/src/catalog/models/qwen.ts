@@ -61,8 +61,7 @@ const qwenModel = ({
           supported_parameters: {
             temperature: { type: "range", min: 0, max: 2 },
             top_p: { type: "range", min: 0, max: 1 },
-            // -1 turns it off.
-            // SGLang refuses 0; leaving top_k out turns the filter off.
+            // SGLang refuses 0.
             top_k: { type: "integer", min: 1, max: 100_000 },
             min_p: { type: "range", min: 0, max: 1 },
             seed: { type: "integer", min: 0, max: Number.MAX_SAFE_INTEGER },

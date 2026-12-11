@@ -8,7 +8,10 @@ import {
 import { toast } from "sonner";
 
 import type { components, operations } from "./schema";
-import { switchConsoleIdentity } from "@/lib/session-sync";
+import {
+  reconcileStoredIdentity,
+  switchConsoleIdentity,
+} from "@/lib/session-sync";
 import {
   api,
   ApiError,
@@ -52,7 +55,9 @@ let staffRecovery: Promise<CurrentUser> | undefined;
 
 export const getCurrentUser = async (): Promise<CurrentUser> => {
   try {
-    return await requireData(api.GET("/api/v1/me"));
+    const user = await requireData(api.GET("/api/v1/me"));
+    reconcileStoredIdentity(user);
+    return user;
   } catch (error) {
     if (!needsStaffSessionRecovery(error)) throw error;
 

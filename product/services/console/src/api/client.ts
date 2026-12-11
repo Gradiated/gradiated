@@ -17,7 +17,6 @@ interface FetchResult<T> {
 const IDENTITY_EXEMPT_PATHS = new Set([
   "/api/v1/admin/impersonations/stop",
   "/api/v1/invitations/preview",
-  "/api/v1/invitations/accept",
 ]);
 
 export const api = createClient<paths>({

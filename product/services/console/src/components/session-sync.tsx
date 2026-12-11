@@ -4,16 +4,16 @@ import { useEffect } from "react";
 import { getCurrentUser, type CurrentUser } from "@/api/queries";
 import {
   announceSessionChange,
+  hasExternalRevisionChange,
+  identityKey,
+  isIdentitySwitchInFlight,
   registerIdentityVerifier,
   resetIdentityState,
   sessionChannel,
-  sessionRevision,
   SESSION_REVISION_KEY,
   SESSION_SOURCE,
+  syncSessionRevision,
 } from "@/lib/session-sync";
-
-const identityKey = (user: CurrentUser | undefined): string | null =>
-  user ? `${user.id}:${user.impersonated_by ?? ""}` : null;
 
 const identityChangedError = () =>
   new DOMException("Session identity changed.", "AbortError");
@@ -22,7 +22,7 @@ export const SessionSync = () => {
   const client = useQueryClient();
 
   useEffect(() => {
-    const revision = sessionRevision();
+    syncSessionRevision();
     const channel = sessionChannel();
     let reloading = false;
     let observedIdentity = identityKey(
@@ -32,7 +32,7 @@ export const SessionSync = () => {
     let activeCheck: Promise<void> | null = null;
 
     const reload = () => {
-      if (reloading) return;
+      if (reloading || isIdentitySwitchInFlight()) return;
 
       reloading = true;
       try {
@@ -44,16 +44,18 @@ export const SessionSync = () => {
     };
 
     const handleIdentityChange = () => {
-      if (reloading) return;
+      if (reloading || isIdentitySwitchInFlight()) return;
 
       announceSessionChange();
       reload();
     };
 
     const reconcileIdentity = (): Promise<void> => {
-      if (reloading) return Promise.reject(identityChangedError());
+      if (reloading || isIdentitySwitchInFlight()) {
+        return Promise.reject(identityChangedError());
+      }
 
-      if (sessionRevision() !== revision) {
+      if (hasExternalRevisionChange()) {
         reload();
         return Promise.reject(identityChangedError());
       }
@@ -70,6 +72,7 @@ export const SessionSync = () => {
 
         if (
           reloading ||
+          isIdentitySwitchInFlight() ||
           (nextIdentity !== null &&
             observedIdentity !== null &&
             nextIdentity !== observedIdentity)
@@ -95,9 +98,9 @@ export const SessionSync = () => {
     };
 
     registerIdentityVerifier(async () => {
-      if (reloading) throw identityChangedError();
+      if (reloading || isIdentitySwitchInFlight()) throw identityChangedError();
 
-      if (sessionRevision() !== revision) {
+      if (hasExternalRevisionChange()) {
         reload();
         throw identityChangedError();
       }
@@ -144,7 +147,7 @@ export const SessionSync = () => {
     channel?.addEventListener("message", broadcastChanged);
 
     const storageChanged = (event: StorageEvent) => {
-      if (event.key === SESSION_REVISION_KEY && sessionRevision() !== revision)
+      if (event.key === SESSION_REVISION_KEY && hasExternalRevisionChange())
         reload();
     };
 

@@ -85,9 +85,7 @@ const OrganizationDetailContent = ({
   const impersonate = useMutation({
     mutationFn: startImpersonation,
     onSuccess: () => {
-      window.location.assign(
-        consoleDestinationUrl("/api-keys?identity=switched"),
-      );
+      window.location.assign(consoleDestinationUrl("/api-keys"));
     },
     onError: (error) =>
       toast.error(errorMessage(error, "Could not impersonate this user.")),

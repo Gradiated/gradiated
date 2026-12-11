@@ -468,7 +468,7 @@ test("external admin impersonation handoff clears stale state and reloads open c
   });
 
   const handoff = await context.newPage();
-  await handoff.goto("/api-keys?identity=switched");
+  await handoff.goto("/api-keys");
   await expect(handoff).toHaveURL(/\/api-keys$/);
   await expect(
     handoff.getByRole("status").filter({ hasText: "Viewing as" }),

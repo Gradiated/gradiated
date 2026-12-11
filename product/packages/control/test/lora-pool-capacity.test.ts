@@ -85,7 +85,7 @@ it("finds the LoRA pools it checks", () => {
 });
 
 it.each(runtimes.map((runtime) => [runtime.model_id, runtime] as const))(
-  "%s serves the upload rank cap within its adapter memory",
+  "%s has the adapter memory for the upload rank cap",
   (modelId, runtime) => {
     const rank = Number(runtime.environment.LORA_MAX_RANK);
     const gpuSlots = Number(runtime.environment.LORA_GPU_SLOTS);

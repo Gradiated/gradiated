@@ -6,7 +6,6 @@ import {
   inArray,
   isNotNull,
   isNull,
-  lt,
   notExists,
   or,
   sql,
@@ -24,7 +23,6 @@ import {
   tasks,
   taskVersions,
   taskVersionFiles,
-  trainingRuns,
   workspaces,
   organizations,
 } from "../db/schema/index.js";
@@ -340,45 +338,7 @@ export const createTrainingStore = (database: ControlDatabase) => {
       return rows.map((row) => VersionRecordSchema.parse(row.version));
     },
 
-    async archivedRunToDelete(finishedBefore: Date, createdBefore: Date) {
-      const [row] = await database
-        .select({ id: trainingRuns.id })
-        .from(trainingRuns)
-        .innerJoin(tasks, eq(tasks.id, trainingRuns.taskId))
-        .where(
-          and(
-            inArray(tasks.workspaceId, archivedWorkspaceIds()),
-            notExists(
-              database
-                .select({ id: taskVersionFiles.id })
-                .from(taskVersionFiles)
-                .innerJoin(
-                  taskVersions,
-                  eq(taskVersions.id, taskVersionFiles.versionId),
-                )
-                .where(eq(taskVersions.taskId, tasks.id)),
-            ),
-            or(
-              lt(trainingRuns.finishedAt, finishedBefore),
-              and(
-                isNull(trainingRuns.finishedAt),
-                lt(trainingRuns.createdAt, createdBefore),
-              ),
-            ),
-          ),
-        )
-        .limit(1);
-
-      return row ? UuidSchema.parse(row.id) : null;
-    },
-
-    async deleteRun(runId: string) {
-      await database
-        .delete(trainingRuns)
-        .where(eq(trainingRuns.id, UuidSchema.parse(runId)));
-    },
-
-    async archivedTasksWithoutRuns(limit: number) {
+    async archivedTasks(limit: number) {
       const rows = await database
         .select({ id: tasks.id })
         .from(tasks)
@@ -395,12 +355,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
                 )
                 .where(eq(taskVersions.taskId, tasks.id)),
             ),
-            notExists(
-              database
-                .select({ id: trainingRuns.id })
-                .from(trainingRuns)
-                .where(eq(trainingRuns.taskId, tasks.id)),
-            ),
           ),
         )
         .limit(limit);
@@ -408,9 +362,9 @@ export const createTrainingStore = (database: ControlDatabase) => {
       return rows.map((row) => UuidSchema.parse(row.id));
     },
 
-    // FOR UPDATE waits for a concurrent run insert's key-share lock, so the
-    // recheck sees that run instead of the delete cascading over it.
-    async deleteTaskWithoutRuns(taskId: string) {
+    // FOR UPDATE waits for a concurrent version insert's key-share lock, so the
+    // recheck sees its files instead of the delete cascading over them.
+    async deleteTask(taskId: string) {
       taskId = UuidSchema.parse(taskId);
 
       return database.transaction(async (tx) => {
@@ -420,13 +374,6 @@ export const createTrainingStore = (database: ControlDatabase) => {
           .where(eq(tasks.id, taskId))
           .for("update");
         if (!task) return false;
-
-        const [run] = await tx
-          .select({ id: trainingRuns.id })
-          .from(trainingRuns)
-          .where(eq(trainingRuns.taskId, taskId))
-          .limit(1);
-        if (run) return false;
 
         const [file] = await tx
           .select({ id: taskVersionFiles.id })

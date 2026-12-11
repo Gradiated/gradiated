@@ -22,7 +22,6 @@ const workspace = (
   is_default: false,
   trace_capture_enabled: true,
   trace_retention_days: 30,
-  default_judge_model: "openai/gpt-4o-mini",
   archived_at: null,
   created_at: "2026-09-01T12:00:00Z",
   updated_at: "2026-09-01T12:00:00Z",

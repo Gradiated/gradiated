@@ -15,7 +15,7 @@ import { toast } from "sonner";
 import {
   MAX_ADAPTER_BYTES,
   MAX_UPLOADED_ADAPTER_RANK,
-  LoraModelUploadSchema,
+  ModelNameSegmentSchema,
 } from "@gradiated/contracts";
 import {
   catalogModel,
@@ -58,6 +58,21 @@ import {
   type UploadedModelVersion,
 } from "@/lib/grad/model-upload";
 import { slugifyTaskInput } from "@/lib/task-slug";
+
+// The adapter grad uploads, checked before it is sent.
+const UploadDraftSchema = z.strictObject({
+  task: ModelNameSegmentSchema,
+  create_task: z.boolean(),
+  name: z
+    .string()
+    .trim()
+    .min(1)
+    .max(128)
+    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
+  base_model_id: z.string().min(1),
+  config_size: z.number().int().min(2).max(65536),
+  weights_size: z.number().int().positive().max(MAX_ADAPTER_BYTES),
+});
 
 const AdapterMetadataSchema = z.object({
   base_model_name_or_path: z.string().min(1),
@@ -246,10 +261,7 @@ export const UploadModelDialog = ({
       ...incoming,
     ]);
   };
-  const draft = LoraModelUploadSchema.omit({
-    format: true,
-    base_model_revision: true,
-  }).safeParse({
+  const draft = UploadDraftSchema.safeParse({
     task: task?.name ?? taskName.trim(),
     create_task: !task,
     name: name.trim(),

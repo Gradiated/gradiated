@@ -7,7 +7,6 @@ import {
   type CredentialOwnerRecord,
 } from "./store.js";
 import {
-  DEFAULT_EVALUATION_JUDGE,
   LEGACY_OAUTH_ACCESS_TOKEN_PREFIX,
   type UpdateWorkspace,
 } from "@gradiated/contracts";
@@ -178,10 +177,6 @@ const requirePlayground = async (
 
 export const createWorkspaceApiKeyService = (
   database: ControlDatabase,
-  validateEvaluationModel?: (
-    id: string,
-    options?: { cyberAccess?: boolean },
-  ) => Promise<void>,
 ): WorkspaceApiKeyService => {
   const records = createWorkspaceStore(database);
 
@@ -301,7 +296,6 @@ export const createWorkspaceApiKeyService = (
         isDefault: false,
         traceCaptureEnabled: true,
         traceRetentionDays: 180,
-        defaultJudgeModel: DEFAULT_EVALUATION_JUDGE,
         archivedAt: null,
         createdAt: now,
         updatedAt: now,
@@ -323,11 +317,6 @@ export const createWorkspaceApiKeyService = (
           "forbidden",
           "Only organization admins can manage this workspace.",
         );
-
-      if (input.default_judge_model !== undefined)
-        await validateEvaluationModel?.(input.default_judge_model, {
-          cyberAccess: membership.organizationCyberAccess,
-        });
 
       return records.update(workspaceId, input);
     },

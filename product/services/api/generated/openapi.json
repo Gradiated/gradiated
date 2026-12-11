@@ -2864,9 +2864,6 @@
               }
             ]
           },
-          "default_judge_model": {
-            "$ref": "#/components/schemas/EvaluationJudge"
-          },
           "archived_at": {
             "type": [
               "string",
@@ -2893,16 +2890,10 @@
           "is_default",
           "trace_capture_enabled",
           "trace_retention_days",
-          "default_judge_model",
           "archived_at",
           "created_at",
           "updated_at"
         ]
-      },
-      "EvaluationJudge": {
-        "type": "string",
-        "minLength": 1,
-        "maxLength": 200
       },
       "UpdateWorkspace": {
         "type": "object",
@@ -2932,9 +2923,6 @@
                 ]
               }
             ]
-          },
-          "default_judge_model": {
-            "$ref": "#/components/schemas/EvaluationJudge"
           },
           "name": {
             "type": "string",
@@ -3741,203 +3729,274 @@
           "expertCount"
         ]
       },
-      "ModelUpload": {
+      "TaskList": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "config_url": {
-            "type": "string",
-            "format": "uri",
-            "description": "LoRA uploads only."
-          },
-          "weights_url": {
-            "type": "string",
-            "format": "uri",
-            "description": "LoRA uploads only."
-          },
-          "cartridge_url": {
-            "type": "string",
-            "format": "uri",
-            "description": "Cartridge uploads only."
-          },
-          "expires_at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskListItem"
+            }
           }
         },
         "required": [
-          "id",
-          "expires_at"
+          "data"
         ]
       },
-      "CreateModelUpload": {
-        "anyOf": [
+      "TaskListItem": {
+        "allOf": [
           {
-            "type": "object",
-            "properties": {
-              "format": {
-                "type": "string",
-                "enum": [
-                  "cartridge"
-                ]
-              },
-              "task": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "create_task": {
-                "type": "boolean",
-                "default": false
-              },
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
-              },
-              "base_model_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
-              "cartridge_size": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 4294967296,
-                "description": "Size of cartridge.safetensors in bytes."
-              }
-            },
-            "required": [
-              "format",
-              "task",
-              "name",
-              "base_model_id",
-              "cartridge_size"
-            ],
-            "additionalProperties": false
+            "$ref": "#/components/schemas/Task"
           },
           {
             "type": "object",
             "properties": {
-              "format": {
-                "type": "string",
-                "enum": [
-                  "peft_lora"
-                ]
+              "workload_benchmark": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "schema_version": {
+                    "type": "number",
+                    "enum": [
+                      1
+                    ]
+                  },
+                  "comparison_model_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "workload": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 500
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 4000
+                  },
+                  "cost": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "task",
+                          "1k_tokens"
+                        ]
+                      },
+                      "fine_tuned": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "comparison": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 9007199254740991
+                      },
+                      "basis": {
+                        "type": "string",
+                        "enum": [
+                          "measured",
+                          "estimated"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "fine_tuned",
+                      "comparison",
+                      "basis"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "speed": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "unit": {
+                        "type": "string",
+                        "enum": [
+                          "output_tokens_per_second",
+                          "latency_seconds"
+                        ]
+                      },
+                      "fine_tuned": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "comparison": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "exclusiveMinimum": 0
+                      },
+                      "statistic": {
+                        "type": "string",
+                        "enum": [
+                          "mean",
+                          "median"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "unit",
+                      "fine_tuned",
+                      "comparison",
+                      "statistic"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "quality": {
+                    "type": [
+                      "object",
+                      "null"
+                    ],
+                    "properties": {
+                      "metric": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 200
+                      },
+                      "fine_tuned": {
+                        "type": "number",
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "comparison": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0,
+                        "maximum": 100
+                      },
+                      "sample_size": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ],
+                        "exclusiveMinimum": 0
+                      },
+                      "outcome": {
+                        "type": "object",
+                        "properties": {
+                          "better": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "same": {
+                            "type": "integer",
+                            "minimum": 0
+                          },
+                          "worse": {
+                            "type": "integer",
+                            "minimum": 0
+                          }
+                        },
+                        "required": [
+                          "better",
+                          "same",
+                          "worse"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "required": [
+                      "metric",
+                      "fine_tuned",
+                      "comparison",
+                      "sample_size"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "schema_version",
+                  "comparison_model_id",
+                  "workload",
+                  "notes",
+                  "cost",
+                  "speed",
+                  "quality"
+                ],
+                "additionalProperties": false,
+                "description": "Manual workload benchmark for the latest version, if available."
               },
-              "task": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128
-              },
-              "create_task": {
-                "type": "boolean",
-                "default": false
-              },
-              "name": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 128,
-                "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$"
-              },
-              "base_model_id": {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 200
-              },
-              "base_model_revision": {
-                "type": "string",
-                "pattern": "^[0-9a-f]{40}$",
-                "description": "Legacy hint; the uploaded config determines declared training provenance."
-              },
-              "config_size": {
-                "type": "integer",
-                "minimum": 2,
-                "maximum": 65536
-              },
-              "weights_size": {
-                "type": "integer",
-                "exclusiveMinimum": 0,
-                "maximum": 536870912
+              "latest_version": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "task": {
+                    "type": "string"
+                  },
+                  "base_model_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "adapter": {
+                    "$ref": "#/components/schemas/TaskVersionAdapter"
+                  },
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "available",
+                      "unavailable"
+                    ],
+                    "description": "Durable serving eligibility. Available versions may be called or promoted after serving validation; this does not indicate runtime health or adapter cache residency."
+                  },
+                  "is_production": {
+                    "type": "boolean"
+                  },
+                  "created_at": {
+                    "type": "string",
+                    "format": "date-time",
+                    "example": "2026-08-16T12:00:00.000Z"
+                  },
+                  "contract": {
+                    "$ref": "#/components/schemas/ModelContract"
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "task",
+                  "base_model_id",
+                  "adapter",
+                  "status",
+                  "is_production",
+                  "created_at"
+                ],
+                "description": "Latest model version, including externally uploaded adapters."
               }
-            },
-            "required": [
-              "task",
-              "name",
-              "base_model_id",
-              "config_size",
-              "weights_size"
-            ],
-            "additionalProperties": false
+            }
           }
-        ]
-      },
-      "TaskVersion": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "name": {
-            "type": "string"
-          },
-          "task": {
-            "type": "string"
-          },
-          "training_run_id": {
-            "type": [
-              "string",
-              "null"
-            ],
-            "format": "uuid",
-            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-          },
-          "base_model_id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 200
-          },
-          "adapter": {
-            "$ref": "#/components/schemas/TaskVersionAdapter"
-          },
-          "status": {
-            "type": "string",
-            "enum": [
-              "available",
-              "unavailable"
-            ],
-            "description": "Durable serving eligibility. Available versions may be called or promoted after serving validation; this does not indicate runtime health or adapter cache residency."
-          },
-          "is_production": {
-            "type": "boolean"
-          },
-          "created_at": {
-            "type": "string",
-            "format": "date-time",
-            "example": "2026-08-16T12:00:00.000Z"
-          },
-          "contract": {
-            "$ref": "#/components/schemas/ModelContract"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "task",
-          "training_run_id",
-          "base_model_id",
-          "adapter",
-          "status",
-          "is_production",
-          "created_at"
         ]
       },
       "TaskVersionAdapter": {
@@ -4523,285 +4582,6 @@
         ],
         "description": "What the version takes and answers, for typed SDK handles (grad docs/MODEL_CONTRACTS.md). Derived from the version's adapter."
       },
-      "TaskList": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TaskListItem"
-            }
-          }
-        },
-        "required": [
-          "data"
-        ]
-      },
-      "TaskListItem": {
-        "allOf": [
-          {
-            "$ref": "#/components/schemas/Task"
-          },
-          {
-            "type": "object",
-            "properties": {
-              "workload_benchmark": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "schema_version": {
-                    "type": "number",
-                    "enum": [
-                      1
-                    ]
-                  },
-                  "comparison_model_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "workload": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 500
-                  },
-                  "notes": {
-                    "type": "string",
-                    "maxLength": 4000
-                  },
-                  "cost": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "unit": {
-                        "type": "string",
-                        "enum": [
-                          "task",
-                          "1k_tokens"
-                        ]
-                      },
-                      "fine_tuned": {
-                        "type": "integer",
-                        "minimum": 0,
-                        "maximum": 9007199254740991
-                      },
-                      "comparison": {
-                        "type": [
-                          "integer",
-                          "null"
-                        ],
-                        "minimum": 0,
-                        "maximum": 9007199254740991
-                      },
-                      "basis": {
-                        "type": "string",
-                        "enum": [
-                          "measured",
-                          "estimated"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "unit",
-                      "fine_tuned",
-                      "comparison",
-                      "basis"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "speed": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "unit": {
-                        "type": "string",
-                        "enum": [
-                          "output_tokens_per_second",
-                          "latency_seconds"
-                        ]
-                      },
-                      "fine_tuned": {
-                        "type": "number",
-                        "exclusiveMinimum": 0
-                      },
-                      "comparison": {
-                        "type": [
-                          "number",
-                          "null"
-                        ],
-                        "exclusiveMinimum": 0
-                      },
-                      "statistic": {
-                        "type": "string",
-                        "enum": [
-                          "mean",
-                          "median"
-                        ]
-                      }
-                    },
-                    "required": [
-                      "unit",
-                      "fine_tuned",
-                      "comparison",
-                      "statistic"
-                    ],
-                    "additionalProperties": false
-                  },
-                  "quality": {
-                    "type": [
-                      "object",
-                      "null"
-                    ],
-                    "properties": {
-                      "metric": {
-                        "type": "string",
-                        "minLength": 1,
-                        "maxLength": 200
-                      },
-                      "fine_tuned": {
-                        "type": "number",
-                        "minimum": 0,
-                        "maximum": 100
-                      },
-                      "comparison": {
-                        "type": [
-                          "number",
-                          "null"
-                        ],
-                        "minimum": 0,
-                        "maximum": 100
-                      },
-                      "sample_size": {
-                        "type": [
-                          "integer",
-                          "null"
-                        ],
-                        "exclusiveMinimum": 0
-                      },
-                      "outcome": {
-                        "type": "object",
-                        "properties": {
-                          "better": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "same": {
-                            "type": "integer",
-                            "minimum": 0
-                          },
-                          "worse": {
-                            "type": "integer",
-                            "minimum": 0
-                          }
-                        },
-                        "required": [
-                          "better",
-                          "same",
-                          "worse"
-                        ],
-                        "additionalProperties": false
-                      }
-                    },
-                    "required": [
-                      "metric",
-                      "fine_tuned",
-                      "comparison",
-                      "sample_size"
-                    ],
-                    "additionalProperties": false
-                  }
-                },
-                "required": [
-                  "schema_version",
-                  "comparison_model_id",
-                  "workload",
-                  "notes",
-                  "cost",
-                  "speed",
-                  "quality"
-                ],
-                "additionalProperties": false,
-                "description": "Manual workload benchmark for the latest version, if available."
-              },
-              "latest_version": {
-                "type": [
-                  "object",
-                  "null"
-                ],
-                "properties": {
-                  "id": {
-                    "type": "string",
-                    "format": "uuid",
-                    "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-                  },
-                  "name": {
-                    "type": "string"
-                  },
-                  "task": {
-                    "type": "string"
-                  },
-                  "training_run_id": {
-                    "type": [
-                      "string",
-                      "null"
-                    ],
-                    "format": "uuid",
-                    "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-                  },
-                  "base_model_id": {
-                    "type": "string",
-                    "minLength": 1,
-                    "maxLength": 200
-                  },
-                  "adapter": {
-                    "$ref": "#/components/schemas/TaskVersionAdapter"
-                  },
-                  "status": {
-                    "type": "string",
-                    "enum": [
-                      "available",
-                      "unavailable"
-                    ],
-                    "description": "Durable serving eligibility. Available versions may be called or promoted after serving validation; this does not indicate runtime health or adapter cache residency."
-                  },
-                  "is_production": {
-                    "type": "boolean"
-                  },
-                  "created_at": {
-                    "type": "string",
-                    "format": "date-time",
-                    "example": "2026-08-16T12:00:00.000Z"
-                  },
-                  "contract": {
-                    "$ref": "#/components/schemas/ModelContract"
-                  }
-                },
-                "required": [
-                  "id",
-                  "name",
-                  "task",
-                  "training_run_id",
-                  "base_model_id",
-                  "adapter",
-                  "status",
-                  "is_production",
-                  "created_at"
-                ],
-                "description": "Latest model version, including externally uploaded adapters."
-              }
-            }
-          }
-        ]
-      },
       "Task": {
         "type": "object",
         "properties": {
@@ -4876,6 +4656,59 @@
         },
         "required": [
           "data"
+        ]
+      },
+      "TaskVersion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
+          },
+          "name": {
+            "type": "string"
+          },
+          "task": {
+            "type": "string"
+          },
+          "base_model_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "adapter": {
+            "$ref": "#/components/schemas/TaskVersionAdapter"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "available",
+              "unavailable"
+            ],
+            "description": "Durable serving eligibility. Available versions may be called or promoted after serving validation; this does not indicate runtime health or adapter cache residency."
+          },
+          "is_production": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "example": "2026-08-16T12:00:00.000Z"
+          },
+          "contract": {
+            "$ref": "#/components/schemas/ModelContract"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "task",
+          "base_model_id",
+          "adapter",
+          "status",
+          "is_production",
+          "created_at"
         ]
       },
       "AdapterDownload": {
@@ -9506,224 +9339,6 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AdapterConfiguration"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/model-uploads": {
-      "post": {
-        "operationId": "createModelUpload",
-        "summary": "Create model upload",
-        "description": "Creates a workspace-scoped upload for PEFT LoRA config and safetensors files. Grants expire after one hour. Once uploads move to grad this answers 410 `use_grad_artifacts_upload`; uploads already started still complete.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateModelUpload"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Private file upload grants.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModelUpload"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "Authentication required.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "Not allowed.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "404": {
-            "description": "Not found.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "Upload conflict or invalid adapter.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "410": {
-            "description": "New uploads go through `grad artifacts upload`.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "422": {
-            "description": "Invalid request parameters or body.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          },
-          "503": {
-            "description": "Storage unavailable.",
-            "content": {
-              "application/problem+json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Problem"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/api/v1/workspaces/{workspace_id}/model-uploads/{upload_id}/version": {
-      "put": {
-        "operationId": "completeModelUpload",
-        "summary": "Complete model upload",
-        "description": "Validates adapter files and creates an unavailable model version. Retries return the same version. Promoting the version tests it on serving capacity and enables serving when that passes.",
-        "tags": [
-          "Training"
-        ],
-        "parameters": [
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "workspace_id",
-            "in": "path"
-          },
-          {
-            "schema": {
-              "type": "string",
-              "format": "uuid",
-              "example": "0198ae50-94d8-7d4d-a8be-9f9b44b8c774"
-            },
-            "required": true,
-            "name": "upload_id",
-            "in": "path"
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Uploaded model version.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TaskVersion"
                 }
               }
             }

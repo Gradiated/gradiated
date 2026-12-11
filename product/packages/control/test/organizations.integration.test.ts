@@ -76,7 +76,6 @@ describe("organization bootstrap", () => {
         isDefault: true,
         traceCaptureEnabled: true,
         traceRetentionDays: 180,
-        defaultJudgeModel: "openai/gpt-6.1-sol",
       },
     ]);
     expect(rows.account).toMatchObject({

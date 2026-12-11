@@ -9,7 +9,6 @@ const version = (
   id,
   name: `task-${id}`,
   task: "task",
-  training_run_id: null,
   base_model_id: "base",
   adapter: {
     format: "peft_lora",

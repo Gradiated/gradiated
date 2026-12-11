@@ -1,4 +1,3 @@
-import { EVALUATION_JUDGES } from "@gradiated/contracts";
 import { createHash, randomUUID } from "node:crypto";
 
 import { eq } from "drizzle-orm";
@@ -49,19 +48,7 @@ describe("workspaces and API keys", () => {
     return row;
   };
 
-  it.each([
-    ...EVALUATION_JUDGES,
-    "openai/gpt-4.1-mini",
-    "anthropic/claude-haiku-4-5",
-  ])("persists catalog judge %s", async (judge) => {
-    const { userId, workspaceId } = await membership("admin");
-    const updated = await service.updateWorkspace(userId, workspaceId, {
-      default_judge_model: judge,
-    });
-    expect(updated.defaultJudgeModel).toBe(judge);
-  });
-
-  it("renames the selected workspace without changing its capture or judge settings", async () => {
+  it("renames the selected workspace without changing its capture settings", async () => {
     const { userId, workspaceId, organizationId } = await membership("admin");
     const before = (
       await service.listWorkspaces(userId, organizationId, false)
@@ -72,7 +59,6 @@ describe("workspaces and API keys", () => {
     expect(updated.name).toBe("Production");
     expect(updated.traceCaptureEnabled).toBe(before.traceCaptureEnabled);
     expect(updated.traceRetentionDays).toBe(before.traceRetentionDays);
-    expect(updated.defaultJudgeModel).toBe(before.defaultJudgeModel);
     expect(
       (await service.listWorkspaces(userId, organizationId, false)).find(
         (row) => row.id === workspaceId,
@@ -137,7 +123,6 @@ describe("workspaces and API keys", () => {
           name: "Research",
           traceCaptureEnabled: true,
           traceRetentionDays: 180,
-          defaultJudgeModel: "openai/gpt-6.1-sol",
           isDefault: false,
           archivedAt: null,
         });

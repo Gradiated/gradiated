@@ -18,9 +18,7 @@ const task = {
   name: "Billing Questions",
   baseModelId: "gradiated/base",
   comparisonModelId: "openai/gpt-5",
-  judgeModelId: "openai/gpt-5" as const,
   productionVersionId: runId,
-  trainingSchedule: "0 3 * * MON",
   createdAt: at,
   updatedAt: at,
 };
@@ -245,7 +243,6 @@ describe("training routes", () => {
       id,
       workspaceId,
       taskId: task.id,
-      trainingRunId: runId,
       name: `billing-${id.slice(-4)}`,
       baseModelId: "gradiated/base",
       adapter: {
@@ -278,80 +275,5 @@ describe("training routes", () => {
     expect(
       data.map((v: { is_production: boolean }) => v.is_production),
     ).toEqual([true, false]);
-  });
-});
-
-describe("retired training runs", () => {
-  const gone = [
-    ["POST", `${path}/training-runs`],
-    ["GET", `${path}/training-runs`],
-    ["GET", `${path}/training-runs/${runId}`],
-    ["DELETE", `${path}/training-runs/${runId}`],
-    ["GET", `${path}/training-runs/${runId}/events`],
-    ["GET", `${path}/tasks/t/versions/${runId}/evaluation`],
-  ] as const;
-
-  it.each(gone)(
-    "%s %s answers 410 training_moved_to_grad",
-    async (method, url) => {
-      const response = await createTestApp({ auth: authenticated }).request(
-        url,
-        { method },
-      );
-      expect(response.status).toBe(410);
-      const problem = await response.json();
-      expect(problem).toMatchObject({
-        status: 410,
-        code: "training_moved_to_grad",
-      });
-      expect(problem.detail).toContain("https://gradiated.com/docs/training");
-    },
-  );
-
-  it.each(gone)("%s %s still requires a session", async (method, url) => {
-    expect((await createTestApp().request(url, { method })).status).toBe(401);
-  });
-
-  it("still serves tasks, versions and promotion", async () => {
-    const version = {
-      id: runId,
-      taskId: runId,
-      workspaceId,
-      name: "v1",
-      baseModelId: "gradiated/base",
-      status: "available" as const,
-      adapter: {
-        format: "peft_lora" as const,
-        artifact_uri: "s3://bucket/key",
-        sha256: "a".repeat(64),
-        size_bytes: 1,
-        rank: 16,
-      },
-      trainingRunId: null,
-      createdAt: at,
-      updatedAt: at,
-    };
-    const app = createTestApp({
-      auth: authenticated,
-      services: {
-        training: {
-          listVersions: vi.fn(async () => ({ task, versions: [version] })),
-          promote: vi.fn(async () => ({ ...task, productionVersionId: runId })),
-        },
-      },
-    });
-    expect(
-      (await app.request(`${path}/tasks/Billing%20Questions/versions`)).status,
-    ).toBe(200);
-    expect(
-      (
-        await request(
-          app,
-          `${path}/tasks/Billing%20Questions/production`,
-          { version_id: "v1" },
-          "PUT",
-        )
-      ).status,
-    ).toBe(200);
   });
 });

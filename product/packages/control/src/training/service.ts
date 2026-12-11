@@ -4,7 +4,6 @@ import { WORKLOAD_BENCHMARK_FILE } from "@gradiated/contracts";
 import type { ObjectStorage } from "../storage/object-storage.js";
 import { createReportShares } from "./report-shares.js";
 import { createVersionFiles } from "./version-files.js";
-import { createModelUploads } from "./uploads.js";
 import { createAdapterConfigurations } from "./adapter-configuration.js";
 import { TRAINING_BASE_MODELS, type UpdateTask } from "@gradiated/contracts";
 import {
@@ -49,7 +48,6 @@ export const createTrainingService = (
   artifacts: {
     grad?: GradArtifacts;
     bundles?: Pick<ObjectStorage, "head" | "uri">;
-    uploadsClosed?: boolean;
     servingBases?: ServingBases;
     headBackbones?: HeadBackbonesByFormat;
   } = {},
@@ -91,13 +89,9 @@ export const createTrainingService = (
   };
 
   const configurations = createAdapterConfigurations(database);
-  const uploads = createModelUploads(database, uploadStorage, undefined, {
-    closed: artifacts.uploadsClosed ?? false,
-  });
   const shares = createReportShares(database, uploadStorage, reportShareSecret);
 
   return {
-    uploads,
     adapterConfiguration: configurations.configuration,
     artifacts: publisher,
     files: createVersionFiles(database, uploadStorage),
@@ -200,7 +194,7 @@ export const createTrainingService = (
 
       return downloads.sign(
         version.adapter.artifact_uri,
-        version.trainingRunId ?? version.id,
+        version.id,
         version.adapter.size_bytes,
         version.adapter.sha256,
         version.workspaceId,

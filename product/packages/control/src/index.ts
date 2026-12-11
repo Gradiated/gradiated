@@ -180,7 +180,7 @@ export {
 export { createContentStore, type ContentStore } from "./traces/storage.js";
 export { createTraceService, type TraceService } from "./traces/service.js";
 export { createTraceCleanup } from "./traces/cleanup.js";
-export { createTrainingArtifactCleanup } from "./training/artifact-cleanup.js";
+export { createVersionFileCleanup } from "./training/version-file-cleanup.js";
 export { deleteArchivedTasks } from "./training/archived-tasks.js";
 
 export {
@@ -219,7 +219,6 @@ export {
   type WorkspaceIntegrationRecord,
   type WorkspaceIntegrationService,
 } from "./workspace-integrations/service.js";
-export { ModelUploadsClosedError } from "./training/uploads.js";
 export {
   ServingBasesSchema,
   type ServingBases,
@@ -248,7 +247,6 @@ export {
   type AdapterQualifier,
   type QualificationLock,
 } from "./training/qualification.js";
-export { TrainingRunsDisabledError } from "./training/types.js";
 export {
   ObjectStorage,
   type ObjectReadOptions,

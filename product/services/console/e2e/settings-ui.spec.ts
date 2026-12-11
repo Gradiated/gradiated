@@ -18,7 +18,6 @@ const setup = async (page: Page, role = "admin") => {
     is_default: true,
     trace_capture_enabled: true,
     trace_retention_days: 90,
-    default_judge_model: "Qwen/Qwen3-0.6B",
     archived_at: null,
     created_at: "2026-10-02T12:00:00Z",
     updated_at: "2026-10-02T12:00:00Z",

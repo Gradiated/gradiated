@@ -50,9 +50,7 @@ const VersionMeta = ({ version }: { version: VersionView }) => (
     ·{" "}
     {version.adapter.source
       ? `From ${version.adapter.source.artifact_id}`
-      : version.training_run_id
-        ? "Trained"
-        : "Uploaded"}
+      : "Uploaded"}
     {version.adapter.validated_base_model_revision &&
     !version.adapter.base_model_revision
       ? " · Training checkpoint unverified"

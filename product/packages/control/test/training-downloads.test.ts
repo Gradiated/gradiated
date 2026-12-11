@@ -12,10 +12,10 @@ vi.mock("@aws-sdk/s3-request-presigner", () => ({ getSignedUrl: sign }));
 import { ObjectStorage } from "../src/storage/object-storage.js";
 import { createAdapterDownloads } from "../src/training/downloads.js";
 
-const run = "0198ae50-94d8-7d4d-a8be-9f9b44b8c774";
+const version = "0198ae50-94d8-7d4d-a8be-9f9b44b8c774";
 const sha = "a".repeat(64);
 const checksum = Buffer.from(sha, "hex").toString("base64");
-const uri = `s3://artifacts/runs/${run}/output/1/adapter.tar.gz`;
+const uri = `s3://artifacts/cartridges/${version}/${sha}/cartridge.safetensors`;
 beforeEach(() => {
   vi.resetAllMocks();
   send.mockResolvedValue({
@@ -29,16 +29,16 @@ beforeEach(() => {
 it("signs a bounded attachment link for the verified archive", async () => {
   const result = await createAdapterDownloads(
     new ObjectStorage("artifacts"),
-  ).sign(uri, run, 123, sha);
+  ).sign(uri, version, 123, sha);
   expect(send.mock.calls[0]![0].input).toEqual({
     ChecksumMode: "ENABLED",
     Bucket: "artifacts",
-    Key: `runs/${run}/output/1/adapter.tar.gz`,
+    Key: `cartridges/${version}/${sha}/cartridge.safetensors`,
   });
   expect(sign.mock.calls[0]![1].input).toMatchObject({
     VersionId: "published-revision",
-    ResponseContentDisposition: 'attachment; filename="adapter.tar.gz"',
-    ResponseContentType: "application/gzip",
+    ResponseContentDisposition: 'attachment; filename="cartridge.safetensors"',
+    ResponseContentType: "application/octet-stream",
   });
   expect(sign.mock.calls[0]![2]).toEqual({ expiresIn: 300 });
   expect(Date.parse(result.expires_at) - Date.now()).toBeLessThanOrEqual(
@@ -48,22 +48,25 @@ it("signs a bounded attachment link for the verified archive", async () => {
 });
 it.each([
   uri.replace("artifacts", "foreign"),
-  uri.replace(run, "another-run"),
-  `s3://artifacts/runs/${run}/../private.tar.gz`,
+  uri.replace(version, "another-version"),
+  `s3://artifacts/cartridges/${version}/../private.safetensors`,
+  `s3://artifacts/runs/${version}/output/1/adapter.tar.gz`,
   `https://example.com/adapter.tar.gz`,
-  uri.replace("adapter.tar.gz", "adapter/"),
-])("rejects an archive outside the configured run: %s", async (candidate) => {
-  await expect(
-    createAdapterDownloads(new ObjectStorage("artifacts")).sign(
-      candidate,
-      run,
-      123,
-      sha,
-    ),
-  ).rejects.toThrow("unavailable");
-  expect(send).not.toHaveBeenCalled();
-  expect(sign).not.toHaveBeenCalled();
-});
+])(
+  "rejects an archive outside the configured version: %s",
+  async (candidate) => {
+    await expect(
+      createAdapterDownloads(new ObjectStorage("artifacts")).sign(
+        candidate,
+        version,
+        123,
+        sha,
+      ),
+    ).rejects.toThrow("unavailable");
+    expect(send).not.toHaveBeenCalled();
+    expect(sign).not.toHaveBeenCalled();
+  },
+);
 it("signs a grad artifact bundle at the key grad resolved, inside its workspace only", async () => {
   const workspace = "0198ae50-94d8-7d4d-a8be-9f9b44b8c775";
   const downloads = createAdapterDownloads(
@@ -75,7 +78,13 @@ it("signs a grad artifact bundle at the key grad resolved, inside its workspace 
     `artifacts/${workspace}/${sha}`,
     `ws/${workspace}/jobs/job_1/1/${sha}`,
   ]) {
-    await downloads.sign(`s3://grad-training/${key}`, run, 123, sha, workspace);
+    await downloads.sign(
+      `s3://grad-training/${key}`,
+      version,
+      123,
+      sha,
+      workspace,
+    );
     expect(send.mock.lastCall![0].input).toMatchObject({
       Bucket: "grad-training",
       Key: key,
@@ -84,42 +93,30 @@ it("signs a grad artifact bundle at the key grad resolved, inside its workspace 
 
   const bundle = `s3://grad-training/artifacts/${workspace}/${sha}`;
   for (const [candidate, scope] of [
-    [bundle, run],
-    [`s3://grad-training/artifacts/${run}/${sha}`, workspace],
-    [`s3://grad-training/artifacts/${workspace}/../${run}/${sha}`, workspace],
+    [bundle, version],
+    [`s3://grad-training/artifacts/${version}/${sha}`, workspace],
+    [
+      `s3://grad-training/artifacts/${workspace}/../${version}/${sha}`,
+      workspace,
+    ],
     [`s3://grad-training/datasets/${workspace}/${sha}`, workspace],
     [bundle.replace("grad-training", "artifacts"), workspace],
   ] as const)
     await expect(
-      downloads.sign(candidate, run, 123, sha, scope),
+      downloads.sign(candidate, version, 123, sha, scope),
     ).rejects.toThrow("unavailable");
   expect(send).toHaveBeenCalledTimes(2);
 });
-it("signs a cartridge file under its version", async () => {
-  const cartridge = `s3://artifacts/cartridges/${run}/${sha}/cartridge.safetensors`;
-  await createAdapterDownloads(new ObjectStorage("artifacts")).sign(
-    cartridge,
-    run,
-    123,
-    sha,
-  );
-
-  expect(sign.mock.calls[0]![1].input).toMatchObject({
-    Key: `cartridges/${run}/${sha}/cartridge.safetensors`,
-    ResponseContentDisposition: 'attachment; filename="cartridge.safetensors"',
-    ResponseContentType: "application/octet-stream",
-  });
-});
 it.each([
   `s3://artifacts/cartridges/another-run/${sha}/cartridge.safetensors`,
-  `s3://artifacts/cartridges/${run}/${sha}/other.safetensors`,
+  `s3://artifacts/cartridges/${version}/${sha}/other.safetensors`,
 ])(
   "rejects a cartridge outside the configured version: %s",
   async (candidate) => {
     await expect(
       createAdapterDownloads(new ObjectStorage("artifacts")).sign(
         candidate,
-        run,
+        version,
         123,
         sha,
       ),
@@ -132,7 +129,7 @@ it("does not sign missing or truncated objects", async () => {
   await expect(
     createAdapterDownloads(new ObjectStorage("artifacts")).sign(
       uri,
-      run,
+      version,
       123,
       sha,
     ),
@@ -141,7 +138,7 @@ it("does not sign missing or truncated objects", async () => {
   await expect(
     createAdapterDownloads(new ObjectStorage("artifacts")).sign(
       uri,
-      run,
+      version,
       123,
       sha,
     ),
@@ -159,7 +156,7 @@ it("rejects equal-sized replacement bytes and unversioned storage", async () => 
   await expect(
     createAdapterDownloads(new ObjectStorage("artifacts")).sign(
       uri,
-      run,
+      version,
       123,
       sha,
     ),
@@ -168,7 +165,7 @@ it("rejects equal-sized replacement bytes and unversioned storage", async () => 
   await expect(
     createAdapterDownloads(new ObjectStorage("artifacts")).sign(
       uri,
-      run,
+      version,
       123,
       sha,
     ),
@@ -196,7 +193,7 @@ it("hashes archives without an S3 SHA256 and signs the verified version", async 
   });
   await createAdapterDownloads(new ObjectStorage("artifacts")).sign(
     uri,
-    run,
+    version,
     bytes.length,
     digest,
   );

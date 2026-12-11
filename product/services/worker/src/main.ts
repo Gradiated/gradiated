@@ -7,7 +7,7 @@ import {
   createDeploymentStore,
   createKubernetesDeploymentStore,
   createTraceCleanup,
-  createTrainingArtifactCleanup,
+  createVersionFileCleanup,
   deleteArchivedTasks,
   createGenerationSettlementReader,
   createGenerationSettlementStore,
@@ -199,14 +199,14 @@ if (environment.CONTENTS_BUCKET) {
 }
 
 if (environment.TRAINING_ARTIFACTS_BUCKET) {
-  const cleanup = createTrainingArtifactCleanup(
+  const cleanup = createVersionFileCleanup(
     database,
     createContentStore(environment.TRAINING_ARTIFACTS_BUCKET),
   );
   supervisors.push(
     supervise({
-      loop: "training_artifact_cleanup",
-      readinessPath: "/tmp/gradiated-training-artifact-cleanup-ready",
+      loop: "version_file_cleanup",
+      readinessPath: "/tmp/gradiated-version-file-cleanup-ready",
       metrics,
       signal,
       run: async (markReady) => {
@@ -214,7 +214,7 @@ if (environment.TRAINING_ARTIFACTS_BUCKET) {
           const start = performance.now();
           await cleanup();
           metrics.recordPass(
-            "training_artifact_cleanup",
+            "version_file_cleanup",
             (performance.now() - start) / 1000,
           );
           await markReady();

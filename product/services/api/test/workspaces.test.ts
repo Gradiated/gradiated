@@ -102,7 +102,6 @@ describe("workspace routes", () => {
           is_default: true,
           trace_capture_enabled: false,
           trace_retention_days: 30,
-          default_judge_model: "openai/gpt-5.6-sol",
           archived_at: null,
           created_at: now.toISOString(),
           updated_at: now.toISOString(),

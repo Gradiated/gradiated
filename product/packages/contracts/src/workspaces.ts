@@ -1,6 +1,5 @@
 import { z } from "@hono/zod-openapi";
 
-import { EvaluationJudgeSchema } from "./training.js";
 import {
   ApiKeySecretSchema,
   NameInputSchema,
@@ -24,7 +23,6 @@ export const WorkspaceSchema = z
       z.literal(90),
       z.literal(180),
     ]),
-    default_judge_model: EvaluationJudgeSchema,
     archived_at: TimestampSchema.nullable(),
     created_at: TimestampSchema,
     updated_at: TimestampSchema,
@@ -40,7 +38,6 @@ export const CreateWorkspaceSchema = z
 export const UpdateWorkspaceSchema = WorkspaceSchema.pick({
   trace_capture_enabled: true,
   trace_retention_days: true,
-  default_judge_model: true,
 })
   .extend({ name: NameInputSchema })
   .partial()

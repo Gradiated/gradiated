@@ -11,12 +11,7 @@ import {
 } from "vitest";
 
 import { createCatalogService } from "../src/catalog/service.js";
-import {
-  tasks,
-  workspaces,
-  taskVersions,
-  trainingRuns,
-} from "../src/db/schema/index.js";
+import { tasks, workspaces, taskVersions } from "../src/db/schema/index.js";
 import { traceTaskKey } from "../src/traces/content.js";
 import { createTrainingService } from "../src/training/service.js";
 import { createMemoryContentStore } from "./support/content-store.js";
@@ -116,35 +111,18 @@ describe("training service", () => {
     expect(stored?.comparisonModelId).toBe("openai/gpt-4.1-mini");
   });
 
-  const seedRun = async (taskId: string, finished = true) => {
-    const [run] = await db.database
-      .insert(trainingRuns)
-      .values({
-        id: uuidv7(),
-        taskId,
-        trigger: "automation",
-        stage: finished ? "succeeded" : "training",
-        baseModelId,
-        inputCutoff: new Date(),
-        finishedAt: finished ? new Date() : null,
-      })
-      .returning();
-    return run!;
-  };
-
   const seedVersion = async (
     task: { id: string; workspaceId: string },
     status: "available" | "unavailable" = "available",
   ) => {
-    const run = await seedRun(task.id);
+    const id = uuidv7();
     const [version] = await db.database
       .insert(taskVersions)
       .values({
-        id: uuidv7(),
+        id,
         workspaceId: task.workspaceId,
         taskId: task.id,
-        trainingRunId: run.id,
-        name: `support-triage-${run.id}`,
+        name: `support-triage-${id}`,
         baseModelId,
         adapter: {
           format: "peft_lora",
@@ -157,7 +135,7 @@ describe("training service", () => {
         status,
       })
       .returning();
-    return { run, version: version! };
+    return { version: version! };
   };
 
   it("authorizes adapter downloads by workspace and task, independently of serving status", async () => {
@@ -179,7 +157,7 @@ describe("training service", () => {
     );
     expect(sign).toHaveBeenCalledWith(
       version.adapter.artifact_uri,
-      version.trainingRunId,
+      version.id,
       version.adapter.size_bytes,
       version.adapter.sha256,
       version.workspaceId,
@@ -227,7 +205,7 @@ describe("training service", () => {
   it("rejects all training reads from archived workspaces before accessing traces", async () => {
     const owner = await seedMember(db.database, { role: "admin" });
     const task = await seedTask(owner.workspaceId);
-    await seedRun(task.id);
+    await seedVersion(task);
     await db.database
       .update(workspaces)
       .set({ archivedAt: new Date() })
@@ -243,23 +221,19 @@ describe("training service", () => {
     expect(store.read).not.toHaveBeenCalled();
   });
 
-  it("rejects versions whose workspace or run belongs to another task", async () => {
+  it("rejects versions whose workspace is not their task's", async () => {
     const owner = await seedMember(db.database, { role: "admin" });
     const other = await seedMember(db.database, { role: "admin" });
     const task = await seedTask(owner.workspaceId);
-    const otherTask = await seedTask(other.workspaceId);
     const { version } = await seedVersion(task);
-    const ownRun = await seedRun(task.id);
-    const otherRun = await seedRun(otherTask.id);
-    for (const fields of [
-      { workspaceId: other.workspaceId, trainingRunId: ownRun.id },
-      { workspaceId: owner.workspaceId, trainingRunId: otherRun.id },
-    ])
-      await expect(
-        db.database
-          .insert(taskVersions)
-          .values({ ...version, id: uuidv7(), name: uuidv7(), ...fields }),
-      ).rejects.toMatchObject({ cause: { code: "23503" } });
+    await expect(
+      db.database.insert(taskVersions).values({
+        ...version,
+        id: uuidv7(),
+        name: uuidv7(),
+        workspaceId: other.workspaceId,
+      }),
+    ).rejects.toMatchObject({ cause: { code: "23503" } });
   });
 
   it("prevents direct persistence of dot-segment labels", async () => {
@@ -354,16 +328,6 @@ describe("training service", () => {
           input,
         ),
       ).rejects.toMatchObject({ code });
-    });
-  });
-
-  describe("runs", () => {
-    it("allows one unfinished run per task", async () => {
-      const owner = await seedMember(db.database, { role: "admin" });
-      const task = await seedTask(owner.workspaceId);
-      await seedRun(task.id, false);
-
-      await expect(seedRun(task.id, false)).rejects.toThrow();
     });
   });
 

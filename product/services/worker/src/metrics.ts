@@ -19,7 +19,7 @@ export type WorkerLoop =
   | "generation_ingestion"
   | "settlement"
   | "trace_cleanup"
-  | "training_artifact_cleanup"
+  | "version_file_cleanup"
   | "archived_task_cleanup"
   | "kubernetes_deployment_reconciliation"
   | "kubernetes_qualification"
@@ -47,7 +47,7 @@ const passOperation: Record<WorkerLoop, string> = {
   generation_ingestion: "consume_pass",
   settlement: "settlement_pass",
   trace_cleanup: "cleanup_pass",
-  training_artifact_cleanup: "cleanup_pass",
+  version_file_cleanup: "cleanup_pass",
   archived_task_cleanup: "cleanup_pass",
   kubernetes_deployment_reconciliation: "kubernetes_reconcile_pass",
   kubernetes_qualification: "kubernetes_qualification_pass",

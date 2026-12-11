@@ -27,7 +27,6 @@ describe("report shares", () => {
         id: uuidv7(),
         workspaceId: member.workspaceId,
         taskId: member.task.id,
-        trainingRunId: null,
         name: `${member.task.name}-v1`,
         baseModelId: member.input.baseModelId,
         status: "available",

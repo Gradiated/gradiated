@@ -36,9 +36,7 @@ const task = {
   name: "ticket-router",
   baseModelId: "qwen/qwen3.5-2b",
   comparisonModelId: null,
-  judgeModelId: null,
   productionVersionId: null,
-  trainingSchedule: null,
   createdAt: at,
   updatedAt: at,
 };
@@ -56,7 +54,6 @@ const version = {
     size_bytes: 1,
     rank: 16,
   },
-  trainingRunId: null,
   createdAt: at,
   updatedAt: at,
 };

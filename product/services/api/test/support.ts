@@ -80,7 +80,6 @@ export const workspaceRecord: WorkspaceRecord = {
   isDefault: true,
   traceCaptureEnabled: false,
   traceRetentionDays: 30,
-  defaultJudgeModel: "openai/gpt-5.6-sol",
   archivedAt: null,
   createdAt: now,
   updatedAt: now,

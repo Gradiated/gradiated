@@ -17,12 +17,10 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 
-import {
-  DEFAULT_EVALUATION_JUDGE,
-  type EvaluationJudge,
-  type ModelDeploymentRelease,
-  type ModelProperties,
-  type OrganizationMetadata,
+import type {
+  ModelDeploymentRelease,
+  ModelProperties,
+  OrganizationMetadata,
 } from "@gradiated/contracts";
 
 import { users } from "./auth.js";
@@ -224,10 +222,6 @@ export const workspaces = pgTable(
       .notNull()
       .default(true),
     traceRetentionDays: smallint("trace_retention_days").notNull().default(180),
-    defaultJudgeModel: text("default_judge_model")
-      .$type<EvaluationJudge>()
-      .notNull()
-      .default(DEFAULT_EVALUATION_JUDGE),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
       .defaultNow()
       .notNull(),

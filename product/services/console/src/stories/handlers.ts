@@ -179,7 +179,6 @@ const workspace = {
   is_default: true,
   trace_capture_enabled: true,
   trace_retention_days: 90,
-  default_judge_model: "Qwen/Qwen3-0.6B",
   archived_at: null,
   created_at: createdAt,
   updated_at: createdAt,
@@ -271,7 +270,6 @@ export const version = {
   id: "storybook-version",
   name: "support-assistant-v1",
   task: task.name,
-  training_run_id: "storybook-run",
   base_model_id: task.base_model_id,
   adapter: {
     format: "peft_lora",
@@ -833,7 +831,6 @@ const routerVersion = {
   id: "00000000-0000-4000-8000-000000000032",
   name: "2026-12-03-1",
   task: routerTask.name,
-  training_run_id: null,
   base_model_id: "gradiated/router-1",
   adapter: {
     format: "router_bundle",

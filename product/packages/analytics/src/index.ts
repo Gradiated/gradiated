@@ -53,14 +53,7 @@ export const eventSchemas = {
   workspace_settings_updated: z.strictObject({
     ...workspace,
     changed_fields: z
-      .array(
-        z.enum([
-          "name",
-          "default_judge_model",
-          "trace_capture_enabled",
-          "trace_retention_days",
-        ]),
-      )
+      .array(z.enum(["name", "trace_capture_enabled", "trace_retention_days"]))
       .min(1),
   }),
   api_key_created: z.strictObject({

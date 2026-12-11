@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_EVALUATION_JUDGE } from "@gradiated/contracts/model-catalog";
 import { eq } from "drizzle-orm";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, expect, it } from "vitest";
@@ -127,10 +126,6 @@ const send = async (port: number, workspaceId: string, task: string) =>
 
 it("registers tasks once at capture, preserving existing IDs and settings", async () => {
   const member = await seedMember(db.database, { role: "admin" });
-  await db.database
-    .update(workspaces)
-    .set({ defaultJudgeModel: "Qwen/Qwen3-0.6B" })
-    .where(eq(workspaces.id, member.workspaceId));
   const directory = await mkdtemp(join(tmpdir(), "collector-tasks-"));
   let service = await start(directory, db.pool.options.connectionString!);
   try {
@@ -156,19 +151,11 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
       "Billing Questions",
       "support-triage",
     ]);
-    for (const task of before) {
-      expect(task.trainingSchedule).toMatch(/^\d+ \d+ \* \* [0-6]$/);
-      expect(task.judgeModelId).toBe(DEFAULT_EVALUATION_JUDGE);
-    }
     await db.database
       .update(tasks)
-      .set({ trainingSchedule: null, judgeModelId: "openai/gpt-5" })
+      .set({ comparisonModelId: "openai/gpt-5" })
       .where(eq(tasks.id, before[0]!.id));
 
-    await db.database
-      .update(workspaces)
-      .set({ defaultJudgeModel: "openai/gpt-6-sol" })
-      .where(eq(workspaces.id, member.workspaceId));
     for (let i = 0; i < 10; i++)
       expect(
         (await send(service.port, member.workspaceId, before[0]!.name)).status,
@@ -181,8 +168,8 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
       before.map((task) => task.id).sort(),
     );
     expect(
-      after.find((task) => task.id === before[0]!.id)?.trainingSchedule,
-    ).toBeNull();
+      after.find((task) => task.id === before[0]!.id)?.comparisonModelId,
+    ).toBe("openai/gpt-5");
     const metrics = await fetch(
       `http://127.0.0.1:${service.admin}/metrics`,
     ).then((response) => response.text());
@@ -206,8 +193,7 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
       .where(eq(tasks.id, before[0]!.id));
     expect(replayed[0]).toMatchObject({
       name: before[0]!.name,
-      trainingSchedule: null,
-      judgeModelId: "openai/gpt-5",
+      comparisonModelId: "openai/gpt-5",
     });
     expect(
       (await send(service.port, member.workspaceId, "new-default-task")).status,
@@ -217,11 +203,7 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
         .select()
         .from(tasks)
         .where(eq(tasks.workspaceId, member.workspaceId));
-      return rows.some(
-        (task) =>
-          task.name === "new-default-task" &&
-          task.judgeModelId === DEFAULT_EVALUATION_JUDGE,
-      );
+      return rows.some((task) => task.name === "new-default-task");
     });
   } finally {
     await service.stop();

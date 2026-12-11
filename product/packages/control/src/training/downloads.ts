@@ -6,7 +6,7 @@ import { isWorkspaceObjectKey } from "./grad.js";
 export type AdapterDownloads = {
   sign(
     uri: string,
-    runId: string,
+    versionId: string,
     sizeBytes: number,
     sha256: string,
     workspaceId?: string,
@@ -25,7 +25,7 @@ export const createAdapterDownloads = (
 ): AdapterDownloads => {
   const archiveKey = (
     uri: string,
-    runId: string,
+    versionId: string,
     sha256: string,
     workspaceId?: string,
   ) => {
@@ -64,15 +64,8 @@ export const createAdapterDownloads = (
       key.split("/").some((part) => part === ".." || part === ".")
     )
       return undefined;
-    if (key.startsWith(`runs/${runId}/`) && key.endsWith(".tar.gz"))
-      return {
-        storage,
-        key,
-        filename: "adapter.tar.gz",
-        contentType: "application/gzip",
-      };
     if (
-      key.startsWith(`cartridges/${runId}/`) &&
+      key.startsWith(`cartridges/${versionId}/`) &&
       key.endsWith(`/${CARTRIDGE_FILE}`)
     )
       return {
@@ -85,8 +78,8 @@ export const createAdapterDownloads = (
     return undefined;
   };
   return {
-    async sign(uri, runId, sizeBytes, sha256, workspaceId) {
-      const archive = archiveKey(uri, runId, sha256, workspaceId);
+    async sign(uri, versionId, sizeBytes, sha256, workspaceId) {
+      const archive = archiveKey(uri, versionId, sha256, workspaceId);
       if (!archive)
         throw new ControlServiceError(
           "unavailable",

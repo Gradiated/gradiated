@@ -1,7 +1,6 @@
 import { changedFields } from "@gradiated/analytics";
 import { z, createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 import {
-  CreateModelUploadSchema,
   CreateTaskVersionFileSchema,
   TaskVersionFileContentSchema,
   TaskVersionFileDownloadSchema,
@@ -9,8 +8,6 @@ import {
   TaskVersionFilePathSchema,
   TaskVersionFileSchema,
   TaskVersionFileUploadSchema,
-  ModelUploadSchema,
-  ModelUploadPathSchema,
   TaskVersionSchema,
   PromoteVersionSchema,
   PublishedTaskVersionSchema,
@@ -32,7 +29,6 @@ import {
   type TaskVersion,
 } from "@gradiated/contracts";
 import {
-  TrainingRunsDisabledError,
   type TaskRecord,
   type TaskVersionRecord,
   type TrainingService,
@@ -105,45 +101,6 @@ const adapterConfiguration = createRoute({
     ...errors,
   },
 });
-const createUpload = createRoute({
-  method: "post",
-  path: `${base}/model-uploads`,
-  operationId: "createModelUpload",
-  summary: "Create model upload",
-  description:
-    "Creates a workspace-scoped upload for PEFT LoRA config and safetensors files. Grants expire after one hour. Once uploads move to grad this answers 410 `use_grad_artifacts_upload`; uploads already started still complete.",
-  tags: ["Training"],
-  request: {
-    params: WorkspacePathSchema,
-    body: {
-      required: true,
-      content: { "application/json": { schema: CreateModelUploadSchema } },
-    },
-  },
-  responses: {
-    201: json(ModelUploadSchema, "Private file upload grants."),
-    410: {
-      description: "New uploads go through `grad artifacts upload`.",
-      content: problemContent,
-    },
-    ...errors,
-  },
-});
-const completeUpload = createRoute({
-  method: "put",
-  path: `${base}/model-uploads/{upload_id}/version`,
-  operationId: "completeModelUpload",
-  summary: "Complete model upload",
-  description:
-    "Validates adapter files and creates an unavailable model version. Retries return the same version. Promoting the version tests it on serving capacity and enables serving when that passes.",
-  tags: ["Training"],
-  request: { params: ModelUploadPathSchema },
-  responses: {
-    200: json(TaskVersionSchema, "Uploaded model version."),
-    ...errors,
-  },
-});
-
 const listTasks = createRoute({
   method: "get",
   path: `${base}/tasks`,
@@ -289,7 +246,6 @@ export const versionResponse = (
   id: version.id,
   name: version.name,
   task: task.name,
-  training_run_id: version.trainingRunId,
   base_model_id: version.baseModelId,
   adapter: version.adapter,
   status: version.status,
@@ -475,15 +431,6 @@ export const registerTrainingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   training: TrainingService,
 ) => {
-  const gone = async (c: Context<ApiEnvironment>) => {
-    await requireUser(c);
-    throw new TrainingRunsDisabledError();
-  };
-  const honoBase = "/api/v1/workspaces/:workspace_id";
-  app.all(`${honoBase}/training-runs`, gone);
-  app.all(`${honoBase}/training-runs/*`, gone);
-  app.all(`${honoBase}/tasks/:task/versions/:version_id/evaluation`, gone);
-
   app.openapi(adapterConfiguration, async (c) => {
     const user = await requireUser(c);
     const { workspace_id, model_id } = c.req.valid("param");
@@ -491,25 +438,6 @@ export const registerTrainingRoutes = (
       await training.adapterConfiguration(user.id, workspace_id, model_id),
       200,
     );
-  });
-  app.openapi(createUpload, async (c) => {
-    const user = await requireUser(c);
-    const { workspace_id } = c.req.valid("param");
-    c.header("Cache-Control", "no-store");
-    return c.json(
-      await training.uploads.create(user.id, workspace_id, c.req.valid("json")),
-      201,
-    );
-  });
-  app.openapi(completeUpload, async (c) => {
-    const user = await requireUser(c);
-    const { workspace_id, upload_id } = c.req.valid("param");
-    const { task, version } = await training.uploads.complete(
-      user.id,
-      workspace_id,
-      upload_id,
-    );
-    return c.json(versionResponse(task, version), 200);
   });
   app.openapi(listTasks, async (c) => {
     const user = await requireUser(c);

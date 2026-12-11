@@ -116,10 +116,6 @@ Members can import files, plan, start, cancel and resume runs; syncing sources
 and deploying need an admin. `Pages/Training *` and
 `Components/Training/*` stories mock grad under `/grad-api` with MSW.
 
-The console no longer starts, schedules or monitors training on the retired
-product training stack, and calls none of its routes (`training-runs`,
-`model-uploads`, task training settings, version evaluation results).
-
 ## Deployed models
 
 Deployed models (`/tasks`) list the workspace's models: their versions, the
@@ -190,8 +186,6 @@ The browser icons passed file size and source artwork checks.
 The local server and production build contain the new assets.
 The authenticated sidebar logo was inspected and measured at 24 pixels.
 Dark mode was not inspected in the browser.
-
-Workspace settings expose `default_judge_model` as **Default judge model**. Capture copies it once into a new task’s `judge_model_id`; task settings expose **Judge model** as an independent override. Changing the workspace default affects only subsequently seeded tasks. Existing tasks retain their previous workspace judge during migration. Runs snapshot the task judge at admission.
 
 ## Storybook previews
 

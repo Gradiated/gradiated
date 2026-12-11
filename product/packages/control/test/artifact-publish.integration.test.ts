@@ -1071,8 +1071,6 @@ describe("publishing grad artifacts", () => {
       name: "yoda",
       baseModelId: SERVED_MODEL_ID,
       comparisonModelId: "openai/gpt-5",
-      judgeModelId: "openai/gpt-5",
-      trainingSchedule: "0 3 * * 1",
     });
     const artifact = add(loraManifest(), { name: "yoda" });
 

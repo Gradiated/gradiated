@@ -28,7 +28,6 @@ const version = {
   id: "0198ae70-0000-7000-8000-000000000001",
   name: "v2",
   task: "support",
-  training_run_id: null,
   base_model_id: "qwen/qwen3-8b",
   adapter: {
     format: "peft_lora",

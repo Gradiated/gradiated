@@ -219,19 +219,13 @@ export * from "./training.js";
 
 export {
   MODEL_CATALOG,
-  JUDGE_MODELS,
-  EVALUATION_JUDGES,
-  DEFAULT_EVALUATION_JUDGE,
   DEFAULT_COMPARISON_MODEL,
-  DEFAULT_TRAINING_BASE,
   modelsForUseCase,
   TRAINING_BASE_MODELS,
   RETIRED_TRAINING_ONLY_MODELS,
   catalogModel,
   type ModelUseCase,
 } from "./model-catalog.js";
-
-export * from "./training-recipe.js";
 
 export {
   ImpersonationInputSchema,

@@ -4,12 +4,12 @@ import {
   RETIRED_TRAINING_ONLY_MODELS,
   TRAINING_ONLY_MODELS,
 } from "@gradiated/contracts/model-catalog";
-import { TRAINING_RECIPE, trainingRecipeForModel } from "@gradiated/contracts";
 import type { CatalogModelInput } from "../service.js";
 
-const buildTrainingModelConfiguration = (
+const SEQUENCE_LENGTH = 2048;
+
+const trainingModel = (
   modelId: string,
-  sequenceLength: number,
   status: "unavailable" | "retired",
 ): CatalogModelInput => ({
   id: modelId,
@@ -27,7 +27,7 @@ const buildTrainingModelConfiguration = (
         type: "text",
         supported_inputs: {
           max_context_length: {
-            value: sequenceLength,
+            value: SEQUENCE_LENGTH,
             unit: "token",
           },
         },
@@ -37,7 +37,7 @@ const buildTrainingModelConfiguration = (
     output_modalities: [
       {
         type: "text",
-        max_length: { value: sequenceLength, unit: "token" },
+        max_length: { value: SEQUENCE_LENGTH, unit: "token" },
         default_length: { value: 256, unit: "token" },
         streaming: false,
         supported_parameters: {},
@@ -47,30 +47,10 @@ const buildTrainingModelConfiguration = (
   },
 });
 
-export const createTrainingModelConfiguration = (
-  modelId: string,
-): CatalogModelInput => {
-  const recipe = trainingRecipeForModel(modelId);
-  if (!recipe) throw new Error("Training recipe is unavailable.");
-
-  return buildTrainingModelConfiguration(
-    recipe.model,
-    recipe.sequence_length,
-    "unavailable",
-  );
-};
-
 export const trainingOnlyModels = () =>
-  TRAINING_ONLY_MODELS.map((model) =>
-    createTrainingModelConfiguration(model.id),
-  );
+  TRAINING_ONLY_MODELS.map((model) => trainingModel(model.id, "unavailable"));
 
 export const retiredTrainingOnlyModels = () =>
   RETIRED_TRAINING_ONLY_MODELS.filter((model) => isLegacyModelId(model.id)).map(
-    (model) =>
-      buildTrainingModelConfiguration(
-        model.id,
-        TRAINING_RECIPE.sequence_length,
-        "retired",
-      ),
+    (model) => trainingModel(model.id, "retired"),
   );

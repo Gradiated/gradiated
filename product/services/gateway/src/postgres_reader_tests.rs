@@ -139,7 +139,6 @@ impl Tenant {
     ) -> (Uuid, Uuid) {
         let client = reader.client().await.unwrap();
         let task = Uuid::now_v7();
-        let run = Uuid::now_v7();
         let version = Uuid::now_v7();
         client
             .execute(
@@ -148,9 +147,8 @@ impl Tenant {
             )
             .await
             .unwrap();
-        client.execute("insert into training_runs (id, task_id, trigger, stage, base_model_id, input_cutoff, finished_at) values ($1, $2, 'manual', 'succeeded', $3, now(), now())", &[&run, &task, &self.model_id]).await.unwrap();
         let artifact = serde_json::json!({"format": "peft_lora", "artifact_uri": "s3://synthetic/adapter.tar.gz", "sha256": "a".repeat(64), "size_bytes": 1024, "rank": 2, "base_model_revision": "frozen-revision"}).to_string();
-        client.execute("insert into task_versions (id, workspace_id, task_id, training_run_id, name, base_model_id, status, adapter) values ($1, $2, $3, $4, $5, $6, 'available', $7::text::jsonb)", &[&version, &self.workspace_id, &task, &run, &version_name, &self.model_id, &artifact]).await.unwrap();
+        client.execute("insert into task_versions (id, workspace_id, task_id, name, base_model_id, status, adapter) values ($1, $2, $3, $4, $5, 'available', $6::text::jsonb)", &[&version, &self.workspace_id, &task, &version_name, &self.model_id, &artifact]).await.unwrap();
         (task, version)
     }
 

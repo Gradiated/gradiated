@@ -2,7 +2,7 @@ import { createVersionFileStore } from "../src/training/version-file-store.js";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { v7 as uuidv7 } from "uuid";
 import { eq } from "drizzle-orm";
-import { createTrainingArtifactCleanup } from "../src/training/artifact-cleanup.js";
+import { createVersionFileCleanup } from "../src/training/version-file-cleanup.js";
 import { deleteArchivedTasks } from "../src/training/archived-tasks.js";
 import {
   organizationMembers,
@@ -41,7 +41,6 @@ describe("version files", () => {
         id: uuidv7(),
         workspaceId: member.workspaceId,
         taskId: member.task.id,
-        trainingRunId: null,
         name: `${member.task.name}-v1`,
         baseModelId: member.input.baseModelId,
         status: "available",
@@ -321,7 +320,7 @@ describe("version files", () => {
         .where(eq(tasks.id, member.task.id)),
     ).toHaveLength(1);
 
-    const cleanup = createTrainingArtifactCleanup(
+    const cleanup = createVersionFileCleanup(
       db.database,
       {
         delete: storage.delete,
@@ -366,9 +365,9 @@ describe("version files", () => {
       list: async () => ({ keys: [], prefixes: [] }),
       read: async () => new Uint8Array(),
     };
-    await createTrainingArtifactCleanup(db.database, store)();
+    await createVersionFileCleanup(db.database, store)();
     expect(objects.has(objectKey)).toBe(true);
-    const cleanup = createTrainingArtifactCleanup(
+    const cleanup = createVersionFileCleanup(
       db.database,
       store,
       () => new Date(Date.now() + 4 * 60 * 60 * 1000),

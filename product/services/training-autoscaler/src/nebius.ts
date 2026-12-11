@@ -26,6 +26,8 @@ export type BurstVm = {
   state: string;
   createdAtMs: number;
   leaseId?: string | undefined;
+  platform?: string | undefined;
+  gpuMemoryGb?: number | undefined;
 };
 
 export type CreateBurstVmInput = {
@@ -34,6 +36,7 @@ export type CreateBurstVmInput = {
   leaseId: string;
   platform: string;
   preset: string;
+  gpuMemoryGb?: number | undefined;
   diskGib: number;
   imageFamily: string;
   imageId?: string | undefined;
@@ -133,6 +136,11 @@ type NebiusApiInstance = {
     createdAt?: string;
     created_at?: string;
     labels?: Record<string, string>;
+  };
+  spec?: {
+    resources?: {
+      platform?: string;
+    };
   };
   status?: {
     state?: string;
@@ -289,6 +297,9 @@ export const createNebiusClient = (options: {
         const createdRaw =
           item.metadata?.createdAt ?? item.metadata?.created_at;
         const parsedCreated = createdRaw ? Date.parse(createdRaw) : Number.NaN;
+        const parsedGpuMem = labels["gpu-memory-gb"]
+          ? Number.parseInt(labels["gpu-memory-gb"], 10)
+          : Number.NaN;
         vms.push({
           id,
           name,
@@ -296,6 +307,8 @@ export const createNebiusClient = (options: {
           state: item.status?.state ?? "UNKNOWN",
           createdAtMs: Number.isFinite(parsedCreated) ? parsedCreated : 0,
           leaseId: labels["lease-id"],
+          platform: labels["gpu-platform"] ?? item.spec?.resources?.platform,
+          gpuMemoryGb: Number.isFinite(parsedGpuMem) ? parsedGpuMem : undefined,
         });
       }
       pageToken = res.data?.nextPageToken ?? res.data?.next_page_token;
@@ -344,6 +357,10 @@ export const createNebiusClient = (options: {
             service: "grad-worker",
             "managed-by": "grad-training-autoscaler",
             "lease-id": input.leaseId,
+            "gpu-platform": input.platform,
+            ...(input.gpuMemoryGb !== undefined
+              ? { "gpu-memory-gb": String(input.gpuMemoryGb) }
+              : {}),
           },
         },
         spec: {

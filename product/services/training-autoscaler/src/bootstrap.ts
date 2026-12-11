@@ -33,13 +33,19 @@ const MAX_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000 - 60 * 1000;
  * still exists and is not deleting, preventing deleted VMs from redeeming
  * after a restart.
  */
+export type VerifyInstanceResult =
+  boolean | { valid: boolean; gpuMemoryGb?: number | undefined };
+
 export const createBootstrapStore = (options: {
   grad: GradInternalClient;
   signingSecret: () => Promise<string>;
   workerKinds: readonly string[];
   gpuMemoryGb: number;
   maxVmAgeMs: number;
-  verifyInstance?: (workerId: string, leaseId: string) => Promise<boolean>;
+  verifyInstance?: (
+    workerId: string,
+    leaseId: string,
+  ) => Promise<VerifyInstanceResult>;
   now?: () => number;
 }): BootstrapStore => {
   const redeemed = new Map<
@@ -124,12 +130,20 @@ export const createBootstrapStore = (options: {
       if (existing) return existing;
 
       const promise = (async (): Promise<{ token: string } | undefined> => {
+        let gpuMemoryGb = options.gpuMemoryGb;
         if (options.verifyInstance) {
-          const exists = await options.verifyInstance(
+          const verified = await options.verifyInstance(
             proof.workerId,
             proof.leaseId,
           );
-          if (!exists) return undefined;
+          if (typeof verified === "boolean") {
+            if (!verified) return undefined;
+          } else {
+            if (!verified.valid) return undefined;
+            if (verified.gpuMemoryGb !== undefined) {
+              gpuMemoryGb = verified.gpuMemoryGb;
+            }
+          }
         }
 
         const tokenTtlMs = Math.min(
@@ -141,7 +155,7 @@ export const createBootstrapStore = (options: {
           hostId: proof.workerId,
           leaseId: proof.leaseId,
           kinds: options.workerKinds,
-          gpuMemoryGb: options.gpuMemoryGb,
+          gpuMemoryGb,
           expiresAt,
         });
         redeemed.set(proof.workerId, {

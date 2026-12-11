@@ -154,6 +154,14 @@ const awsProviderSchema = z
     },
   );
 
+// A Nebius VM the serving autoscaler rented; accountId is its project.
+const nebiusProviderSchema = z.object({
+  name: z.literal("nebius"),
+  accountId: z.string(),
+  region: z.string(),
+  nebiusInstanceId: z.string(),
+});
+
 // Bounds and patterns are enforced by the CRD at admission
 // (gpu-inference/gpuhost-crd.yaml); this reads the fields the operator uses.
 export const gpuHostSchema = z.object({
@@ -172,6 +180,7 @@ export const gpuHostSchema = z.object({
     provider: z.discriminatedUnion("name", [
       runPodProviderSchema,
       awsProviderSchema,
+      nebiusProviderSchema,
     ]),
     inventory: z.object({
       gpuProduct: z.string(),
@@ -300,12 +309,35 @@ export const isRunPod = (host: GpuHost): host is RunPodHost =>
 export const isAws = (host: GpuHost): host is AwsHost =>
   host.spec.provider.name === "aws";
 
-// The provider's ID for the host, which names its bootstrap device
-// gpu-bootstrap-<id>: a RunPod pod or an EC2 instance.
-export const providerInstanceId = (host: GpuHost) =>
-  host.spec.provider.name === "runpod"
-    ? host.spec.provider.podId
-    : host.spec.provider.ec2InstanceId;
+// Hosts the serving autoscaler rents and deletes. The instance ID prefix, which
+// a host added by hand cannot have by accident, and the annotation must both
+// say so. The operator enrolls an elastic host and updates its bundle, but never
+// re-images, resets or leases one.
+export const ELASTIC_ANNOTATION = "fleet.gradiated.com/elastic";
+export const ELASTIC_ID_PREFIX = "e1a571c0-";
+
+export const isElastic = (host: GpuHost) =>
+  host.metadata.annotations?.[ELASTIC_ANNOTATION] === "true" &&
+  host.spec.instanceId.startsWith(ELASTIC_ID_PREFIX);
+
+// The provider's ID for the host: a RunPod pod, an EC2 instance or a Nebius VM.
+export const providerInstanceId = ({ spec: { provider } }: GpuHost) =>
+  provider.name === "runpod"
+    ? provider.podId
+    : provider.name === "aws"
+      ? provider.ec2InstanceId
+      : provider.nebiusInstanceId;
+
+// Names the host's bootstrap device, gpu-bootstrap-<id>. A Nebius VM's ID is
+// not known until it exists, and is not a valid device name, so the autoscaler
+// gives the VM its instance ID's digits.
+export const bootstrapId = (host: GpuHost) =>
+  host.spec.provider.name === "nebius"
+    ? nebiusBootstrapId(host.spec.instanceId)
+    : providerInstanceId(host);
+
+export const nebiusBootstrapId = (instanceId: string) =>
+  instanceId.replaceAll("-", "");
 
 export const runPodId = (host: GpuHost) => {
   if (!isRunPod(host))
@@ -324,10 +356,11 @@ export const recordedImage = (host: GpuHost) =>
   host.status?.image ?? host.status?.adoptedUnder;
 
 // The PostgreSQL fault domain: a RunPod machine, which a host may not have
-// recorded, or an EC2 availability zone.
+// recorded, an EC2 availability zone or a Nebius region.
 export const faultDomain = (host: GpuHost) => {
   const provider = host.spec.provider;
   if (provider.name === "aws") return `aws:${provider.availabilityZone}`;
+  if (provider.name === "nebius") return `nebius:${provider.region}`;
   return provider.machineId ? `runpod:${provider.machineId}` : undefined;
 };
 

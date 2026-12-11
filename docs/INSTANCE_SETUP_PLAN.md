@@ -96,6 +96,31 @@ This explicit Git step keeps enrollment from giving the operations service broad
 Kubernetes write access. Three controller replicas run on separate EKS nodes;
 leader fencing prevents two controllers from changing the same host concurrently.
 
+## Elastic hosts
+
+The serving autoscaler (`product/services/gpu-fleet/src/autoscaler`) rents H200
+machines from Nebius and RunPod and deletes them again, with no Git step. It
+keeps a floor of machines per reservation and, when model pods that tolerate the
+overflow reservation find no GPU, rents one machine per pod up to a cap. An
+overflow host that has had no pods for ten minutes is deleted.
+
+A machine's name carries its reservation and instance ID
+(`elastic-gpu-<reservation>-<instance ID>`), so the providers' own lists are the
+only record of what is rented. The autoscaler deletes only machines with both
+that name and its purpose label, and does nothing while any list cannot be read.
+
+An elastic host is a `GpuHost` whose instance ID starts with `e1a571c0-` and
+which has the `fleet.gradiated.com/elastic` annotation. `gpu-fleet` enrolls it
+and updates its host bundle in place, apart from the fixed fleet's rollouts, and
+never re-images, resets or leases it. It keeps the base image it booted: to renew
+a floor machine, `kubectl delete gpuhost` it; once it has drained, the
+autoscaler deletes the machine and rents another. Its management key is one
+entry of the `gpu-elastic-host-keys` Secret, which the controller and operator
+mount, and is deleted with the machine.
+
+`MODE=observe` on the autoscaler's Deployment is the kill switch: it logs what it
+would do and rents and deletes nothing.
+
 ## Credentials and traffic
 
 The GPU boots with a single-use `tag:gpu-bootstrap` key, then receives a one-time,

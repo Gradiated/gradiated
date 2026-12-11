@@ -28,10 +28,10 @@ import {
 import { z } from "zod";
 
 import { createEnrollment, type EnrollmentDependencies } from "./enroll.js";
-import type { GpuHost } from "./hosts.js";
+import { isElastic, type GpuHost } from "./hosts.js";
 import type { Pins } from "./pins.js";
 
-const PLATFORM = "gradiated/prod/platform";
+export const PLATFORM = "gradiated/prod/platform";
 
 export type EnrollmentSettings = {
   hostKeysDirectory: string;
@@ -61,7 +61,7 @@ export const awsClients = (
 
 const secrets = new SecretsManagerClient({});
 
-const readSecret = async (id: string) => {
+export const readSecret = async (id: string) => {
   try {
     return (await secrets.send(new GetSecretValueCommand({ SecretId: id })))
       .SecretString;
@@ -71,7 +71,7 @@ const readSecret = async (id: string) => {
   }
 };
 
-const oauth =
+export const oauth =
   (name: string): OAuthCredentials =>
   async () =>
     z
@@ -95,8 +95,9 @@ export const productionRunPod = async () => {
 };
 
 // Management keys of enrolled hosts are mounted; a new host's key is created
-// in Secrets Manager at the path its GpuHost names.
-const managementKey =
+// in Secrets Manager at the path its GpuHost names. The autoscaler creates an
+// elastic host's key in Kubernetes, so that one is only waited for.
+export const managementKey =
   (directory: string) =>
   async (host: GpuHost): Promise<string> => {
     const id = host.spec.instanceId;
@@ -105,6 +106,8 @@ const managementKey =
     } catch {
       /* Not mounted yet: read or create it below. */
     }
+    if (isElastic(host))
+      throw new Error("The elastic host's management key is not mounted yet");
 
     const { key, property } = host.spec.managementSecret;
     const stored = await readSecret(key);

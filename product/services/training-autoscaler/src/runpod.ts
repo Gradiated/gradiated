@@ -16,6 +16,21 @@ export type CreateRunPodBurstInput = {
   containerDiskGib: number;
   dockerArgs: string;
   env: readonly { key: string; value: string }[];
+  allowedCudaVersions?: readonly string[] | undefined;
+  minVcpuCount?: number | undefined;
+  minMemoryInGb?: number | undefined;
+};
+
+// How a client recognizes the pods it created: a name prefix and an
+// environment variable. It lists only pods with both.
+export type RunPodOwner = {
+  namePrefix: string;
+  env: { name: string; value: string };
+};
+
+const TRAINING_OWNER: RunPodOwner = {
+  namePrefix: "grad-worker-",
+  env: { name: "GRAD_AUTOSCALER_MANAGED", value: "true" },
 };
 
 export class RunPodCapacityError extends Error {
@@ -139,11 +154,13 @@ type GraphQlResponse<T> = {
 export const createRunPodClient = (options: {
   apiKey: () => Promise<string>;
   allowedDcPrefixes: readonly string[];
+  owner?: RunPodOwner;
   fetchImpl?: typeof fetch;
   now?: () => number;
 }): RunPodClient => {
   const fetchFn = options.fetchImpl ?? fetch;
   const nowFn = options.now ?? Date.now;
+  const owner = options.owner ?? TRAINING_OWNER;
   const dcCache = new Map<string, { fetchedAt: number; dcs: string[] }>();
 
   const graphql = async <T>(
@@ -200,9 +217,9 @@ export const createRunPodClient = (options: {
       const vms: BurstVm[] = [];
       for (const pod of data.myself?.pods ?? []) {
         const name = pod.name ?? "";
-        if (!name.startsWith("grad-worker-")) continue;
+        if (!name.startsWith(owner.namePrefix)) continue;
         const env = parseEnvList(pod.env);
-        if (env.get("GRAD_AUTOSCALER_MANAGED") !== "true") continue;
+        if (env.get(owner.env.name) !== owner.env.value) continue;
 
         const createdRaw = env.get("GRAD_CREATED_AT_MS");
         const createdAtMs =
@@ -300,6 +317,11 @@ export const createRunPodClient = (options: {
             dataCenterId: input.dataCenterId,
             dockerArgs: input.dockerArgs,
             env: input.env,
+            ...(input.allowedCudaVersions && {
+              allowedCudaVersions: input.allowedCudaVersions,
+            }),
+            ...(input.minVcpuCount && { minVcpuCount: input.minVcpuCount }),
+            ...(input.minMemoryInGb && { minMemoryInGb: input.minMemoryInGb }),
           },
         });
         const id = data.podFindAndDeployOnDemand?.id;

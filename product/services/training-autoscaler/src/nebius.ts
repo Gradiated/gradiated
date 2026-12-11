@@ -151,6 +151,9 @@ type NebiusApiInstance = {
 export const createNebiusClient = (options: {
   credentials: () => Promise<NebiusServiceAccountCredentials>;
   projects: Readonly<Record<string, string>>;
+  // The labels this client puts on the VMs it creates. It lists only VMs with
+  // its purpose, so another autoscaler's VMs in the same project are invisible.
+  labels?: Readonly<{ purpose: string } & Record<string, string>>;
   fetchImpl?: typeof fetch;
   apiBaseUrl?: string;
   tokenExchangeUrl?: string;
@@ -158,6 +161,11 @@ export const createNebiusClient = (options: {
   operationTimeoutMs?: number;
 }): NebiusClient => {
   const projects = options.projects;
+  const ownLabels = options.labels ?? {
+    purpose: AUTOSCALE_PURPOSE_LABEL,
+    service: "grad-worker",
+    "managed-by": "grad-training-autoscaler",
+  };
   const fetchFn = options.fetchImpl ?? fetch;
   const apiBase = (options.apiBaseUrl ?? API_BASE_URL).replace(/\/$/, "");
   const tokenUrl = options.tokenExchangeUrl ?? TOKEN_EXCHANGE_URL;
@@ -291,7 +299,7 @@ export const createNebiusClient = (options: {
       }
       for (const item of res.data?.items ?? []) {
         const labels = item.metadata?.labels ?? {};
-        if (labels.purpose !== AUTOSCALE_PURPOSE_LABEL) continue;
+        if (labels.purpose !== ownLabels.purpose) continue;
         const id = item.metadata?.id;
         const name = item.metadata?.name;
         if (!id || !name) continue;
@@ -354,9 +362,7 @@ export const createNebiusClient = (options: {
           parent_id: parentId,
           name: input.name,
           labels: {
-            purpose: AUTOSCALE_PURPOSE_LABEL,
-            service: "grad-worker",
-            "managed-by": "grad-training-autoscaler",
+            ...ownLabels,
             "lease-id": input.leaseId,
             "gpu-platform": input.platform,
             ...(input.gpuMemoryGb !== undefined

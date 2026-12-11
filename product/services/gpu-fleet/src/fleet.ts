@@ -9,6 +9,7 @@ import {
   faultDomain,
   GPU_HOSTS,
   isAws,
+  isElastic,
   parseHosts,
   providerInstanceId,
   RESOLVE_ENROLLMENT_EGRESS_ANNOTATION,
@@ -48,7 +49,7 @@ const fleetHost = (host: GpuHost): FleetHost => {
   const domain = faultDomain(host);
   const { provider } = host.spec;
   // A RunPod host keeps the region its registration wrote.
-  const region = provider.name === "aws" ? provider.region : undefined;
+  const region = provider.name === "runpod" ? undefined : provider.region;
   return {
     instanceId: host.spec.instanceId,
     provider: provider.name,
@@ -109,9 +110,11 @@ export const createFleet = ({
       // The Tailscale proxy may miss an unresolved FQDN when its device first
       // joins. Switching the route to its verified address triggers a refresh.
       const enrollmentTarget =
-        isAws(host) &&
-        host.metadata.annotations?.[RESOLVE_ENROLLMENT_EGRESS_ANNOTATION] ===
-          "true" &&
+        (isElastic(host) ||
+          (isAws(host) &&
+            host.metadata.annotations?.[
+              RESOLVE_ENROLLMENT_EGRESS_ANNOTATION
+            ] === "true")) &&
         rollout?.kind === "enroll" &&
         rollout.enrolledAt &&
         rollout.result !== "Succeeded"

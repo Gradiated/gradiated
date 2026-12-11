@@ -24,7 +24,7 @@ At the same time, the same level of LLM performance is getting cheaper. Much che
 
 As intelligence gets cheaper, smaller models are reaching levels of performance that once took much larger ones.[@stanford-model-size]
 
-For now, one billion parameter LLMs are still only as good as high school students.[@violetto; @aime-scores] If these trajectories hold, it may soon be possible to solve millennium problems for 1/10th the cost and on 1/10th the hardware. Perhaps a model small enough to run on a phone may one day prove something on the scale of the Riemann hypothesis.
+For now, one billion parameter LLMs are still only as good as high school students.[@violetto; @aime-scores] If these trajectories hold, it may soon be possible to solve a Millennium Prize Problem for 1/10th the cost and on 1/10th the hardware. Perhaps a model small enough to run on a phone may one day prove something on the scale of the Riemann hypothesis.
 
 <!-- scene: specialists -->
 

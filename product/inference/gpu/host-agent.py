@@ -24,6 +24,7 @@ from host_state import atomic_json, bound_log, sync_directory
 from host_bundle import BASE_ID, host_version, stage_host
 
 REQUEST_DRAIN_SECONDS = 660
+MAX_SHARED_PODS_PER_GPU = 8
 
 ROOT = Path("/var/lib/gradiated-kubelet")
 CONFIG = Path("/etc/gradiated/kubelet.json")
@@ -106,6 +107,11 @@ def gpu_pool(config):
     return config.get("gpu_uuids") or [config["gpu_uuid"]]
 
 
+def lock_gpu(lock, shared):
+    """Claim a GPU until its task exits: beside other shared pods only, or alone."""
+    fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+
+
 def runtime_profile(config, pod):
     image = pod["spec"]["containers"][0]["image"]
     digest = image.rsplit("@sha256:", 1)[-1]
@@ -126,6 +132,9 @@ def runtime_profile(config, pod):
     active_requests = profile.get("active_requests")
     if "active_requests" in profile and (type(active_requests) is not int or not 1 <= active_requests <= 4096):
         raise ValueError("Runtime active_requests must be an integer from 1 to 4096")
+    shared = profile.get("shared_gpu", False)
+    if type(shared) is not bool or shared and (profile.get("kind") == "training" or profile.get("gpus") != 1):
+        raise ValueError("Runtime shared_gpu must be a boolean, true only for a one-GPU model")
     if profile.get("kind") == "training":
         recipe = json.loads(pod["metadata"].get("annotations", {}).get("gradiated.com/training-recipe", "{}"))
         if not isinstance(recipe, dict):
@@ -446,8 +455,10 @@ def task(uid, stopping):
             stack.callback(os.close, lock_directory)
             for device in sorted(devices):
                 gpu_lock = stack.enter_context(runtime_file(runtime_user, lock_directory, device))
-                fcntl.flock(gpu_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            active = subprocess.run(
+                lock_gpu(gpu_lock, state.get("shared_gpu", False))
+            # A shared pod skips this: the host is a container, where nvidia-smi's
+            # host PIDs cannot tell another shared pod's process from a stray one.
+            active = "" if state.get("shared_gpu") else subprocess.run(
                 ["nvidia-smi", f"--id={','.join(devices)}", "--query-compute-apps=pid", "--format=csv,noheader"],
                 capture_output=True, text=True, check=True, timeout=10,
             ).stdout.strip()
@@ -734,8 +745,20 @@ class Agent:
     def assignment(self, pod):
         _, profile = runtime_profile(self.config, pod)
         states = self.states()
-        occupied = {gpu for state in states for gpu in state.get("gpu_uuids", gpu_pool(self.config)[:runtime_profile(self.config, state["pod"])[1]["gpus"]])}
-        available = [gpu for gpu in gpu_pool(self.config) if gpu not in occupied]
+        # A pod's claim stays as it was admitted, whatever the catalogue says now.
+        sharing, exclusive = {}, set()
+        for state in states:
+            for gpu in state.get("gpu_uuids", gpu_pool(self.config)[:runtime_profile(self.config, state["pod"])[1]["gpus"]]):
+                if state.get("shared_gpu"):
+                    sharing[gpu] = sharing.get(gpu, 0) + 1
+                else:
+                    exclusive.add(gpu)
+        if profile.get("shared_gpu"):
+            available = sorted((gpu for gpu in gpu_pool(self.config) if gpu not in exclusive
+                                and sharing.get(gpu, 0) < MAX_SHARED_PODS_PER_GPU),
+                               key=lambda gpu: sharing.get(gpu, 0))
+        else:
+            available = [gpu for gpu in gpu_pool(self.config) if gpu not in exclusive and gpu not in sharing]
         if len(available) < profile["gpus"]:
             raise ValueError("Required GPUs are owned by another deployment")
         ports = {state.get("port_base", 38080) for state in states}
@@ -896,6 +919,8 @@ class Agent:
                         training.mkdir(mode=0o700, exist_ok=True)
                         os.chown(training, account.pw_uid, account.pw_gid)
                     state = {"pod": body["pod"], "draining": False, "gpu_uuids": devices, "port_base": port}
+                    if profile.get("shared_gpu"):
+                        state["shared_gpu"] = True
                     atomic_json(path, state)
                     self.ensure_task(state)
                     self.refresh_proxy()

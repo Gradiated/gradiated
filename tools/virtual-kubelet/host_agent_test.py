@@ -654,6 +654,171 @@ class HostAgentTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.host.assignment(self.pod)
 
+    def share_gpus(self, count):
+        """Configure `count` GPUs with an exclusive (a) and a shared (b) one-GPU runtime."""
+        self.config['gpu_uuids'] = [f'GPU-test-{index}' for index in range(count)]
+        runtime = {'model_id': 'kev', 'release': self.config['release'], 'gpus': 1, 'cpu': '16',
+                   'memory': '64Gi', 'request_memory': '48Gi', 'startup_timeout': 1800}
+        self.config['runtimes'] = {
+            'a' * 64: {**runtime, 'image': 'gradiated/kev-bundle@sha256:' + 'a' * 64},
+            'b' * 64: {**runtime, 'image': 'gradiated/kev-bundle@sha256:' + 'b' * 64, 'shared_gpu': True}}
+
+    def admit(self, shared):
+        """Create a pod through the host API and return its UID and recorded state."""
+        pod = json.loads(json.dumps(self.pod))
+        pod['metadata']['uid'] = uid = str(uuid.uuid4())
+        pod['spec']['containers'][0]['image'] = 'gradiated/kev-bundle@sha256:' + ('b' if shared else 'a') * 64
+        group = self.root / 'cgroup' / uid
+        group.parent.mkdir(exist_ok=True)
+        with patch.object(agent, 'pod_cgroup', return_value=group), patch.object(self.host, 'ensure_task'), \
+                patch.object(self.host, 'refresh_proxy'), patch.object(agent.os, 'chown'), \
+                patch.object(agent.pwd, 'getpwnam', return_value=SimpleNamespace(pw_uid=0, pw_gid=0)):
+            self.request({'operation': 'create', 'epoch': 1, 'uid': uid, 'pod': pod})
+        return uid, json.loads((self.root / 'pods' / uid / 'state.json').read_text())
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_shared_pods_share_a_gpu_up_to_the_cap_on_their_own_ports(self):
+        self.share_gpus(1)
+        states = [self.admit(shared=True)[1] for _ in range(agent.MAX_SHARED_PODS_PER_GPU)]
+        self.assertEqual({tuple(state['gpu_uuids']) for state in states}, {('GPU-test-0',)})
+        self.assertEqual(len({state['port_base'] for state in states}), agent.MAX_SHARED_PODS_PER_GPU)
+        with self.assertRaises(ValueError):
+            self.admit(shared=True)
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_shared_pods_spread_over_the_gpus_they_may_use(self):
+        self.share_gpus(3)
+        _, exclusive = self.admit(shared=False)
+        self.assertEqual(exclusive['gpu_uuids'], ['GPU-test-0'])
+        self.assertEqual([self.admit(shared=True)[1]['gpu_uuids'] for _ in range(4)],
+                         [['GPU-test-1'], ['GPU-test-2'], ['GPU-test-1'], ['GPU-test-2']])
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_shared_and_exclusive_pods_never_share_a_gpu(self):
+        self.share_gpus(1)
+        _, state = self.admit(shared=False)
+        # An exclusive pod's record is what the agent has always written.
+        self.assertEqual(set(state), {'pod', 'draining', 'gpu_uuids', 'port_base'})
+        for shared in (False, True):
+            with self.subTest(shared=shared), self.assertRaisesRegex(ValueError, 'owned by another deployment'):
+                self.admit(shared)
+        shutil.rmtree(self.root / 'pods')
+        (self.root / 'pods').mkdir()
+        self.admit(shared=True)
+        with self.assertRaisesRegex(ValueError, 'owned by another deployment'):
+            self.admit(shared=False)
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_a_restarted_agent_keeps_each_claim_as_it_was_admitted(self):
+        self.share_gpus(2)
+        self.admit(shared=True)
+        self.admit(shared=False)
+        for shared_gpu in (True, False):
+            # A catalogue change must not turn a running pod's claim into another kind.
+            self.config['runtimes']['a' * 64]['shared_gpu'] = not shared_gpu
+            self.config['runtimes']['b' * 64]['shared_gpu'] = shared_gpu
+            restarted = agent.Agent(self.config, self.root)
+            with self.subTest(shared_gpu=shared_gpu):
+                joins, waits = ('b', 'a') if shared_gpu else ('a', 'b')
+                pod = json.loads(json.dumps(self.pod))
+                pod['spec']['containers'][0]['image'] = 'gradiated/kev-bundle@sha256:' + joins * 64
+                self.assertEqual(restarted.assignment(pod)[0], ['GPU-test-0'])
+                pod['spec']['containers'][0]['image'] = 'gradiated/kev-bundle@sha256:' + waits * 64
+                with self.assertRaises(ValueError):
+                    restarted.assignment(pod)
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_deleting_one_shared_pod_leaves_the_others_running(self):
+        self.share_gpus(1)
+        pods = [self.admit(shared=True)[0] for _ in range(2)]
+        processes = [subprocess.Popen(['sleep', '120'], start_new_session=True) for _ in pods]
+        try:
+            for uid, process in zip(pods, processes):
+                path = self.root / 'pods' / uid / 'state.json'
+                agent.atomic_json(path, {**json.loads(path.read_text()), 'draining': uid == pods[0],
+                                         'drain_started_at': 0})
+                agent.atomic_json(path.with_name('runtime.json'), {'runtime': agent.owner(process)})
+            with patch.object(self.host, 'refresh_proxy'), \
+                    patch.object(agent, 'pod_cgroup', return_value=self.root / 'no-cgroup'):
+                self.host.drain(pods[0])
+            self.assertEqual(processes[0].wait(timeout=2), -signal.SIGTERM)
+            self.assertIsNone(processes[1].poll())
+            self.assertEqual([state['pod']['metadata']['uid'] for state in self.host.states()], [pods[1]])
+            with self.assertRaises(ValueError):
+                self.admit(shared=False)
+            self.assertEqual(self.admit(shared=True)[1]['gpu_uuids'], ['GPU-test-0'])
+        finally:
+            for process in processes:
+                process.kill()
+                process.wait()
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_gpu_locks_admit_shared_holders_together_and_an_exclusive_one_alone(self):
+        path = self.root / 'gpu-lock'
+        def claim(shared):
+            lock = path.open('a')
+            self.addCleanup(lock.close)
+            agent.lock_gpu(lock, shared)
+            return lock
+        shared = [claim(True), claim(True)]
+        with self.assertRaises(BlockingIOError):
+            claim(False)
+        for lock in shared:
+            lock.close()
+        exclusive = claim(False)
+        for kind in (True, False):
+            with self.subTest(shared=kind), self.assertRaises(BlockingIOError):
+                claim(kind)
+        exclusive.close()
+        claim(True)
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_only_a_one_gpu_model_runtime_may_share_a_gpu(self):
+        profile = {'image': self.pod['spec']['containers'][0]['image'], 'gpus': 1}
+        config = {**self.config, 'runtimes': {'a' * 64: profile}}
+        for changes, valid in (({}, True), ({'shared_gpu': False, 'gpus': 2}, True), ({'shared_gpu': True}, True),
+                               ({'shared_gpu': True, 'gpus': 2}, False), ({'shared_gpu': 'true'}, False),
+                               ({'shared_gpu': 1}, False), ({'shared_gpu': True, 'kind': 'training'}, False)):
+            config['runtimes']['a' * 64] = {**profile, **changes}
+            with self.subTest(**changes):
+                if valid:
+                    agent.runtime_profile(config, self.pod)
+                else:
+                    with self.assertRaisesRegex(ValueError, 'shared_gpu'):
+                        agent.runtime_profile(config, self.pod)
+
+    def run_task(self, **claim):
+        """Run a pod's task to the point of launching its model, and return what it ran."""
+        directory = self.root / 'pods' / self.uid
+        directory.mkdir(exist_ok=True)
+        agent.atomic_json(directory / 'state.json', {'pod': self.pod, 'gpu_uuids': ['GPU-test-0'],
+                                                     'port_base': 18080, **claim})
+        (self.root / 'bundles' / ('a' * 64)).mkdir(parents=True, exist_ok=True)
+        (self.root / 'bundles' / ('a' * 64) / '.bundle-sha256').write_text('a' * 64)
+        (self.root / 'cgroup').mkdir(exist_ok=True)
+        (self.root / 'kubelet.json').write_text(json.dumps(self.config))
+        locks = []
+        with patch.object(agent, 'ROOT', self.root), patch.object(agent, 'CONFIG', self.root / 'kubelet.json'), \
+                patch.object(agent, 'pod_cgroup', return_value=self.root / 'cgroup'), \
+                patch.object(agent.pwd, 'getpwnam'), patch.object(agent, 'prepare_model_cache'), \
+                patch.object(agent, 'runtime_directory', side_effect=lambda *_: os.open(self.root, os.O_RDONLY)), \
+                patch.object(agent, 'runtime_file', side_effect=lambda *_: (self.root / 'gpu-lock').open('a')), \
+                patch.object(agent, 'lock_gpu', side_effect=lambda _, shared: locks.append(shared)), \
+                patch.object(agent, 'spawn_user', side_effect=RuntimeError('launched')) as spawn, \
+                patch.object(agent.subprocess, 'run', return_value=SimpleNamespace(stdout='4242\n')) as run:
+            try:
+                agent.task(self.uid, MagicMock())
+            except (RuntimeError, ValueError) as error:
+                outcome = str(error)
+        return outcome, locks, run.called
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_only_a_shared_task_starts_on_a_gpu_with_other_processes(self):
+        busy = 'GPU already has a compute process'
+        self.assertEqual(self.run_task(), (busy, [False], True))
+        self.assertEqual(self.run_task(shared_gpu=False), (busy, [False], True))
+        self.assertEqual(self.run_task(shared_gpu=True), ('launched', [True], False))
+
     @unittest.skipIf("recovery" in Path(agent.__file__).parts, "the frozen recovery agent predates admitted request preservation")
     def test_memory_request_rollout_preserves_reconciliation_and_drain_of_admitted_pods(self):
         import copy

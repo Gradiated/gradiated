@@ -37,7 +37,7 @@ def set_infra_root(infra_root):
 
 # The Virtual Kubelet node label gradiated.com/provider of each GpuHost
 # spec.provider.name, and the field naming the host at that provider.
-PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId'}
+PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId', 'nebius': 'nebiusInstanceId'}
 INDEPENDENT_MANAGEMENT_KEY = 'fleet.gradiated.com/independent-management-key'
 
 

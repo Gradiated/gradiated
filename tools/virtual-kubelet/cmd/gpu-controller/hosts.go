@@ -27,7 +27,7 @@ const (
 )
 
 // Node label values the GpuHost CRD admits for spec.provider.name.
-var providers = map[string]bool{"runpod": true, "aws": true}
+var providers = map[string]bool{"runpod": true, "aws": true, "nebius": true}
 
 type gpuHost struct {
 	Metadata struct {
@@ -40,10 +40,12 @@ type gpuHost struct {
 			Name             string `json:"name"`
 			MachineID        string `json:"machineId"`
 			AvailabilityZone string `json:"availabilityZone"`
+			Region           string `json:"region"`
 		} `json:"provider"`
 		Inventory struct {
 			GPUProduct string `json:"gpuProduct"`
 			GPUCount   int64  `json:"gpuCount"`
+			GPUSlots   int64  `json:"gpuSlots"`
 			CPU        int64  `json:"cpu"`
 			MemoryGiB  int64  `json:"memoryGiB"`
 		} `json:"inventory"`
@@ -55,6 +57,9 @@ type gpuHost struct {
 func validateHost(h host) error {
 	if h.GPUCount < 1 || h.GPUCount > 8 || h.CPU < 1 || h.CPU > 512 || h.MemoryGiB < 1 || h.MemoryGiB > 4096 {
 		return fmt.Errorf("host %s has invalid resource capacity", h.InstanceID)
+	}
+	if h.GPUSlots < 0 || h.GPUSlots > 8 {
+		return fmt.Errorf("host %s has invalid GPU slots", h.InstanceID)
 	}
 	if !providers[h.Provider] {
 		return fmt.Errorf("host %s has unknown provider %q", h.InstanceID, h.Provider)
@@ -76,10 +81,13 @@ func hostFromObject(object map[string]any) (host, error) {
 		return host{}, fmt.Errorf("GpuHost %s is not named after instance %s", item.Metadata.Name, id)
 	}
 	// A RunPod host's fault domain is its machine; an EC2 instance's is its
-	// availability zone.
+	// availability zone. Nebius shows neither, so its is the region.
 	domain := item.Spec.Provider.MachineID
-	if item.Spec.Provider.Name == "aws" {
+	switch item.Spec.Provider.Name {
+	case "aws":
 		domain = item.Spec.Provider.AvailabilityZone
+	case "nebius":
+		domain = item.Spec.Provider.Region
 	}
 	h := host{
 		InstanceID:  id,
@@ -87,6 +95,7 @@ func hostFromObject(object map[string]any) (host, error) {
 		Endpoint:    "http://gpu-" + id + ".tailscale-inference.svc.cluster.local:8888/_kubelet",
 		TokenFile:   "/var/run/gradiated-host-keys/" + id,
 		GPUCount:    item.Spec.Inventory.GPUCount,
+		GPUSlots:    item.Spec.Inventory.GPUSlots,
 		CPU:         item.Spec.Inventory.CPU,
 		MemoryGiB:   item.Spec.Inventory.MemoryGiB,
 		GPUProduct:  item.Spec.Inventory.GPUProduct,

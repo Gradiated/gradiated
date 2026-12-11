@@ -549,7 +549,8 @@ class RenderTests(unittest.TestCase):
                 ({**pool, 'provider': 'runpod'}, (), 'takes no provider'),
                 ({**pool, 'elastic': 'yes'}, (), 'must be a boolean'),
                 ({**pool, 'reservation': 'Qwen small'}, (), 'DNS label'),
-                (pool, taken, 'no host in hosts.yaml')):
+                (pool, taken, 'no host in hosts.yaml'),
+                (pool, [{'instance_id': '019d5a4a-0000-7000-8000-000000000001', 'gpu_product': 'H200'}], 'unreserved H200')):
             with self.subTest(pool=invalid), self.assertRaisesRegex(ValueError, message):
                 self.synthetic({'qwen': invalid}, hosts=hosts, qwen={'active_requests': 32})
 

@@ -202,6 +202,10 @@ def plan(models, runtimes, hosts):
                 raise ValueError(f'Elastic pool {name} needs a reservation and takes no provider')
             if elastic and (not NAME.fullmatch(str(pool['reservation'])) or pool['reservation'] in reserved):
                 raise ValueError(f'Elastic pool {name} needs a DNS label reservation no host in hosts.yaml has')
+            # Its pods choose hosts by GPU type, so an open host of that type would take them.
+            if elastic and any(host.get('gpu_product') == pool.get('gpu') and not any(
+                    taint['key'] == RESERVED for taint in host.get('extra_taints', [])) for host in hosts):
+                raise ValueError(f'Elastic pool {name} would also run on an unreserved {pool["gpu"]} host in hosts.yaml')
             if not elastic and 'reservation' in pool and not reserved.get(pool['reservation']):
                 raise ValueError(f'Pool {name} needs a host in hosts.yaml reserved for {pool["reservation"]!r}')
             # The hosts a pool runs on: RunPod unless it names another provider.

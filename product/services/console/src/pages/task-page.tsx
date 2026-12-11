@@ -11,7 +11,6 @@ import {
   ArrowLeft,
   Check,
   CircleArrowUp,
-  Code,
   Download,
   FlaskConical,
   FlaskRound,
@@ -22,6 +21,7 @@ import { useState } from "react";
 
 import { getTask } from "@/api/tasks";
 import { TrafficChart } from "@/components/fine-tuning/traffic-chart";
+import { UseModelCard } from "@/components/fine-tuning/use-model-card";
 import { UntrainedTaskState } from "@/components/fine-tuning/untrained-task-state";
 import {
   VersionActionDialog,
@@ -164,15 +164,6 @@ const VersionRail = ({
             Try in playground
           </Button>
         )}
-        <Button
-          variant="outline"
-          disabled={!servable}
-          title={servable ? undefined : unservable}
-          onClick={() => onAction({ kind: "use", versionId: version.id })}
-        >
-          <Code className="size-4" />
-          Use
-        </Button>
         {version.is_production ? (
           <Button variant="outline" disabled>
             <Check className="size-4" />
@@ -297,8 +288,15 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
           </Tabs>
 
           <div className="flex flex-wrap items-start gap-10">
-            <div className="min-w-0 flex-[999_1_32rem]">
+            <div className="flex min-w-0 flex-[999_1_32rem] flex-col gap-6">
               <TrafficChart />
+              <UseModelCard
+                task={task}
+                version={version}
+                production={versions.find(
+                  (candidate) => candidate.is_production,
+                )}
+              />
             </div>
             <VersionRail
               key={version.id}

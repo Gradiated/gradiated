@@ -54,7 +54,10 @@ export const OrganizationSettingsPage = () => {
         title="Organization"
         description="Manage the name and slug shared by every workspace in this organization."
       />
-      <ReadOnlyNotice organization={selectedOrganization} />
+      <ReadOnlyNotice
+        organization={selectedOrganization}
+        subject="the name, slug and joining settings"
+      />
       {selectedOrganization ? (
         <div className="space-y-4">
           <NameSetting

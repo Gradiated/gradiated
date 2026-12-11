@@ -121,7 +121,7 @@ test("ordinary members can view names but cannot edit them", async ({
   await setup(page, "member");
   await page.goto("/settings");
   const notice = page.getByRole("note").filter({
-    hasText: "Only organization admins can change these settings.",
+    hasText: "Only organization admins can change",
   });
   await expect(notice).toBeVisible();
   await expect(
@@ -140,7 +140,9 @@ test("ordinary members can view names but cannot edit them", async ({
   await expect(
     page.getByRole("textbox", { name: "Organization slug" }),
   ).toBeDisabled();
-  await expect(notice).toBeVisible();
+  await expect(notice).toContainText("the name, slug and joining settings");
+  await page.getByRole("link", { name: "Members" }).click();
+  await expect(notice).toContainText("members and invitations");
   await page.getByRole("link", { name: "Privacy" }).click();
   await expect(
     page.getByRole("switch", { name: "Trace capture" }),

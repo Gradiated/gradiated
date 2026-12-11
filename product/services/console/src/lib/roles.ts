@@ -14,10 +14,18 @@ export const canManageOrganization = (
 
 export const manageBlockedReason = (
   organization: CurrentUser["organizations"][number] | undefined,
-) => {
-  if (!organization || canManageOrganization(organization)) return null;
+  subject = "these settings",
+): string | null => {
+  if (!organization) return null;
 
-  return organization.status === "active"
-    ? "Only organization admins can change these settings. Ask an admin if something needs to change."
-    : "This organization is suspended, so its settings can't be changed.";
+  switch (organization.status) {
+    case "suspended":
+      return `This organization is suspended, so ${subject} can't be changed.`;
+    case "active":
+      return organization.role === "admin"
+        ? null
+        : `Only organization admins can change ${subject}. Ask an admin if something needs to change.`;
+    default:
+      return organization.status satisfies never;
+  }
 };

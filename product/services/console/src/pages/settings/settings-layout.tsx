@@ -113,10 +113,12 @@ export const SettingsHeader = ({
 
 export const ReadOnlyNotice = ({
   organization,
+  subject,
 }: {
   organization: CurrentUser["organizations"][number] | undefined;
+  subject?: string;
 }) => {
-  const reason = manageBlockedReason(organization);
+  const reason = manageBlockedReason(organization, subject);
 
   if (!reason) return null;
 

@@ -25,4 +25,18 @@ describe("manageBlockedReason", () => {
       /suspended/,
     );
   });
+
+  it("puts suspension ahead of the role, since no admin can help", () => {
+    expect(
+      manageBlockedReason(
+        organization({ role: "member", status: "suspended" }),
+      ),
+    ).toMatch(/suspended/);
+  });
+
+  it("names the settings a page covers", () => {
+    expect(
+      manageBlockedReason(organization({ role: "member" }), "members"),
+    ).toMatch(/^Only organization admins can change members\./);
+  });
 });

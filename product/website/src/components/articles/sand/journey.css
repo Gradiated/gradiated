@@ -59,6 +59,22 @@
   overflow: hidden;
 }
 
+/* Side by side, the drawing holds at the line where a step's text becomes
+   active (25% down, in runtime/main.js), so the two start level. */
+@media (min-width: 641px) {
+  .sand-journey .stage {
+    top: 25vh;
+    height: 75vh;
+    place-items: start center;
+  }
+
+  /* The artwork sits low in its square; lift it so the drawing, not the
+     empty top of its box, meets the text. */
+  .sand-journey .stage svg {
+    translate: 0 -24%;
+  }
+}
+
 .sand-journey #art {
   --w: 1.8;
 }
@@ -275,7 +291,7 @@
 /* Each step's text starts at its top and is followed by the same gap, so the
    steps keep an even rhythm whatever their length. */
 .sand-journey .scene-text {
-  padding-block: 0 50vh;
+  padding-block: 0 25vh;
   opacity: 0.28;
   transition: opacity 0.5s ease;
 }
@@ -419,10 +435,6 @@
   .sand-journey .post-header {
     min-height: 46vh;
   }
-
-  .sand-journey .scene-text {
-    padding-block-end: 40vh;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -533,7 +545,7 @@
 }
 
 .sand-journey .post {
-  margin-top: var(--u);
+  margin-top: calc(2.5 * var(--u));
 }
 
 .sand-journey .prose {

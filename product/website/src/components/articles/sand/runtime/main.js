@@ -491,7 +491,7 @@ export const mountSandScenes = (host) => {
   media.add(
     { wide: "(min-width: 641px)", narrow: "(max-width: 640px)" },
     (ctx) => {
-      const line = ctx.conditions.narrow ? 0.72 : 0.5;
+      const line = ctx.conditions.narrow ? 0.72 : 0.25;
       const scrub = gsap.quickTo(state, "progress", {
         duration: 0.55,
         ease: "power1.out",
@@ -502,11 +502,11 @@ export const mountSandScenes = (host) => {
           const contents = Array.from(section.children);
           const first = contents[0].getBoundingClientRect();
           const last = contents[contents.length - 1].getBoundingClientRect();
-          const box = section.getBoundingClientRect();
           return {
             start: first.top + scrollY,
             end: last.bottom + scrollY,
-            center: box.top + scrollY + box.height / 2,
+            // Where its text starts: the step lands as that reaches the line.
+            center: first.top + scrollY,
           };
         });
       };

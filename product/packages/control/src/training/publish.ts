@@ -190,7 +190,7 @@ const HEAD_NOUNS: Record<HeadFormat, string> = {
 
 // grad names bases by catalog ID and Hugging Face repo; serving names them by
 // its own catalog ID. Configured bases win, then catalog models that have both
-// a training profile and a live serving pool ("serving" in supportedUses).
+// a training profile and "serving" in supportedUses.
 const servableAdapterBaseIds = (
   configured: ServingBases,
   exclude?: { baseModel: string; repo: string | null | undefined },
@@ -205,6 +205,8 @@ const servableAdapterBaseIds = (
       )
       .map(([, item]) => item.model_id),
     ...(MODEL_CATALOG as readonly CatalogEntry[])
+      // Deliberately includes bases that aren't launched yet: a version
+      // published on one stays pending until a pool can qualify it.
       .filter(
         (model) => model.training && model.supportedUses.includes("serving"),
       )

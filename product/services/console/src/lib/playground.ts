@@ -1,7 +1,4 @@
-import {
-  catalogModel,
-  TRAINING_ONLY_MODELS,
-} from "@gradiated/contracts/model-catalog";
+import { catalogModel } from "@gradiated/contracts/model-catalog";
 
 import type {
   ChatCompletionParameters,
@@ -213,7 +210,8 @@ const capabilities = (model: Model | undefined): ModelCapabilities => {
 };
 
 // Whether a listed model is called by its own ID: not the router runtime's
-// base, listed only for routing (its routers are called as workspace models).
+// base, listed only for routing (its routers are called as workspace models),
+// nor a training base that isn't served.
 export const callableById = (model: Model): boolean =>
   "supported_uses" in model.properties &&
   model.properties.supported_uses.includes("serving");
@@ -253,11 +251,7 @@ export const playgroundModels = (
   // Only models callable by their own ID: the router runtime's base is listed
   // for routing (its routers are offered as workspace models), never serving.
   const hostedModels = hosted
-    .filter(
-      (model) =>
-        callableById(model) &&
-        !TRAINING_ONLY_MODELS.some((base) => base.id === model.id),
-    )
+    .filter(callableById)
     .map((model): PlaygroundModel => {
       const requiresApproval =
         "requires_approval" in model.properties &&

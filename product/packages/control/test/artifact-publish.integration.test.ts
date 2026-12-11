@@ -10,6 +10,7 @@ import {
 } from "../src/training/publish.js";
 import { createTrainingStore } from "../src/training/store.js";
 import { createCatalogService } from "../src/catalog/service.js";
+import { createQwenModelConfigurations } from "../src/catalog/models/qwen.js";
 import { createRouter1ModelConfiguration } from "../src/catalog/models/router-1.js";
 import { modelInput } from "./support/fixtures.js";
 import type { GradArtifact, GradArtifacts } from "../src/training/grad.js";
@@ -427,6 +428,53 @@ describe("publishing grad artifacts", () => {
       validated_base_model_revision: pinned,
     });
   });
+
+  // The base names and repositories grad writes for its five training bases
+  // (grad's server/trainer/grad_trainer/models.py), and the commits it pins.
+  it.each([
+    ["Qwen/Qwen3.5-0.8B", "2fc06364715b967f1860aea9cf38778875588b17"],
+    ["Qwen/Qwen3.5-2B", "15852e8c16360a2fea060d615a32b45270f8a8fc"],
+    ["Qwen/Qwen3.5-4B", "851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a"],
+    ["Qwen/Qwen3.5-9B", "c202236235762e1c871ad0ccb60c8ee5ba337b9a"],
+    ["Qwen/Qwen3.8-27B", "37561816e66b5b9153b1b64c10968c18c1e6f4a0"],
+  ])(
+    "publishes a LoRA on grad's %s without GRAD_SERVING_BASES",
+    async (id, revision) => {
+      const { member, publisher, add } = await setup();
+      // Publishing needs the base's catalog row, whatever its status.
+      await createCatalogService(db.database).upsertModel(
+        createQwenModelConfigurations().find((model) => model.id === id)!,
+      );
+      const base_model = id.toLowerCase();
+      const trained = (revision: string | null) =>
+        add(
+          loraManifest(32, {
+            base_model,
+            base_model_repo: id,
+            base_model_revision: revision,
+          }),
+          { base_model },
+        );
+
+      const { task, version } = await publisher.publish(
+        member.userId,
+        member.workspaceId,
+        { artifact: trained(revision).id },
+      );
+      expect(task.baseModelId).toBe(id);
+      expect(version.adapter).toMatchObject({
+        base_model_revision: revision,
+        validated_base_model_revision: revision,
+      });
+
+      for (const other of ["f".repeat(40), null])
+        await expect(
+          publisher.publish(member.userId, member.workspaceId, {
+            artifact: trained(other).id,
+          }),
+        ).rejects.toMatchObject({ code: "base_revision_mismatch" });
+    },
+  );
 
   it("publishes into a named model and keeps an unqualified version unavailable", async () => {
     const qualify = vi.fn<AdapterQualifier>(async () => {

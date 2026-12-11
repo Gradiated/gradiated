@@ -68,6 +68,16 @@ type ListedModelRecord = ModelRecord & {
 const isListedModel = (record: ModelRecord): record is ListedModelRecord =>
   record.status !== "retired" && !isLegacyModelId(record.id);
 
+// Catalog clients offer every model that lists "serving", so a training base
+// lists it only once it is sold.
+const listedUses = (record: ListedModelRecord) => {
+  const uses = modelSupportedUses(record.id);
+
+  return record.status === "unavailable" && uses.includes("training")
+    ? uses.filter((use) => use !== "serving")
+    : [...uses];
+};
+
 const modelResponse = (record: ListedModelRecord): Model => ({
   id: record.id,
   name: record.name,
@@ -75,7 +85,7 @@ const modelResponse = (record: ListedModelRecord): Model => ({
   properties: {
     ...record.properties,
     type: record.type,
-    supported_uses: [...modelSupportedUses(record.id)],
+    supported_uses: listedUses(record),
     requires_approval: record.requiresCyberAccess,
   },
   icon: catalogModel(record.id)?.icon ?? null,

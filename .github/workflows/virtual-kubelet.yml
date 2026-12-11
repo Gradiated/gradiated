@@ -58,22 +58,6 @@ jobs:
         with:
           go-version-file: tools/virtual-kubelet/go.mod
           cache-dependency-path: tools/virtual-kubelet/go.sum
-      # First, so a Dockerfile and go.mod that disagree fail within about a minute.
-      # An image older than go.mod fails at docker build (the golang image sets
-      # GOTOOLCHAIN=local); a newer one fails the check.
-      - run: docker build -t gpu-controller:ci tools/virtual-kubelet
-      - name: Check the image builds with the Go that CI tests with
-        working-directory: tools/virtual-kubelet
-        shell: bash
-        run: |
-          container=$(docker create gpu-controller:ci)
-          trap 'docker rm "$container" > /dev/null' EXIT
-          docker cp "$container:/gpu-controller" "$RUNNER_TEMP/gpu-controller"
-          built=$(go version "$RUNNER_TEMP/gpu-controller" | awk '{ print $2 }')
-          [ -n "$built" ] || { echo "Can't read the Go version of the image's binary" >&2; exit 1; }
-          tested=$(go env GOVERSION)
-          [ "$built" = "$tested" ] ||
-            { echo "The image builds with $built but CI tests with $tested" >&2; exit 1; }
       - run: go test -race ./... && go vet ./...
         working-directory: tools/virtual-kubelet
       - name: Check reachable Go vulnerabilities
@@ -94,6 +78,39 @@ jobs:
       - run: python3 product/inference/gpu/download_runtime_test.py
       - run: python3 -m unittest discover -s product/inference/host/tests -p 'test_*.py'
       - run: test -z "$(gofmt -l tools/virtual-kubelet/cmd/gpu-controller/*.go)"
+
+  # Beside the tests, so a mismatch fails within about two minutes and a registry
+  # outage doesn't hide test results.
+  controller-image:
+    name: GPU controller image
+    needs: changes
+    if: needs.changes.outputs.relevant == 'true' && fromJSON(needs.changes.outputs.checks).controller
+    runs-on: ubuntu-24.04
+    # Performance target: 3 minutes; the timeout is only a runaway guard.
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6.5.0
+        with:
+          go-version-file: tools/virtual-kubelet/go.mod
+          cache-dependency-path: tools/virtual-kubelet/go.sum
+      # An image older than go.mod fails here (the golang image sets
+      # GOTOOLCHAIN=local); a newer one fails the next step.
+      - run: docker build -t gpu-controller:ci tools/virtual-kubelet
+      - name: Check the image builds with the Go that the tests use
+        working-directory: tools/virtual-kubelet
+        shell: bash
+        run: |
+          container=$(docker create gpu-controller:ci)
+          trap 'docker rm "$container" > /dev/null' EXIT
+          docker cp "$container:/gpu-controller" "$RUNNER_TEMP/gpu-controller"
+          built=$(go version "$RUNNER_TEMP/gpu-controller")
+          built=${built##*: }
+          built=${built%% *}
+          [ -n "$built" ] || { echo "Can't read the Go version of the image's binary" >&2; exit 1; }
+          tested=$(go env GOVERSION)
+          [ "$built" = "$tested" ] ||
+            { echo "The image builds with $built but CI tests with $tested" >&2; exit 1; }
 
   image:
     name: GPU base image
@@ -149,7 +166,7 @@ jobs:
   passed:
     name: GPU controller and manifests passed
     if: always()
-    needs: [changes, test, image, rejoin]
+    needs: [changes, test, controller-image, image, rejoin]
     runs-on: ubuntu-latest
     steps:
       - name: Fail when a required job failed

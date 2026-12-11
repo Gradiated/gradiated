@@ -58,6 +58,22 @@ jobs:
         with:
           go-version-file: tools/virtual-kubelet/go.mod
           cache-dependency-path: tools/virtual-kubelet/go.sum
+      # First, so a Dockerfile and go.mod that disagree fail within about a minute.
+      # An image older than go.mod fails at docker build (the golang image sets
+      # GOTOOLCHAIN=local); a newer one fails the check.
+      - run: docker build -t gpu-controller:ci tools/virtual-kubelet
+      - name: Check the image builds with the Go that CI tests with
+        working-directory: tools/virtual-kubelet
+        shell: bash
+        run: |
+          container=$(docker create gpu-controller:ci)
+          trap 'docker rm "$container" > /dev/null' EXIT
+          docker cp "$container:/gpu-controller" "$RUNNER_TEMP/gpu-controller"
+          built=$(go version "$RUNNER_TEMP/gpu-controller" | awk '{ print $2 }')
+          [ -n "$built" ] || { echo "Can't read the Go version of the image's binary" >&2; exit 1; }
+          tested=$(go env GOVERSION)
+          [ "$built" = "$tested" ] ||
+            { echo "The image builds with $built but CI tests with $tested" >&2; exit 1; }
       - run: go test -race ./... && go vet ./...
         working-directory: tools/virtual-kubelet
       - name: Check reachable Go vulnerabilities
@@ -78,16 +94,6 @@ jobs:
       - run: python3 product/inference/gpu/download_runtime_test.py
       - run: python3 -m unittest discover -s product/inference/host/tests -p 'test_*.py'
       - run: test -z "$(gofmt -l tools/virtual-kubelet/cmd/gpu-controller/*.go)"
-      - run: docker build -t gpu-controller:ci tools/virtual-kubelet
-      - name: Check the image builds with the Go that CI tests with
-        run: |
-          container=$(docker create gpu-controller:ci)
-          docker cp "$container:/gpu-controller" "$RUNNER_TEMP/gpu-controller"
-          docker rm "$container" > /dev/null
-          built=$(go version "$RUNNER_TEMP/gpu-controller" | awk '{ print $2 }')
-          tested=$(go env GOVERSION)
-          [ "$built" = "$tested" ] ||
-            { echo "The image builds with $built but CI tests with $tested" >&2; exit 1; }
 
   image:
     name: GPU base image

@@ -147,6 +147,7 @@ func TestAnAwsHostIsLabelledWithItsProviderAndZone(t *testing.T) {
 func slottedHostObject(id string, gpus int64, slots any) *unstructured.Unstructured {
 	object := gpuHostObject(id, gpus)
 	object.Object["spec"].(map[string]any)["inventory"].(map[string]any)["gpuSlots"] = slots
+	object.Object["spec"].(map[string]any)["extraTaints"] = []any{map[string]any{"key": reservedTaint, "value": "qwen-small", "effect": "NoSchedule"}}
 	return object
 }
 
@@ -196,6 +197,8 @@ func TestAnInvalidGpuHostIsSkippedNotTheWholeFleet(t *testing.T) {
 	misnamed.SetName("gpu-other")
 	unknown := gpuHostObject(first, 4)
 	unknown.Object["spec"].(map[string]any)["provider"].(map[string]any)["name"] = "elsewhere"
+	unreserved := slottedHostObject(first, 1, int64(4))
+	delete(unreserved.Object["spec"].(map[string]any), "extraTaints")
 	for name, object := range map[string]*unstructured.Unstructured{
 		"misnamed":         misnamed,
 		"too many GPU":     gpuHostObject(first, 9),
@@ -203,6 +206,7 @@ func TestAnInvalidGpuHostIsSkippedNotTheWholeFleet(t *testing.T) {
 		"unknown provider": unknown,
 		"too many slots":   slottedHostObject(first, 4, int64(9)),
 		"negative slots":   slottedHostObject(first, 4, int64(-1)),
+		"unreserved slots": unreserved,
 	} {
 		hosts, err := listHosts(context.Background(), fleetClient(object, gpuHostObject(second, 8)))
 		if err != nil || len(hosts) != 1 || hosts[0].InstanceID != second {

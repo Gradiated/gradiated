@@ -755,12 +755,20 @@ class HostAgentTest(unittest.TestCase):
     @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
     def test_gpu_locks_admit_shared_holders_together_and_an_exclusive_one_alone(self):
         path = self.root / 'gpu-lock'
-        def claim(shared):
+        waiting = patch.object(agent, 'SHARED_GPU_WAIT_SECONDS', 0)
+        waiting.start()
+        self.addCleanup(waiting.stop)
+        def claim(shared, first=True):
             lock = path.open('a')
             self.addCleanup(lock.close)
-            agent.lock_gpu(lock, shared)
+            self.assertEqual(agent.lock_gpu(lock, shared), first)
+            if shared and first:
+                # Until it has checked the GPU, the first shared pod holds it alone.
+                with path.open('a') as other, self.assertRaises(BlockingIOError):
+                    agent.lock_gpu(other, True)
+                agent.share_gpu(lock)
             return lock
-        shared = [claim(True), claim(True)]
+        shared = [claim(True), claim(True, first=False)]
         with self.assertRaises(BlockingIOError):
             claim(False)
         for lock in shared:
@@ -787,7 +795,7 @@ class HostAgentTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, 'shared_gpu'):
                         agent.runtime_profile(config, self.pod)
 
-    def run_task(self, **claim):
+    def run_task(self, alone=True, **claim):
         """Run a pod's task to the point of launching its model, and return what it ran."""
         directory = self.root / 'pods' / self.uid
         directory.mkdir(exist_ok=True)
@@ -803,7 +811,7 @@ class HostAgentTest(unittest.TestCase):
                 patch.object(agent.pwd, 'getpwnam'), patch.object(agent, 'prepare_model_cache'), \
                 patch.object(agent, 'runtime_directory', side_effect=lambda *_: os.open(self.root, os.O_RDONLY)), \
                 patch.object(agent, 'runtime_file', side_effect=lambda *_: (self.root / 'gpu-lock').open('a')), \
-                patch.object(agent, 'lock_gpu', side_effect=lambda _, shared: locks.append(shared)), \
+                patch.object(agent, 'lock_gpu', side_effect=lambda _, shared: locks.append(shared) or alone), \
                 patch.object(agent, 'spawn_user', side_effect=RuntimeError('launched')) as spawn, \
                 patch.object(agent.subprocess, 'run', return_value=SimpleNamespace(stdout='4242\n')) as run:
             try:
@@ -813,11 +821,25 @@ class HostAgentTest(unittest.TestCase):
         return outcome, locks, run.called
 
     @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
-    def test_only_a_shared_task_starts_on_a_gpu_with_other_processes(self):
+    def test_only_a_task_joining_shared_ones_starts_on_a_gpu_with_other_processes(self):
         busy = 'GPU already has a compute process'
         self.assertEqual(self.run_task(), (busy, [False], True))
         self.assertEqual(self.run_task(shared_gpu=False), (busy, [False], True))
-        self.assertEqual(self.run_task(shared_gpu=True), ('launched', [True], False))
+        self.assertEqual(self.run_task(shared_gpu=True), (busy, [True], True))
+        self.assertEqual(self.run_task(shared_gpu=True, alone=False), ('launched', [True], False))
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_a_catalogue_with_invalid_sharing_is_refused_whole(self):
+        self.share_gpus(1)
+        catalogue = {digest: {**profile, 'bundles': {}} for digest, profile in self.config['runtimes'].items()}
+        for changes in ({'shared_gpu': 'true'}, {'shared_gpu': True, 'gpus': 2}):
+            bad = {**catalogue, 'b' * 64: {**catalogue['b' * 64], **changes}}
+            with self.subTest(**changes), self.assertRaisesRegex(ValueError, 'Invalid pinned runtime catalogue'):
+                self.host.configure(bad, 1)
+
+    @unittest.skipUnless(hasattr(agent, 'lock_gpu'), 'the frozen recovery agent predates shared GPUs')
+    def test_ping_reports_that_gpus_can_be_shared(self):
+        self.assertIs(self.request({'operation': 'ping'})['shared_gpu'], True)
 
     @unittest.skipIf("recovery" in Path(agent.__file__).parts, "the frozen recovery agent predates admitted request preservation")
     def test_memory_request_rollout_preserves_reconciliation_and_drain_of_admitted_pods(self):

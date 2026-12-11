@@ -25,6 +25,7 @@ from host_bundle import BASE_ID, host_version, stage_host
 
 REQUEST_DRAIN_SECONDS = 660
 MAX_SHARED_PODS_PER_GPU = 8
+SHARED_GPU_WAIT_SECONDS = 60
 
 ROOT = Path("/var/lib/gradiated-kubelet")
 CONFIG = Path("/etc/gradiated/kubelet.json")
@@ -108,8 +109,36 @@ def gpu_pool(config):
 
 
 def lock_gpu(lock, shared):
-    """Claim a GPU until its task exits: beside other shared pods only, or alone."""
-    fcntl.flock(lock, (fcntl.LOCK_SH if shared else fcntl.LOCK_EX) | fcntl.LOCK_NB)
+    """Claim a GPU until the task exits; return whether no other task holds it.
+
+    An exclusive claim always holds the GPU alone. A shared claim holds it alone
+    until share_gpu if it is the first, and otherwise joins the other shared ones,
+    waiting out a first one that is still checking the GPU.
+    """
+    deadline = time.monotonic() + SHARED_GPU_WAIT_SECONDS
+    while True:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except BlockingIOError:
+            if not shared:
+                raise
+        try:
+            fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            return False
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(.5)
+
+
+def share_gpu(lock):
+    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+
+
+def valid_sharing(profile):
+    shared = profile.get("shared_gpu", False)
+    return type(shared) is bool and not (shared and (profile.get("kind") == "training" or profile.get("gpus") != 1))
 
 
 def runtime_profile(config, pod):
@@ -132,8 +161,7 @@ def runtime_profile(config, pod):
     active_requests = profile.get("active_requests")
     if "active_requests" in profile and (type(active_requests) is not int or not 1 <= active_requests <= 4096):
         raise ValueError("Runtime active_requests must be an integer from 1 to 4096")
-    shared = profile.get("shared_gpu", False)
-    if type(shared) is not bool or shared and (profile.get("kind") == "training" or profile.get("gpus") != 1):
+    if not valid_sharing(profile):
         raise ValueError("Runtime shared_gpu must be a boolean, true only for a one-GPU model")
     if profile.get("kind") == "training":
         recipe = json.loads(pod["metadata"].get("annotations", {}).get("gradiated.com/training-recipe", "{}"))
@@ -453,17 +481,20 @@ def task(uid, stopping):
             # image created it as root.
             lock_directory = runtime_directory(runtime_user, ".cache", "gradiated", "gpu-locks")
             stack.callback(os.close, lock_directory)
+            shared = state.get("shared_gpu", False)
             for device in sorted(devices):
                 gpu_lock = stack.enter_context(runtime_file(runtime_user, lock_directory, device))
-                lock_gpu(gpu_lock, state.get("shared_gpu", False))
-            # A shared pod skips this: the host is a container, where nvidia-smi's
-            # host PIDs cannot tell another shared pod's process from a stray one.
-            active = "" if state.get("shared_gpu") else subprocess.run(
+                alone = lock_gpu(gpu_lock, shared)
+            # A pod joining others on a shared GPU skips this: the host is a container,
+            # where nvidia-smi's host PIDs cannot tell their processes from a stray one.
+            active = "" if shared and not alone else subprocess.run(
                 ["nvidia-smi", f"--id={','.join(devices)}", "--query-compute-apps=pid", "--format=csv,noheader"],
                 capture_output=True, text=True, check=True, timeout=10,
             ).stdout.strip()
             if active and active != "No running processes found":
                 raise ValueError("GPU already has a compute process")
+            if shared and alone:
+                share_gpu(gpu_lock)
             launcher = host_tool("runtime-launch")
             if not launcher.is_file():launcher = bundle / "runtime-launch"
             model = spawn_user("runtime", [str(launcher), str(bundle)],
@@ -794,6 +825,8 @@ class Agent:
                 raise ValueError('Invalid pinned runtime catalogue')
             if profile.get('environment', {}).get('HOST_IDENTITY_FILE'):
                 raise ValueError('Legacy host credentials are not supported')
+            if not valid_sharing(profile):
+                raise ValueError('Invalid pinned runtime catalogue')
             bundles = profile.get('bundles')
             if not isinstance(bundles, dict) or not all(isinstance(bundle, str) and re.fullmatch('[0-9a-f]{64}', bundle) for bundle in bundles.values()):
                 raise ValueError('Invalid pinned runtime catalogue')
@@ -853,7 +886,8 @@ class Agent:
             fence = json.loads(fence_file.read_text()) if fence_file.exists() else {'epoch': 0}
             operation = body['operation']
             if operation == 'ping':
-                return {'instance_id': self.config['instance_id'], 'epoch': fence['epoch'], **host_version(self.root)}
+                return {'instance_id': self.config['instance_id'], 'epoch': fence['epoch'],
+                        'shared_gpu': True, **host_version(self.root)}
             if operation == 'fence':
                 return {'epoch': fence['epoch']}
             if operation == 'claim':

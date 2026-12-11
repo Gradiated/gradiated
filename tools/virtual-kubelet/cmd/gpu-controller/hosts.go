@@ -24,6 +24,7 @@ var gpuHosts = schema.GroupVersionResource{Group: "fleet.gradiated.com", Version
 const (
 	faultDomainLabel = "gradiated.com/fault-domain"
 	providerLabel    = "gradiated.com/provider"
+	reservedTaint    = "gradiated.com/reserved"
 )
 
 // Node label values the GpuHost CRD admits for spec.provider.name.
@@ -61,10 +62,23 @@ func validateHost(h host) error {
 	if h.GPUSlots < 0 || h.GPUSlots > 8 {
 		return fmt.Errorf("host %s has invalid GPU slots", h.InstanceID)
 	}
+	if h.GPUSlots > 1 && !h.reserved() {
+		return fmt.Errorf("host %s offers several GPU slots, so it needs a %s reservation to keep other pods off", h.InstanceID, reservedTaint)
+	}
 	if !providers[h.Provider] {
 		return fmt.Errorf("host %s has unknown provider %q", h.InstanceID, h.Provider)
 	}
 	return validateExtraTaints(h.ExtraTaints)
+}
+
+// reserved reports whether only pods that name the host's reservation run on it.
+func (h host) reserved() bool {
+	for _, taint := range h.ExtraTaints {
+		if taint.Key == reservedTaint {
+			return true
+		}
+	}
+	return false
 }
 
 func hostFromObject(object map[string]any) (host, error) {

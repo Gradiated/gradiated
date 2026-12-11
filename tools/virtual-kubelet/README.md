@@ -47,10 +47,13 @@ neither kind can start on the other's GPU, even after an agent restart. A pod
 keeps the claim it was admitted with; changing `shared_gpu` affects new pods.
 
 - **Nothing limits GPU memory.** Each runtime must bound its own.
-- **The check for other compute processes is skipped for shared pods.** Hosts are
-  containers, where `nvidia-smi` cannot tell another pod's process from a stray.
-- **Reserve a host with `gpuSlots` above 1.** Kubernetes cannot see claims, so it
-  could place an exclusive pod there, which the host then rejects.
+- **Only the first pod on a shared GPU checks it for stray compute processes.**
+  Hosts are containers, where `nvidia-smi` cannot tell another pod's process
+  from a stray one, so a pod that joins others skips the check.
+- **A host with `gpuSlots` above 1 must carry a `gradiated.com/reserved` taint.**
+  Kubernetes cannot see claims, so an exclusive pod could otherwise be placed
+  there. The controller skips a host without one, and keeps the node not ready
+  until its agent can share GPUs.
 
 `product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. The
 agent accepts one runtime container per pod and rejects commands, environment

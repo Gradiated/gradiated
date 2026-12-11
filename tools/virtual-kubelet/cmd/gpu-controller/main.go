@@ -344,12 +344,17 @@ func (p *provider) NotifyPods(ctx context.Context, callback func(*v1.Pod)) {
 func (p *provider) Ping(ctx context.Context) error {
 	var result struct {
 		InstanceID string `json:"instance_id"`
+		SharedGPU  bool   `json:"shared_gpu"`
 	}
 	if err := p.call(ctx, "ping", "", nil, &result); err != nil {
 		return err
 	}
 	if result.InstanceID != p.host.InstanceID {
 		return fmt.Errorf("host identity mismatch")
+	}
+	// An older agent would record a shared pod's GPU claim as exclusive.
+	if p.host.GPUSlots > 1 && !result.SharedGPU {
+		return fmt.Errorf("the host's agent cannot share GPUs yet")
 	}
 	return nil
 }

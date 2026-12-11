@@ -277,9 +277,8 @@ def rollout(name, pool, runtimes):
         # still routes only pods that pass their own SDK qualification.
         steps = []
     elastic = pool.get('elastic', False)
-    selector = {'nvidia.com/gpu.product': pool['gpu']}
-    if not elastic:
-        selector['gradiated.com/provider'] = pool.get('provider', 'runpod')
+    selector = {} if elastic else {'gradiated.com/provider': pool.get('provider', 'runpod')}
+    selector['nvidia.com/gpu.product'] = pool['gpu']
     if 'gpu_count' in pool:
         if not count(pool['gpu_count'], 1):
             raise ValueError('gpu_count must be a positive integer')

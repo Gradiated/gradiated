@@ -41,12 +41,15 @@ const tailscalePeerName = (rawUrl: string): string | null => {
  * - Token and claim deadline are stored on persistent disk (/var/lib/grad,
  *   mode 0400, UID 10001) so a VM reboot does not break grad-trainer.service.
  * - Base model weights and compiled GPU kernel caches (Triton, vLLM,
- *   FlashInfer) are cached on local NVMe/SSD (/var/cache/grad-models) and
- *   populated on-demand if missing; never baked with customer data.
- *   Persisting TRITON_CACHE_DIR here avoids ~2 min cold fla-core kernel
- *   recompilation on every GRAD_MAX_JOBS=1 container restart for Qwen3.5+.
- * - Job scratch lives in /var/tmp/grad-scratch and is wiped after every job
- *   via GRAD_MAX_JOBS=1 + --rm container + wrapper EXIT trap.
+ *   FlashInfer, TorchInductor) are cached on local NVMe/SSD
+ *   (/var/cache/grad-models) and populated on-demand if missing; never baked
+ *   with customer data. grad-trainer executes only Gradiated's pinned trainer
+ *   code on catalog models (never untrusted tenant code). Persisting
+ *   TRITON_CACHE_DIR here avoids ~2 min cold fla-core kernel recompilation on
+ *   every GRAD_MAX_JOBS=1 container restart for Qwen3.5+.
+ * - Customer job scratch (datasets, checkpoints, temp files) lives in
+ *   /var/tmp/grad-scratch and is wiped after every job via GRAD_MAX_JOBS=1 +
+ *   --rm container + wrapper EXIT trap.
  */
 export const renderCloudInit = (input: CloudInitInput): string => {
   const kinds = input.workerKinds.join(",");
@@ -160,8 +163,8 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     '    mount "$NVME_DEV" /var/cache/grad-models',
     "  fi",
     "fi",
-    "install -d -m 0755 /var/cache/grad-models/triton /var/cache/grad-models/vllm /var/cache/grad-models/flashinfer",
-    "chown -R 10001:10001 /var/cache/grad-models || chmod 0777 /var/cache/grad-models",
+    "install -d -m 0755 /var/cache/grad-models/triton /var/cache/grad-models/vllm /var/cache/grad-models/flashinfer /var/cache/grad-models/inductor",
+    "chown -R 10001:10001 /var/cache/grad-models || chmod -R a+rwX /var/cache/grad-models",
     "",
     "# 6. Pull pinned grad-trainer GPU image only if not already baked into the image",
     `if ! docker image inspect ${shellQuote(input.trainerImage)} >/dev/null 2>&1; then`,
@@ -194,7 +197,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     'if [ -n "$HF_EP" ]; then',
     '  HF_ARGS+=(-e "HF_ENDPOINT=${HF_EP}")',
     "fi",
-    "install -d -m 0755 -o 10001 -g 10001 /var/cache/grad-models/triton /var/cache/grad-models/vllm /var/cache/grad-models/flashinfer || true",
+    "install -d -m 0755 -o 10001 -g 10001 /var/cache/grad-models/triton /var/cache/grad-models/vllm /var/cache/grad-models/flashinfer /var/cache/grad-models/inductor",
     "docker run --rm --gpus all --ipc=host --network=host --shm-size=32g \\",
     '  -e "GRAD_SERVER_URL=${SERVER_URL}" \\',
     `  -e GRAD_WORKER_ID=${shellQuote(input.workerId)} \\`,
@@ -206,7 +209,8 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "  -e HF_HOME=/var/cache/grad-models \\",
     "  -e TRITON_CACHE_DIR=/var/cache/grad-models/triton \\",
     "  -e VLLM_CACHE_ROOT=/var/cache/grad-models/vllm \\",
-    "  -e FLASHINFER_WORKSPACE_DIR=/var/cache/grad-models/flashinfer \\",
+    "  -e FLASHINFER_WORKSPACE_BASE=/var/cache/grad-models/flashinfer \\",
+    "  -e TORCHINDUCTOR_CACHE_DIR=/var/cache/grad-models/inductor \\",
     "  -e TMPDIR=/var/tmp/grad-scratch \\",
     '  "${HF_ARGS[@]}" \\',
     ...(input.modelsMirror

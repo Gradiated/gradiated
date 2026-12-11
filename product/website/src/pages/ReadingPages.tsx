@@ -44,7 +44,7 @@ export const ArticleReadingPage = ({
       article.status === "draft" ? undefined : displayDate(article.publishedAt),
     bylineDateTime:
       article.status === "draft" ? undefined : article.publishedAt,
-    lede: article.lede ?? article.description,
+    lede: article.description,
     readingMinutes: article.readingMinutes,
     title: article.title,
   };

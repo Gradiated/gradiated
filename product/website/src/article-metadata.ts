@@ -16,8 +16,6 @@ const schema = z
   .object({
     title: z.string().trim().min(1),
     description: z.string().trim().min(1).optional(),
-    /* The hero's lede when it should differ from the description. */
-    lede: z.string().trim().min(1).optional(),
     author: z.string().trim().min(1),
     authorDisplayName: z.string().trim().min(1).optional(),
     authorTitle: z.string().trim().min(1).optional(),

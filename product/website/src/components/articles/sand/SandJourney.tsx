@@ -1,5 +1,6 @@
 import { memo, useMemo, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
+import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
 import article, {
@@ -20,8 +21,13 @@ const SandMarkup = memo(
   ),
 );
 
-// The intro's title and lede are in the page's hero.
-const body = article.slice(article.indexOf("</header>") + "</header>".length);
+const introductionEnd = article.indexOf("</header>") + "</header>".length;
+// Its paragraphs only: the title is in the hero, and the header's own
+// layout rules belong to the old opening.
+const introduction = article
+  .slice(0, introductionEnd)
+  .replace(/<\/?header[^>]*>/g, "");
+const body = article.slice(introductionEnd);
 const chapters = [
   { id: "sand-introduction", label: "Introduction" },
   ...contents,
@@ -98,7 +104,11 @@ export const SandJourney = ({
           ))}
         </SectionFab>
         <div className="sand-main">
-          <div id="sand-introduction">{hero?.()}</div>
+          <div id="sand-introduction">
+            {hero?.(
+              <ArticleOpening className="gr-prose" html={introduction} />,
+            )}
+          </div>
           <div className="post">
             <div className="stage-col">
               <SandStage />

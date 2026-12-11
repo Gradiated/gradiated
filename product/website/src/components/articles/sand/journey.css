@@ -272,10 +272,10 @@
   box-decoration-break: clone;
 }
 
+/* Each step's text starts at its top and is followed by the same gap, so the
+   steps keep an even rhythm whatever their length. */
 .sand-journey .scene-text {
-  min-height: 78vh;
-  display: grid;
-  align-content: center;
+  padding-block: 0 50vh;
   opacity: 0.28;
   transition: opacity 0.5s ease;
 }
@@ -284,18 +284,13 @@
   opacity: 1;
 }
 
-/* The first scene follows the hero, so it starts at the top. */
-.sand-journey .scene-text:first-child {
-  align-content: start;
-}
-
 .sand-journey .scene-text h2 {
   font-family: var(--font-title);
   font-size: var(--text-section);
   font-weight: var(--weight-heading);
   letter-spacing: -0.01em;
   line-height: 1.1;
-  margin: 0 0 1rem;
+  margin: 0;
 }
 
 .sand-journey .scene-text h3 {
@@ -304,7 +299,7 @@
   font-weight: var(--weight-heading);
   letter-spacing: -0.01em;
   line-height: 1.25;
-  margin: 0 0 1rem;
+  margin: 0;
 }
 
 .sand-journey .scene-text p {
@@ -426,7 +421,7 @@
   }
 
   .sand-journey .scene-text {
-    min-height: 56vh;
+    padding-block-end: 40vh;
   }
 }
 
@@ -449,7 +444,13 @@
 }
 
 .sand-journey {
-  padding: calc(var(--nav-h) + 3 * var(--u)) var(--u) 0;
+  padding: calc(2.5 * var(--u)) var(--u) 0;
+}
+
+@media (max-width: 60rem) {
+  .sand-journey {
+    padding-top: calc(1.5 * var(--u));
+  }
 }
 
 /* RELAUNCH: the contents moved into the site rail (doc mode); the
@@ -597,14 +598,8 @@ html:has(.sand-journey) {
   fill: rgba(238, 220, 167, 0.5);
   stroke: none;
 }
-.sand-journey
-  .scene-text:not([data-scene="quartz"]):not([data-scene="ingot"]):not(
-    [data-scene="wafer"]
-  ) {
-  padding-block: 10vh;
-}
-.sand-journey .scene-text > p + p {
-  margin-top: 1rem;
+.sand-journey .scene-text > * + p {
+  margin-top: 1.1em;
 }
 
 .sand-journey #d2 .timing-paper {

@@ -364,14 +364,14 @@ it("offers the router runtime's base gradiated/router-1 and retires gradiated/ro
   ).toBe("retired");
 });
 
-it("prices grad's training bases for serving before they launch", () => {
+it("serves grad's training bases", () => {
   const qwen = catalogModels.filter((model) => model.id.startsWith("Qwen/"));
 
   expect(qwen.map((model) => model.id)).toEqual(
     TRAINING_BASE_MODELS.map((model) => model.id),
   );
   for (const model of qwen) {
-    expect(model.status).toBe("unavailable");
+    expect(model.status).toBe("available");
     expect(modelSupportedUses(model.id)).toEqual(["training", "serving"]);
     expect(model.properties).toMatchObject({
       hugging_face_id: model.id,

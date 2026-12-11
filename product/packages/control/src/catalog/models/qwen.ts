@@ -31,7 +31,7 @@ const qwenModel = ({
     // in lowercase.
     aliases: [id.toLowerCase()],
     name: modelDisplayName(id),
-    status: "unavailable",
+    status: "available",
     type: "chat",
     openrouterModelId: null,
     properties: {

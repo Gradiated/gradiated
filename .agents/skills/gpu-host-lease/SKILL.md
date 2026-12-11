@@ -25,8 +25,8 @@ described in [Leasing a host](../../../tools/virtual-kubelet/README.md#leasing-a
 3. `gradctl gpu lease wait <instance> --holder <the same holder>`
    until it prints `leased`; it fails if someone else holds the host.
    Draining can take as long as the host's models take to start elsewhere. If it
-   reports `Lease failed`, the reason says why (no room for its replicas, a
-   training job, or a refused host). The operator does not retry and removes
+   reports `Lease failed`, the reason says why (no room for its replicas
+   or a refused host). The operator does not retry and removes
    the request; pick another host, or run `acquire` again later. Do not cordon,
    drain or delete pods yourself to make room.
 

@@ -143,14 +143,14 @@ func TestDeletionReleasesKubernetesPodOnlyAfterHostCleanup(t *testing.T) {
 	}
 }
 
-func TestTransientProviderFailureKeepsTrainingJobPending(t *testing.T) {
-	original := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "training", Namespace: "gpu-inference", UID: types.UID("training-uid")}}
+func TestTransientProviderFailureKeepsPodPending(t *testing.T) {
+	original := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "runtime", Namespace: "gpu-inference", UID: types.UID("runtime-uid")}}
 	client := fake.NewSimpleClientset(original)
 	failed := original.DeepCopy()
 	failed.Status = v1.PodStatus{Phase: v1.PodFailed, Reason: "ProviderFailed", Message: "host temporarily unavailable: operation create returned 503"}
 	result, err := (statusClient{client.CoreV1()}).Pods("gpu-inference").UpdateStatus(context.Background(), failed, metav1.UpdateOptions{})
 	if err != nil || result.Status.Phase != v1.PodPending {
-		t.Fatalf("transient staging failure completed Job: %v", err)
+		t.Fatalf("transient staging failure failed the pod: %v", err)
 	}
 	failed.Status.Message = "host operation create returned 422"
 	result, err = (statusClient{client.CoreV1()}).Pods("gpu-inference").UpdateStatus(context.Background(), failed, metav1.UpdateOptions{})
@@ -171,7 +171,7 @@ func TestCreationStartsCatalogueStagingBeforeRequestingRuntime(t *testing.T) {
 	})
 	p.host.Runtimes = json.RawMessage(`{"pinned":{}}`)
 	store := cache.NewIndexer(cache.MetaNamespaceKeyFunc, cache.Indexers{cache.NamespaceIndex: cache.MetaNamespaceIndexFunc})
-	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "training", Namespace: "gpu-inference", UID: types.UID("uid")}, Spec: v1.PodSpec{Containers: []v1.Container{{Name: "runtime", Image: "training"}}}}
+	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "runtime", Namespace: "gpu-inference", UID: types.UID("uid")}, Spec: v1.PodSpec{Containers: []v1.Container{{Name: "runtime", Image: "model"}}}}
 	if err := store.Add(pod); err != nil {
 		t.Fatal(err)
 	}
@@ -184,7 +184,7 @@ func TestCreationStartsCatalogueStagingBeforeRequestingRuntime(t *testing.T) {
 	}
 }
 
-func TestExitedServingTaskWaitsForRecoveryButTrainingFails(t *testing.T) {
+func TestExitedTaskWaitsForRecoveryUnlessItsPodNeverRestarts(t *testing.T) {
 	p := testProvider(t, func(w http.ResponseWriter, r *http.Request) { w.Write([]byte(`{"running":false,"ready":false}`)) })
 	pod := &v1.Pod{ObjectMeta: metav1.ObjectMeta{Name: "runtime", Namespace: "gpu-inference", UID: types.UID("uid")}, Spec: v1.PodSpec{RestartPolicy: v1.RestartPolicyAlways}}
 	p.pods["gpu-inference/runtime"] = pod
@@ -195,7 +195,7 @@ func TestExitedServingTaskWaitsForRecoveryButTrainingFails(t *testing.T) {
 	pod.Spec.RestartPolicy = v1.RestartPolicyNever
 	status, err = p.GetPodStatus(context.Background(), pod.Namespace, pod.Name)
 	if err != nil || status.Phase != v1.PodFailed {
-		t.Fatalf("training failure would be retried: %v %v", status, err)
+		t.Fatalf("a pod that never restarts would be retried: %v %v", status, err)
 	}
 }
 

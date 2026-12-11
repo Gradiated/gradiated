@@ -442,12 +442,12 @@ describe("rolling re-image", () => {
       [{ name: "kev", gpus: 1, replicas: 1 }],
     );
     fleet.place("kev", FIRST);
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
     await run(fleet, pinned, () => rollout(fleet, FIRST)?.result === "Blocked");
 
     // Pods come and go on the spare, but no GPU is freed.
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     const events = await run(fleet, pinned, () => false, {}, 60);
     expect(started(events)).toEqual([]);
     expect(rollout(fleet, FIRST)).toMatchObject({
@@ -678,7 +678,7 @@ describe("rolling re-image", () => {
         fleet.kube.objects.delete(`${PODS}/${pod.metadata.name}`);
     };
     const waits: number[] = [];
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     for (let block = 1; block <= 3; block++) {
       await run(
         fleet,
@@ -694,7 +694,7 @@ describe("rolling re-image", () => {
         () => rollout(fleet, FIRST)?.result === "Running",
       );
       waits.push(fleet.now().getTime() - blockedAt);
-      fleet.placeTraining(SPARE);
+      fleet.placeBarePod(SPARE);
     }
 
     expect(waits.map((wait) => Math.floor(wait / 60_000))).toEqual([5, 10, 20]);
@@ -818,9 +818,9 @@ describe("rolling re-image", () => {
     };
   };
 
-  it("blocks when a training job binds to the host while it is cordoned", async () => {
+  it("blocks when a bare GPU pod binds to the host while it is cordoned", async () => {
     const fleet = kevFleet();
-    const cluster = bindDuringCordon(fleet, () => fleet.placeTraining(SPARE));
+    const cluster = bindDuringCordon(fleet, () => fleet.placeBarePod(SPARE));
 
     await run(
       fleet,
@@ -830,7 +830,7 @@ describe("rolling re-image", () => {
     );
 
     expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
+      "A GPU pod that is not a model replica runs on the host",
     );
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
@@ -867,23 +867,23 @@ describe("rolling re-image", () => {
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
 
-  it("blocks when a training job binds to the host after the cordon, before the wipe", async () => {
+  it("blocks when a bare GPU pod binds to the host after the cordon, before the wipe", async () => {
     const fleet = kevFleet();
     const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
     await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Reimage");
 
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
 
     expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
+      "A GPU pod that is not a model replica runs on the host",
     );
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
 
-  it("never re-images a host running a training job, and still rolls the rest", async () => {
+  it("never re-images a host running a bare GPU pod, and still rolls the rest", async () => {
     const fleet = kevFleet();
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
 
     await run(fleet, pins(NEW_IMAGE, NEW_BUNDLE), () =>
       [FIRST, SECOND].every((id) => rollout(fleet, id)?.result === "Succeeded"),
@@ -891,7 +891,7 @@ describe("rolling re-image", () => {
 
     expect(fleet.sim(SPARE)).toMatchObject({ image: OLD_IMAGE, resets: 0 });
     expect(rollout(fleet, SPARE)).toBeUndefined();
-    expect(fleet.host(SPARE).status?.plan).toContain("training job");
+    expect(fleet.host(SPARE).status?.plan).toContain("not a model replica");
     expect(fleet.violations).toEqual([]);
   });
 });
@@ -910,7 +910,6 @@ describe("pods as the virtual kubelet publishes them", () => {
       namespace: "gpu-inference",
       labels: { "app.kubernetes.io/name": "deepseek" },
       model: "deepseek",
-      training: false,
       node: `gpu-${FIRST}`,
       ready: true,
       terminating: false,
@@ -1193,16 +1192,16 @@ describe("failures between steps", () => {
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
 
-  it("does not cordon a host whose training job started after its rollout did", async () => {
+  it("does not cordon a host whose bare GPU pod started after its rollout did", async () => {
     const fleet = kevFleet();
     const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
     await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Cordon");
 
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
 
     expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
+      "A GPU pod that is not a model replica runs on the host",
     );
     expect(fleet.sim(SPARE).resets).toBe(0);
     expect(fleet.node(SPARE).spec?.unschedulable).toBeFalsy();

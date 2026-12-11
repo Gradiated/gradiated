@@ -38,7 +38,8 @@ export type HostFacts = {
   node?: NodeState;
   // Model pods bound to the host and not terminating.
   servingPods: number;
-  trainingPods: number;
+  // GPU pods bound to the host that no model owns, such as a hand-run Job.
+  otherGpuPods: number;
   // Every pod bound to the host and not terminating.
   pods: number;
 };
@@ -252,11 +253,11 @@ export const planHost = (facts: HostFacts, pins: Pins, now: Date): Plan => {
     const running = runningImage(facts);
     if ("action" in running) return running;
     if (running.image !== pinnedImage(pins, host))
-      return facts.trainingPods
+      return facts.otherGpuPods
         ? {
             action: "wait",
             reason:
-              "A training job runs on the host; it is re-imaged after the job ends",
+              "A GPU pod that is not a model replica runs on the host; it is re-imaged after the pod ends",
           }
         : {
             action: "start",

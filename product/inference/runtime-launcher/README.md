@@ -37,9 +37,9 @@ argument. A failed download or checksum check prevents startup.
 
 The host stages verified bundles under `/var/lib/gradiated-kubelet/bundles/<SHA256>`.
 Pods using the same digest share those executable files; each pod has its own
-scratch directory, training data and LoRA cache. Model processes cannot modify
-the bundle. After processes stop, pod deletion removes training data and adapter
-caches while retaining diagnostic logs.
+scratch directory and LoRA cache. Model processes cannot modify
+the bundle. After processes stop, pod deletion removes the adapter
+cache while retaining diagnostic logs.
 
 The downloader keeps at most four compressed runtime archives under
 `/var/cache/gradiated/runtime-bundles`, owned by `downloader` with mode `0700`.
@@ -167,8 +167,7 @@ worker barrier covers queued requests, uploads and response streams, including
 streams to other allocations sharing that host. If the proxy cannot acknowledge
 withdrawal or its workers cannot be verified, the full remaining timeout applies.
 An agent restart preserves the original drain deadline.
-Training Jobs use their own lease and cancellation protocol without that serving
-drain. Provider resets lose host-local state; do not reset an allocated GPU.
+Provider resets lose host-local state; do not reset an allocated GPU.
 
 ## Verification
 

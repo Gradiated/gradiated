@@ -1,18 +1,4 @@
 {
-  "50f70da3a1daf95b077b0b541ff42af090d9f1c90b8c71ed506690db4e279ee4": {
-    "kind": "training",
-    "bundles": {
-      "ubuntu24-cuda13-amd64-v2": "50f70da3a1daf95b077b0b541ff42af090d9f1c90b8c71ed506690db4e279ee4",
-      "ubuntu24-cuda13-amd64-v3": "41516fa79fe80ee5b828c1ba26e90e5d892fca3ad20ad0fab4978f93b351673e"
-    },
-    "image": "gradiated/training-bundle@sha256:50f70da3a1daf95b077b0b541ff42af090d9f1c90b8c71ed506690db4e279ee4",
-    "model_id": "training",
-    "release": {},
-    "gpus": 1,
-    "cpu": "4",
-    "memory": "64Gi",
-    "startup_timeout": 300
-  },
   "7007251e193889840b1eadd3bf399bbdd8ed8040e7b52c93da54244f61ba6e57": {
     "image": "gradiated/glm-sglang-bundle@sha256:7007251e193889840b1eadd3bf399bbdd8ed8040e7b52c93da54244f61ba6e57",
     "bundles": {

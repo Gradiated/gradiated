@@ -939,7 +939,7 @@ def main():
         ('blocked model pod', 'ReplicaSet', True, '1+0x40', '16m', True),
         ('briefly unschedulable', 'ReplicaSet', True, '1+0x40', '10m', False),
         ('scheduled', 'ReplicaSet', True, '0+0x40', '16m', False),
-        ('training waits for capacity', 'Job', True, '1+0x40', '16m', False),
+        ('pod of a Job', 'Job', True, '1+0x40', '16m', False),
         ('controller pod without GPU', 'ReplicaSet', False, '1+0x40', '16m', False),
     ]:
         inputs = [{'series': f'kube_pod_status_unschedulable{{{pod}}}', 'values': unschedulable},

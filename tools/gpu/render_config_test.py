@@ -77,7 +77,7 @@ class RenderTests(unittest.TestCase):
         base = json.loads((renderer.GPU / 'pins.json').read_text())['hostBundle']['baseId']
         renderer.validate_bundles(runtimes, base)
         release = next(iter(runtimes))
-        for bundles, message in (({key: value for key, value in runtimes[release]['bundles'].items() if key != base}, 'no bundle for the pinned base'),
+        for bundles, message in (({'older-base': 'a' * 64}, 'no bundle for the pinned base'),
                                  ({base: '../escape'}, 'needs a bundles map'), (None, 'needs a bundles map'), ({}, 'needs a bundles map')):
             with self.subTest(bundles=bundles), self.assertRaisesRegex(ValueError, message):
                 renderer.validate_bundles({**runtimes, release: {**runtimes[release], 'bundles': bundles}}, base)
@@ -489,16 +489,12 @@ class RenderTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'two models'):
             renderer.plan(two, catalogue, [])
 
-    def test_a_pool_cannot_serve_another_public_model_or_train(self):
-        catalogue = {'other': {'model_id': 'test/other', 'active_requests': 1, 'release': {}},
-                     'training': {'model_id': 'training', 'kind': 'training', 'release': {}}}
+    def test_a_pool_cannot_serve_another_public_model(self):
+        catalogue = {'other': {'model_id': 'test/other', 'active_requests': 1, 'release': {}}}
         models = {'test/other': {'min_slots': 0, 'pools': {'other': {'runtime': 'other', 'max_replicas': 0}}}}
         with self.assertRaisesRegex(ValueError, 'another public model'):
             renderer.plan({**models, 'test/model': {'min_slots': 0, 'pools': {
                 'pool': {'runtime': 'other', 'max_replicas': 1}}}}, catalogue, [])
-        with self.assertRaisesRegex(ValueError, 'training runtime'):
-            renderer.plan({'test/model': {'min_slots': 0, 'pools': {
-                'pool': {'runtime': 'training', 'max_replicas': 1}}}}, catalogue, [])
 
     def test_systemone_models_keep_capacity_because_openrouter_cannot_serve_them(self):
         pool = {'pool': {'runtime': 'kev', 'slots': 1, 'max_replicas': 1}}
@@ -588,7 +584,7 @@ class RenderTests(unittest.TestCase):
         self.assertNotIn('schedulerName', spec)
         self.assertNotIn('preferredDuringSchedulingIgnoredDuringExecution', spec['affinity']['nodeAffinity'])
         with self.assertRaisesRegex(ValueError, 'reserved for'):
-            self.synthetic({'kimi': {**pool, 'reservation': 'training'}}, hosts=hosts, kimi={'active_requests': 5})
+            self.synthetic({'kimi': {**pool, 'reservation': 'other'}}, hosts=hosts, kimi={'active_requests': 5})
         # An unreserved pool neither tolerates reservations nor names hosts.
         plain, _ = self.synthetic({'plain': {k: v for k, v in pool.items() if k != 'reservation'}}, hosts=hosts,
                                   kimi={'active_requests': 5})
@@ -660,7 +656,6 @@ class RenderTests(unittest.TestCase):
         for host in hosts:
             for taint in host.get('extra_taints', []):
                 reserved.setdefault((taint['key'], taint['value']), []).append(host['instance_id'])
-        # No host is held for training: it runs on shared capacity, preemptible by models.
         self.assertEqual(reserved, {
             ('gradiated.com/reserved', 'kimi-k31'): ['01a0fbf7-5276-700b-903b-7e04da150ed6'],
             ('gradiated.com/reserved', 'linden-us'): ['01a1f438-b779-71cd-ac20-ccaeb04496e6'],

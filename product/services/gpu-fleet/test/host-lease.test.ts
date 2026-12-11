@@ -382,14 +382,18 @@ describe("host leases", () => {
     expect(fleet.violations).toEqual([]);
   });
 
-  it("fails a lease while a training job runs, then leases the host on a new request", async () => {
+  it("fails a lease while a bare GPU pod runs, then leases the host on a new request", async () => {
     const fleet = kevFleet();
-    const job = fleet.placeTraining(SPARE);
+    const job = fleet.placeBarePod(SPARE);
     fleet.annotateLease(SPARE, request(fleet));
 
     await run(fleet, CURRENT, failed(fleet, SPARE));
 
-    expectEnded(fleet, SPARE, "A training job runs on the host");
+    expectEnded(
+      fleet,
+      SPARE,
+      "A GPU pod that is not a model replica runs on the host",
+    );
     expectInPool(fleet, SPARE);
 
     fleet.kube.objects.delete(`${PODS}/${job}`);
@@ -401,7 +405,7 @@ describe("host leases", () => {
 
   it("does not hold up the fleet's rollouts when a lease fails, even with the retry annotation set", async () => {
     const fleet = kevFleet({ gpus: 2 });
-    const job = fleet.placeTraining(SPARE);
+    const job = fleet.placeBarePod(SPARE);
     fleet.annotateLease(SPARE, request(fleet));
     await run(fleet, CURRENT, failed(fleet, SPARE));
     const host = fleet.kube.objects.get(`${GPU_HOSTS}/gpu-${SPARE}`)!;
@@ -453,7 +457,7 @@ describe("host leases", () => {
     fleet.advance(HOUR);
     await run(fleet, CURRENT, returned(fleet, SPARE));
 
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     fleet.annotateLease(SPARE, request(fleet));
     await run(fleet, CURRENT, failed(fleet, SPARE));
     const attempt = fleet.host(SPARE).status?.rollout;
@@ -556,9 +560,9 @@ describe("host leases", () => {
     fleet.annotateLease(SPARE, request(fleet));
     await run(fleet, CURRENT, leased(fleet, SPARE));
 
-    fleet.placeTraining(SPARE);
-    const job = fleet.podsOn(SPARE)[0]!;
-    delete job.metadata.annotations["gradiated.com/workload-kind"];
+    fleet.placeBarePod(SPARE);
+    // A pod with no GPU blocks the wipe too.
+    fleet.podsOn(SPARE)[0]!.spec.containers = [{ name: "sidecar" }];
     fleet.annotateLease(SPARE);
     await run(fleet, CURRENT, failed(fleet, SPARE));
 

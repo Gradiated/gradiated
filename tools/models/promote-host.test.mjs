@@ -86,7 +86,6 @@ spec:
   );
   const [runtimeKey, runtimeDef] = Object.entries(runtimes).find(
     ([, r]) =>
-      r.kind !== "training" &&
       !r.image.startsWith("gradiated/glm-sglang-bundle@") &&
       !r.image.startsWith("gradiated/deepseek-sglang-bundle@"),
   );
@@ -480,7 +479,7 @@ test("refuses incompatible bases, invalid artifacts and source outside main", (t
   const f = fixture(t);
   for (const invalid of [
     { ...f.release, baseId: "different-base" },
-    { ...f.release, bundle: "training" },
+    { ...f.release, bundle: "glm-sglang" },
     { ...f.release, sha256: "bad" },
     { ...f.release, bootstrapVersion: 2 },
   ]) {

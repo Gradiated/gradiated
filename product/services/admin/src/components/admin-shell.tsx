@@ -102,7 +102,7 @@ export const AdminShell = ({
     return <Navigate to="/login" replace />;
   }
 
-  if (me.isError) {
+  if (me.isError && !me.data) {
     return (
       <main className="grid min-h-svh place-items-center p-6">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">

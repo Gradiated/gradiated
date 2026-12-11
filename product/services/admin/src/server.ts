@@ -280,6 +280,8 @@ export interface AdminServerEnvironment {
 export const parseAdminServerEnvironment = (
   env: NodeJS.ProcessEnv = process.env,
 ): AdminServerEnvironment => {
+  // Bind loopback by default so the admin server is reachable only through the
+  // in-pod oauth2-proxy sidecar (probes check 127.0.0.1 inside the container).
   const host = env.HOST || "127.0.0.1";
   const port = Number(env.PORT || 3008);
 

@@ -961,8 +961,16 @@
   text-wrap: balance;
 }
 
-/* On phones each phrase starts its own line, sized from the header's width
-   so "by the community," fits; a phrase still wraps if it can't. */
+/* Lines break between the title's phrases. On wider tiers a phrase stays
+   whole; on phones each starts its own line, sized from the header's width
+   so "by the community," fits, and still wraps (even inside a word, at very
+   large text sizes) rather than clip. The media query covers the first
+   paint, before useLattice has set data-tier. */
+.gr-root[data-tier="mid"] .gr-roadmap-title > span,
+.gr-root[data-tier="wide"] .gr-roadmap-title > span {
+  white-space: nowrap;
+}
+
 .gr-root[data-tier="narrow"] .gr-roadmap-head,
 .gr-root[data-tier="compact"] .gr-roadmap-head {
   container-type: inline-size;
@@ -970,12 +978,26 @@
 
 .gr-root[data-tier="narrow"] .gr-roadmap-title,
 .gr-root[data-tier="compact"] .gr-roadmap-title {
+  flex-basis: 100%;
+  font-size: 1.75rem;
   font-size: clamp(1.5rem, 11.5cqi, 2.25rem);
+  overflow-wrap: anywhere;
 }
 
 .gr-root[data-tier="narrow"] .gr-roadmap-title > span,
 .gr-root[data-tier="compact"] .gr-roadmap-title > span {
   display: block;
+}
+
+@media (max-width: 38.75rem) {
+  .gr-roadmap-title:not([data-tier] *) {
+    font-size: min(2.25rem, 7vw);
+    overflow-wrap: anywhere;
+  }
+
+  .gr-roadmap-title:not([data-tier] *) > span {
+    display: block;
+  }
 }
 
 .gr-roadmap {

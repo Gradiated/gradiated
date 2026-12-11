@@ -30,11 +30,13 @@ const account = ({
   broken = [],
   stock = [],
   stockFails = false,
+  rentIn = ["us-central1", "eu-west1", "eu-north1"],
 }: {
   full?: string[];
   broken?: string[];
   stock?: string[];
   stockFails?: boolean;
+  rentIn?: string[];
 } = {}) => {
   const deleted: string[] = [];
   const tried: string[] = [];
@@ -125,7 +127,7 @@ const account = ({
       fetchImpl: runpod,
     }),
     nebiusProjects: Object.fromEntries(regions.map((r) => [r, `project-${r}`])),
-    nebiusRegions: regions,
+    nebiusRegions: rentIn,
     nebiusImageFamily: "ubuntu24.04-cuda13.0",
     nebiusImageIds: {},
     nebiusDiskGib: 500,
@@ -208,6 +210,19 @@ describe("listing", () => {
       "mine",
       "minepod",
     ]);
+  });
+
+  it("shows machines in a region no longer rented in", async () => {
+    const cloud = account({ rentIn: ["eu-west1"] });
+    cloud.vms.push({
+      metadata: {
+        id: "mine",
+        name: machineName("qwen", ID),
+        labels: { purpose: PURPOSE },
+      },
+      status: { state: "RUNNING" },
+    });
+    expect((await cloud.machines.list()).map(({ id }) => id)).toEqual(["mine"]);
   });
 
   it("throws when any region cannot be listed", async () => {

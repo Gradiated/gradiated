@@ -152,6 +152,37 @@ describe("elastic hosts", () => {
     expect(fleet.sim(FIXED).image).toBe(NEW_IMAGE);
   });
 
+  it("take a new bundle while one is deleted in the middle of its own", async () => {
+    const fleet = simulate();
+    await run(fleet, OLD, 20);
+    const next = pins(OLD_IMAGE, NEW_BUNDLE);
+    await run(fleet, next, 1);
+    const deleted = ELASTIC.find(
+      (id) => rollout(fleet, id)?.result === "Running",
+    )!;
+    const other = ELASTIC.find((id) => id !== deleted)!;
+    // Deleted, and held by a finalizer as a host with pods is.
+    await fleet.kube.api.mergePatch(`${GPU_HOSTS}/gpu-${deleted}`, {
+      metadata: {
+        deletionTimestamp: fleet.now().toISOString(),
+        finalizers: ["fleet.gradiated.com/drain"],
+      },
+    });
+    await run(fleet, next, 40);
+    expect(rollout(fleet, deleted)?.result).toBe("Running");
+    expect(fleet.sim(other).bundle).toBe(NEW_BUNDLE);
+  });
+
+  it("are left alone when another GpuHost names the same machine", async () => {
+    const fleet = simulate();
+    await fleet.kube.api.mergePatch(`${GPU_HOSTS}/gpu-${RUNPOD}`, {
+      spec: { provider: { podId: "yzno396wdsidu4" } },
+    });
+    await run(fleet, OLD, 20);
+    expect(rollout(fleet, RUNPOD)).toBeUndefined();
+    expect(rollout(fleet, NEBIUS)?.result).toBe("Succeeded");
+  });
+
   it("stop at a bundle one of them rejects", async () => {
     const fleet = simulate();
     await run(fleet, OLD, 20);

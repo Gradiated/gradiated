@@ -444,6 +444,43 @@ describe("releasing", () => {
     expect(w.rentals.map(({ id }) => id)).toEqual(["pod2"]);
   });
 
+  it("leaves a host that is still enrolling until that fails", async () => {
+    w.pend("a");
+    await w.run(2);
+    const id = onlyHost();
+    const rollout = (result: string) => ({
+      kind: "enroll",
+      target: { image: "image", bundle: { sha256: "a", baseId: "v3" } },
+      step: "Enroll",
+      result,
+      startedAt: "2026-12-11T00:00:00Z",
+      stepStartedAt: "2026-12-11T00:00:00Z",
+    });
+    await w.status(id, { rollout: rollout("Running") });
+    await w.run(40);
+    expect(w.removed).toEqual([]);
+    expect(w.rentals).toHaveLength(1);
+    await w.status(id, { rollout: rollout("Failed") });
+    await w.run(3);
+    expect(w.removed).toEqual(["pod1"]);
+  });
+
+  it("rents no replacement for a silent host whose node cannot be read", async () => {
+    w.settings.floor = { "qwen-27b": { machines: 1 } };
+    await w.run(1);
+    const id = onlyHost();
+    await w.register(id);
+    await w.run(60);
+    await w.status(id, { observed: { reachable: false } });
+    const { get } = w.kube.api;
+    w.kube.api.get = async (path) => {
+      if (path === `${NODES}/gpu-${id}`) throw new Error("unreadable");
+      return get(path);
+    };
+    await expect(w.reconcile()).rejects.toThrow("unreadable");
+    expect(w.rentals).toHaveLength(1);
+  });
+
   it("replaces a floor machine that died, with the pods it held", async () => {
     w.settings.floor = { "qwen-27b": { machines: 1 } };
     await w.run(1);

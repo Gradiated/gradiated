@@ -15,6 +15,7 @@ import {
   leaseEnded,
   leaseRequest,
   parseHosts,
+  providerInstanceId,
   recordedImage,
   RESUME_ENROLLMENT_VERIFY_ANNOTATION,
   RETRY_ANNOTATION,
@@ -2033,10 +2034,19 @@ export const createRollouts = (deps: RolloutDependencies) => {
       (host) =>
         (host.status?.rollout?.kind !== "enroll" && holding(host, pins)) ||
         (isElastic(host) &&
+          !host.metadata.deletionTimestamp &&
           host.status?.rollout?.kind === "bundle" &&
           host.status.rollout.result === "Running"),
     );
+    const machine = (host: GpuHost) =>
+      `${host.spec.provider.name}/${providerInstanceId(host)}`;
     const step = async (host: GpuHost) => {
+      if (
+        hosts.some(
+          (other) => other !== host && machine(other) === machine(host),
+        )
+      )
+        throw new Error("Another GpuHost names its machine");
       const rollout = host.status?.rollout;
       const item = await facts(host);
       if (!rollout) {

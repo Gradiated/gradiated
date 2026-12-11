@@ -186,7 +186,8 @@ export const createMachines = (settings: MachineSettings): Machines => {
   return {
     list: async () => {
       const [vms, pods] = await Promise.all([
-        nebius.listBurstInstances(settings.nebiusRegions),
+        // Every region, so dropping one from nebiusRegions loses no machine in it.
+        nebius.listBurstInstances(Object.keys(settings.nebiusProjects)),
         runpod.listBurstPods(),
       ]);
       if (vms.failedRegions.length)

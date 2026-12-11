@@ -98,6 +98,12 @@ const createTimers = (now: () => number) => {
 const reservationOf = (host: GpuHost) =>
   host.spec.extraTaints?.find(({ key }) => key === RESERVED_TAINT)?.value ?? "";
 
+// Its operator is still enrolling it, within its own time limits.
+const enrolling = ({ registered, host }: Host) =>
+  !registered &&
+  host.status?.rollout?.kind === "enroll" &&
+  host.status.rollout.result === "Running";
+
 const tolerates = (pod: ClusterPod, reservation: string) =>
   Boolean(
     pod.placement?.tolerations?.some(
@@ -218,7 +224,9 @@ export const createAutoscaler = ({
     )
       return `it did not enroll: ${rollout.lastError}`;
     if (!item.registered)
-      return age > config.registerMs ? "it did not register" : undefined;
+      return age > config.registerMs && !enrolling(item)
+        ? "it did not register"
+        : undefined;
     const seen = Date.parse(host.status?.observed?.lastSeen ?? "");
     if (
       host.status?.observed?.reachable === false &&
@@ -366,13 +374,15 @@ export const createAutoscaler = ({
         continue;
       }
 
-      await attempt(async () => {
-        const reason = await failure(item);
-        if (reason) {
+      // If this cannot be read the pass ends, rather than rent as if the host
+      // were gone.
+      const reason = await failure(item);
+      if (reason)
+        await attempt(async () => {
           await deleteHost(item, reason);
           await removeMachine(item.machine!, reason);
-        } else if (!item.host.metadata.deletionTimestamp) usable.push(item);
-      });
+        });
+      else if (!item.host.metadata.deletionTimestamp) usable.push(item);
     }
 
     for (const id of state.keys) {
@@ -411,7 +421,8 @@ export const createAutoscaler = ({
     const roomy = new Set<Host>();
     for (const item of usable) {
       if (item.pods.length) continue;
-      if (time - item.createdAt < config.registerMs) roomy.add(item);
+      if (time - item.createdAt < config.registerMs || enrolling(item))
+        roomy.add(item);
       else if (overflow.includes(item)) {
         const state = await node(item.id);
         if (state?.ready && !state.unschedulable) roomy.add(item);

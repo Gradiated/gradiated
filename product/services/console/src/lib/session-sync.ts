@@ -6,7 +6,16 @@ export const SESSION_IDENTITY_KEY = "gradiated-session-identity";
 export const SESSION_SOURCE = crypto.randomUUID();
 
 let localRevision: string | null = null;
+let activeTabIdentity: string | null = null;
 let identitySwitchInFlight = false;
+
+export const SESSION_IDENTITY_HEADER = "X-Gradiated-Session-Identity";
+
+export const getActiveTabIdentity = () => activeTabIdentity;
+
+export const setActiveTabIdentity = (identity: string | null) => {
+  activeTabIdentity = identity;
+};
 
 export const sessionChannel = () => {
   try {
@@ -58,10 +67,11 @@ export const resetIdentityState = () => {
 
 export const announceSessionChange = () => {
   const next = crypto.randomUUID();
-  localRevision = next;
   try {
     localStorage.setItem(SESSION_REVISION_KEY, next);
+    localRevision = next;
   } catch {
+    localRevision = sessionRevision();
     // BroadcastChannel still reaches other tabs when storage is unavailable.
   }
   const channel = sessionChannel();
@@ -82,7 +92,10 @@ export const reconcileStoredIdentity = (
     // Continue even if storage writes fail.
   }
 
-  if (previous !== null && previous !== next) {
+  if (
+    (previous !== null && previous !== next) ||
+    (previous === null && Boolean(user?.impersonated_by))
+  ) {
     resetIdentityState();
     announceSessionChange();
     return true;

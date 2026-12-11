@@ -690,9 +690,10 @@ staff session at expiry. Requests also enforce an absolute 15-minute limit from
 impersonation creation, so session refreshes cannot extend access. Identity
 switches and sign-out notify other console tabs through BroadcastChannel and an
 opaque local-storage revision. Other tabs clear cached identity and workspace
-state and reload; focus/visibility checks and pre-write identity verification
-after tab blur catch cross-origin session switches made in the standalone admin
-portal before any stale mutation can execute.
+state and reload; focus/visibility checks, pre-write identity verification, and
+server-side `X-Gradiated-Session-Identity` header enforcement catch cross-origin
+session switches made in the standalone admin portal before any stale mutation
+can execute.
 The synchronization messages contain no authentication tokens or user content.
 On a cold load after expiry, the unauthorized code
 `staff_session_recovery_required` distinguishes a valid retained staff session

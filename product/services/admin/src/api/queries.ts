@@ -73,10 +73,12 @@ export const listMembers = (organizationId: string) =>
 export const createInvitations = (
   organizationId: string,
   body: components["schemas"]["CreateInvitations"],
+  staffUserId: string,
 ) =>
   requireData(
     api.POST("/api/v1/organizations/{organization_id}/invitations", {
       params: { path: { organization_id: organizationId } },
+      headers: { "X-Gradiated-Session-Identity": `${staffUserId}:` },
       body,
     }),
   );

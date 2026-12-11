@@ -38,11 +38,13 @@ export const InviteMembersDialog = ({
   onOpenChange,
   organizationId,
   organizationName,
+  staffUserId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   organizationId: string;
   organizationName: string;
+  staffUserId: string;
 }) => {
   const emailsId = useId();
   const [value, setValue] = useState("");
@@ -65,7 +67,8 @@ export const InviteMembersDialog = ({
   };
 
   const send = useMutation({
-    mutationFn: () => createInvitations(organizationId, { emails, role }),
+    mutationFn: () =>
+      createInvitations(organizationId, { emails, role }, staffUserId),
     onSuccess: () => {
       toast.success(
         emails.length === 1

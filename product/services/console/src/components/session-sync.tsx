@@ -12,6 +12,7 @@ import {
   sessionChannel,
   SESSION_REVISION_KEY,
   SESSION_SOURCE,
+  setActiveTabIdentity,
   syncSessionRevision,
 } from "@/lib/session-sync";
 
@@ -28,6 +29,7 @@ export const SessionSync = () => {
     let observedIdentity = identityKey(
       client.getQueryData<CurrentUser>(["me"]),
     );
+    setActiveTabIdentity(observedIdentity);
     let needsIdentityCheck = false;
     let activeCheck: Promise<void> | null = null;
 
@@ -121,6 +123,7 @@ export const SessionSync = () => {
       if (event.type === "removed") {
         if (!reloading) {
           observedIdentity = null;
+          setActiveTabIdentity(null);
           needsIdentityCheck = false;
         }
         return;
@@ -135,6 +138,7 @@ export const SessionSync = () => {
 
       if (observedIdentity === null) {
         observedIdentity = nextIdentity;
+        setActiveTabIdentity(nextIdentity);
       } else if (nextIdentity !== observedIdentity) {
         handleIdentityChange();
       }
@@ -166,6 +170,7 @@ export const SessionSync = () => {
 
     return () => {
       registerIdentityVerifier(null);
+      setActiveTabIdentity(null);
       unsubscribe();
       channel?.close();
       window.removeEventListener("storage", storageChanged);

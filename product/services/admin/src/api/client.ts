@@ -59,3 +59,8 @@ export const needsStaffSessionRecovery = (error: unknown) =>
   error instanceof ApiError &&
   error.status === 401 &&
   error.code === "staff_session_recovery_required";
+
+export const isSessionIdentityMismatch = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status === 409 &&
+  error.code === "session_identity_mismatch";

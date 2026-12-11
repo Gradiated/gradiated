@@ -1,17 +1,52 @@
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  MutationCache,
+  QueryCache,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+import {
+  isSessionIdentityMismatch,
+  needsStaffSessionRecovery,
+} from "@/api/client";
+import { getCurrentUser } from "@/api/queries";
 import { Toaster } from "@/components/ui/sonner";
-import { isClientError } from "@/lib/errors";
+import { httpStatus, isClientError } from "@/lib/errors";
 import { router } from "@/router";
 
 import "./styles.css";
 
 const MAX_QUERY_RETRIES = 3;
 
-const queryClient = new QueryClient({
+const signIn = () => {
+  queryClient.clear();
+  void router.navigate({ to: "/login", replace: true });
+};
+
+const handleAuthFailure = (error: unknown) => {
+  if (isSessionIdentityMismatch(error)) {
+    void queryClient.invalidateQueries({ queryKey: ["me"] });
+    return;
+  }
+
+  if (needsStaffSessionRecovery(error)) {
+    void getCurrentUser()
+      .then(() => queryClient.invalidateQueries({ queryKey: ["me"] }))
+      .catch((failure: unknown) => {
+        if (httpStatus(failure) === 401) signIn();
+      });
+    return;
+  }
+
+  if (httpStatus(error) === 401) signIn();
+};
+
+const queryClient: QueryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleAuthFailure }),
+  mutationCache: new MutationCache({ onError: handleAuthFailure }),
   defaultOptions: {
     queries: {
       staleTime: 15_000,

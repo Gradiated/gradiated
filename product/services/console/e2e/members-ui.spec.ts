@@ -444,17 +444,28 @@ test("external admin impersonation handoff clears stale state and reloads open c
 }) => {
   const { me } = await setup(page, { isStaff: true });
   await page.goto("/api-keys");
+  await expect(
+    page.getByRole("button", { name: "Account menu" }),
+  ).toBeVisible();
   await expect(page.getByText("Viewing as", { exact: false })).toHaveCount(0);
 
-  await page.evaluate(() => {
+  await page.evaluate((id) => {
     localStorage.setItem(
-      "gradiated-workspace-selection",
+      "gradiated-playground",
       JSON.stringify({
-        state: { organizationId: "stale-org", workspaceId: "stale-ws" },
-        version: 0,
+        state: {
+          conversations: {
+            [id]: {
+              messages: [
+                { id: "1", role: "user", content: "staff-only-prompt" },
+              ],
+            },
+          },
+        },
+        version: 1,
       }),
     );
-  });
+  }, workspaceId);
 
   Object.assign(me, {
     id: "user-sam",
@@ -477,9 +488,9 @@ test("external admin impersonation handoff clears stale state and reloads open c
     page.getByRole("status").filter({ hasText: "Viewing as" }),
   ).toContainText("sam@acme.com");
   const stored = await handoff.evaluate(() =>
-    localStorage.getItem("gradiated-workspace-selection"),
+    localStorage.getItem("gradiated-playground"),
   );
-  expect(stored ?? "").not.toContain("stale-org");
+  expect(stored ?? "").not.toContain("staff-only-prompt");
 });
 
 test("external return to staff blocks stale mutations and reloads console tabs", async ({

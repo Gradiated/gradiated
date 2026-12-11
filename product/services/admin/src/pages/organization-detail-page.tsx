@@ -243,6 +243,7 @@ const OrganizationDetailContent = ({
         onOpenChange={onInviteOpenChange}
         organizationId={organizationId}
         organizationName={organization.name}
+        staffUserId={user.id}
       />
     </div>
   );

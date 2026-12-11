@@ -221,11 +221,11 @@ healthy. S3 versioning keeps previous entry points for recovery.
   finding was addressed (followed by a clean review, or withdrawn/downgraded by
   a reply re-check) or had its thread resolved by a collaborator with write
   access, and neither reviewer failed on the latest commit. Otherwise it leaves
-  a comment review listing what is outstanding, linking each P0/P1 finding still
-  blocking, and edits it as they're cleared. Comment `@gradiated-review` (or
-  `/review`) with write access to re-check immediately, or `/rereview`
-  (`/review --force`) to force both reviewers to re-run even when threads are
-  resolved.
+  a comment review listing what is outstanding. `AGENTS.md` ("Pull request
+  reviews") describes how findings, threads, re-checks and that comment work.
+  Comment `@gradiated-review` (or `/review`) with write access to re-check
+  immediately, or `/rereview` (`/review --force`) to force both reviewers to
+  re-run even when threads are resolved.
   GitHub cannot send review requests to apps. The rule is documented at the top
   of the workflow. The app's private key (`AI_REVIEW_APP_PRIVATE_KEY`) and
   gateway bearer key (`INTERNAL_AI_GATEWAY_API_KEY`) live in the

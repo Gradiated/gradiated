@@ -36,7 +36,8 @@ concurrency:
   # deliberate even though it allows rare overlaps:
   # - An `@gradiated-review` run can run alongside another run for the same PR
   #   and review a head a second time. It skips replies the other run already
-  #   answered on that commit, though two finishing together can both answer.
+  #   answered on that commit, though two finishing together can both answer;
+  #   then the later answer counts.
   # - In the per-PR group, a newer dispatch (a push, a reply) replaces a queued
   #   one, even a manual `force` dispatch. Every run re-checks open replies, and
   #   a `/review --force` comment runs in its own group, so it can't be replaced.

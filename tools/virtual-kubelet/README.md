@@ -591,26 +591,29 @@ bridge, Tailscale), so this usually takes seconds, and the watchdog bounds it at
 two minutes. The script waits for the launcher process to exit, which leaves it
 a zombie until `gradiated-host` resumes. Only then does it check that the
 launcher's last write left `running` and `trial` empty. If either is set, the
-launcher's next start rolls back what it ran and puts that digest in `failed` in
-place of the pinned one, so the script stops and says to set the retry once the
-launcher has restarted. If it can't read them, it says so and leaves the retry
-to you once `failed` has been checked. On the recovery agent `running` is empty
-before the stop too, so there the script can't tell whether that last write
-landed, but nothing is left for the next start to roll back either. Right before
-it writes, the writer checks that `failed` and `error` are unchanged,
-`gradiated-host` is still stopped and the launcher still a zombie, which catches
-a host resumed early by hand. The script stops at the start if it can't read
-`status.json`, and a read that fails later fails the check that made it, whose
-message says so. Once the write starts, the script and the writer ignore
-interrupts and a dropped session. After the write, still holding its lock, it
-has the watchdog resume `gradiated-host`, waits for it to exit and sends CONT
-once more in case it was killed, then lets go of the lock and reads
-`status.json` back. It reports what that holds, and exits non-zero unless the
-writer finished and `failed` reads empty. A read that hangs in the kernel then
-blocks no new run, and nothing the script does after letting go can resume
-`gradiated-host` under one. From 5 seconds before the watchdog's timer ends, the
-script no longer signals `gradiated-host` or the watchdog, and leaves the resume
-to the watchdog.
+launcher's next start rolls that digest back and puts it in `failed` in place of
+the pinned one, so the script stops, says which of the two it found, and says to
+set the retry once the launcher has restarted. If it can't read them, it says so
+and leaves the retry to you once `failed` has been checked. On the recovery
+agent `running` is empty before the stop too, so there the script can't tell
+whether that last write landed, but nothing is left for the next start to roll
+back either. Right before it writes, the writer checks that `failed` and `error`
+are unchanged, `gradiated-host` is still stopped and the launcher still a
+zombie, which catches a host resumed early by hand. The script stops at the
+start if it can't read `status.json`, and a read that fails later fails the
+check that made it, whose message says so. While it holds `config.lock` or the
+download lock, it reads `status.json` and checks for `pending` only in a helper
+that holds no locks, and gives up after 10 seconds, so a read stuck in the
+kernel can't leave the agent or the launcher waiting on either lock. Once the
+write starts, the script and the writer ignore interrupts and a dropped session.
+After the write, still holding its lock, it has the watchdog resume
+`gradiated-host`, waits for it to exit and sends CONT once more in case it was
+killed, then lets go of the lock and reads `status.json` back. It reports what
+that holds, and exits non-zero unless the writer finished and `failed` reads
+empty. A read that hangs in the kernel then blocks no new run, and nothing the
+script does after letting go can resume `gradiated-host` under one. From 5
+seconds before the watchdog's timer ends, the script no longer signals
+`gradiated-host` or the watchdog, and leaves the resume to the watchdog.
 
 ```sh
 bash -s <pinned-digest> <<'EOF'
@@ -623,7 +626,19 @@ status=/var/lib/gradiated-kubelet/host/status.json
 host_dir=${status%/*}
 unclean='Unclean launcher exit, interrupted trial or invalid host bundle'
 late="the agent asked for a bundle update as the launcher stopped; run this again once the launcher has tried it"
-field() { timeout -s KILL 10 python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1" 7<&- 8<&- 9>&- || echo '<unreadable>'; }
+field() {
+  local value
+  read -r -t 10 value < <(exec 7<&- 8<&- 9>&-
+    python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1" ||
+      echo '<unreadable>') || value='<unreadable>'
+  echo "$value"
+}
+idle() {
+  local answer=
+  read -r -t 10 answer < <(exec 7<&- 8<&- 9>&-
+    [ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] && echo yes) || true
+  [ "$answer" = yes ]
+}
 proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
 exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
 abort() { echo "$1; failed left as is" >&2; exit 1; }
@@ -633,7 +648,7 @@ printf %s "$digest" | grep -Eqx '[0-9a-f]{64}' || abort "pass the pinned digest 
 failed=$(field failed)
 [ "$failed" != '<unreadable>' ] || abort "can't read $status"
 [ "$failed" = "$digest" ] || abort "failed is not $digest"
-[ "$(field error)" = "$unclean" ] || abort "error is not the unclean-exit rollback"
+[ "$(field error)" = "$unclean" ] || abort "error is not the unclean-exit rollback, or status.json can't be read"
 check=0
 python3 -I -B - "$status" "$digest" <<'PY' || check=$?
 import os, sys
@@ -654,15 +669,12 @@ birth=$(field launcher_birth)
 host=$(proc 2)
 [ "$host" != 1 ] && tr '\0' ' ' < "/proc/$host/cmdline" | grep -q 'gradiated-host start' ||
   abort "launcher $launcher's parent is not gradiated-host"
-[ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] ||
-  abort "a bundle update is in flight, or status.json can't be read"
+idle || abort "a bundle update is in flight, or status.json can't be read"
 exec 7<> "${host_dir%/*}/host-download.lock" || abort "can't open host-download.lock"
 flock -n 7 || abort "the agent is downloading a bundle; run this again once it finishes"
 read -r uptime _ < /proc/uptime
 deadline=$((${uptime%.*} + 105))
-coproc WATCHDOG { exec setsid bash -c 'trap "" HUP INT PIPE; trap "kill -CONT $1; exit" TERM
-  kill -STOP "$1" && echo $$; read -r -t 120 _ || true; kill -CONT "$1"' watchdog "$host" 2> /dev/null 7<&-; }
-watchdog=$WATCHDOG_PID
+watchdog=
 resumed=
 release() {
   read -r uptime _ < /proc/uptime
@@ -674,25 +686,33 @@ release() {
 }
 trap release EXIT
 trap 'exit 1' HUP INT TERM PIPE
+coproc WATCHDOG { exec setsid bash -c 'trap "" HUP INT PIPE; trap "kill -CONT $1; exit" TERM
+  kill -STOP "$1" && echo $$; read -r -t 120 _ || true; kill -CONT "$1"' watchdog "$host" 2> /dev/null 7<&-; }
+watchdog=$!
 started=
 read -r -t 5 -u "${WATCHDOG[0]-}" started 2> /dev/null || true
 [ "$started" = "$watchdog" ] || abort "the watchdog did not report that it stopped gradiated-host"
 ! exited && [ "$(field launcher_pid)" = "$launcher" ] && [ "$(proc 20)" = "$birth" ] &&
-  [ "$(proc 2)" = "$host" ] || abort "the launcher changed before gradiated-host stopped"
+  [ "$(proc 2)" = "$host" ] || abort "the launcher changed before gradiated-host stopped, or status.json can't be read"
 exec 8< "${host_dir%/*}/config.lock" || abort "can't open config.lock"
 flock -w 10 8 || abort "config.lock stayed busy"
-[ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] ||
-  abort "a bundle update is in flight, or status.json can't be read"
+idle || abort "a bundle update is in flight, or status.json can't be read"
 kill -TERM "$launcher" || abort "can't signal the launcher"
 exec 7<&- 8<&-
 for _ in $(seq 60); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
 [ ! -e "$host_dir/pending" ] || abort "$late"
-leftover=$(field running)$(field trial)
-case $leftover in
+running=$(field running)
+trial=$(field trial)
+case $running$trial in
   '') ;;
   *'<unreadable>'*) echo "can't read status.json after the launcher stopped; once the launcher has restarted, set the retry if failed is no longer $digest, or run this again if it still is" >&2; exit 1 ;;
-  *) echo "the launcher did not save a clean stop, so its next start rolls back what it ran and puts that in failed in place of $digest; set the retry once the launcher has restarted" >&2; exit 1 ;;
+  *) if [ -n "$running" ]; then
+       echo "the launcher did not save a clean stop, so its next start rolls back what it ran and puts that in failed in place of $digest; set the retry once the launcher has restarted" >&2
+     else
+       echo "the launcher took the update to $trial as it stopped, so its next start rolls that back and puts it in failed in place of $digest; set the retry once the launcher has restarted" >&2
+     fi
+     exit 1 ;;
 esac
 exec 5<> "/proc/self/fd/${WATCHDOG[1]-}" || abort "the watchdog has exited"
 trap '' HUP INT TERM PIPE

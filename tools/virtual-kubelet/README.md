@@ -106,10 +106,10 @@ references, never key values.
 The controller reads its hosts only from the `GpuHost` objects, when it becomes
 leader; an invalid object is skipped and the operator marks it Degraded. If the
 objects cannot be listed, the leader gives up the lease so another replica tries.
-When any `GpuHost` changes (added, removed or edited), the leader steps down and
-the next leader restarts every host's virtual node, not just the changed one.
-Heartbeats pause for about a minute; serving processes on the hosts keep running,
-as they did when a host list change restarted the controller. Each node
+The leader then follows them: adding, removing or editing a `GpuHost` starts,
+stops or restarts only that host's virtual node, within about ten seconds, and
+leaves every other host's heartbeats alone. Serving processes on the hosts keep
+running. Each node
 carries `gradiated.com/provider` from the `GpuHost` (`runpod` or `aws`) and
 `gradiated.com/fault-domain`, the host's RunPod machine ID or EC2 availability
 zone, for topology spread and anti-affinity. The `gpu-fleet` operator

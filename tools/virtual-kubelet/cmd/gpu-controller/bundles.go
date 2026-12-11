@@ -72,6 +72,15 @@ func (h *hostRegistry) register(p *provider) {
 	h.providers[p.host.InstanceID] = p
 }
 
+// unregister forgets p, unless another provider has since replaced it.
+func (h *hostRegistry) unregister(p *provider) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.providers[p.host.InstanceID] == p {
+		delete(h.providers, p.host.InstanceID)
+	}
+}
+
 func (h *hostRegistry) snapshot() []*provider {
 	h.mu.Lock()
 	defer h.mu.Unlock()

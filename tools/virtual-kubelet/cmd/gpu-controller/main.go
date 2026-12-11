@@ -19,6 +19,7 @@ import (
 
 	"github.com/virtual-kubelet/virtual-kubelet/errdefs"
 	"github.com/virtual-kubelet/virtual-kubelet/node"
+	coordination "k8s.io/api/coordination/v1"
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -450,11 +451,72 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	}()
 	select {
 	case <-ctx.Done():
+		// Another worker may drive this node next, so let this one finish.
+		for _, ended := range []<-chan struct{}{pc.Done(), nc.Done()} {
+			select {
+			case <-ended:
+			case <-time.After(15 * time.Second):
+				log.Printf("%s is still stopping", name)
+			}
+		}
 		return nil
 	case <-pc.Done():
 		return pc.Err()
 	case <-nc.Done():
 		return nc.Err()
+	}
+}
+
+// driveHost claims h for this leader and runs its virtual node until ctx ends.
+// lost is called once another controller holds the lease.
+func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, registry *hostRegistry, lost func()) {
+	var fence *hostFence
+	for ctx.Err() == nil {
+		if fence == nil {
+			epoch, err := claimHost(ctx, client, namespace, identity, lease, term, h)
+			if err != nil {
+				if ctx.Err() != nil {
+					// The host left the fleet or the lease ended mid-claim.
+					return
+				}
+				if errors.Is(err, errLeadershipChanged) {
+					lost()
+					return
+				}
+				log.Printf("host %s claim failed: %v", h.InstanceID, err)
+				select {
+				case <-ctx.Done():
+					return
+				case <-time.After(5 * time.Second):
+					continue
+				}
+			}
+			fence = leaderFence(client, namespace, identity, lease, term, h, epoch, func() {
+				// claimHostBelow also reports a lost lease when ctx ends, as
+				// when this host leaves the fleet.
+				if ctx.Err() == nil {
+					lost()
+				}
+			})
+		}
+		p := &provider{host: h, fence: fence, client: client.CoreV1()}
+		registry.register(p)
+		hostContext, stopHost := context.WithCancel(ctx)
+		err := runHost(hostContext, client, namespace, h, fence)
+		stopHost()
+		if ctx.Err() != nil {
+			registry.unregister(p)
+			return
+		}
+		if err != nil {
+			log.Printf("host %s controller failed: %v", h.InstanceID, err)
+		}
+		select {
+		case <-ctx.Done():
+			registry.unregister(p)
+			return
+		case <-time.After(5 * time.Second):
+		}
 	}
 }
 
@@ -588,58 +650,27 @@ func main() {
 				term := string(uuid.NewUUID())
 				// An unreadable fleet gives up the lease so another replica can
 				// try; an empty one runs no hosts until GpuHosts appear.
-				hosts, err := listHosts(leader, objects)
+				list := func(ctx context.Context) ([]host, error) {
+					hosts, err := listHosts(ctx, objects)
+					for index := range hosts {
+						hosts[index].Runtimes = config.Runtimes
+					}
+					return hosts, err
+				}
+				hosts, err := list(leader)
 				if err != nil {
 					log.Printf("GpuHost objects are unavailable, giving up leadership: %v", err)
 					cancel()
 					return
 				}
-				for index := range hosts {
-					hosts[index].Runtimes = config.Runtimes
-				}
 				registry := &hostRegistry{}
 				var group sync.WaitGroup
-				group.Add(2)
+				group.Add(1)
 				go func() { defer group.Done(); configureHosts(leader, objects, registry, 10*time.Second) }()
-				go func() { defer group.Done(); watchHosts(leader, objects, hosts, 30*time.Second, cancel) }()
-				for _, h := range hosts {
-					group.Add(1)
-					go func(h host) {
-						defer group.Done()
-						var fence *hostFence
-						for leader.Err() == nil {
-							if fence == nil {
-								epoch, claimErr := claimHost(leader, client, config.Namespace, identity, lease, term, h)
-								if claimErr != nil {
-									if errors.Is(claimErr, errLeadershipChanged) {
-										cancel()
-										return
-									}
-									log.Printf("host %s claim failed: %v", h.InstanceID, claimErr)
-									select {
-									case <-leader.Done():
-										return
-									case <-time.After(5 * time.Second):
-										continue
-									}
-								}
-								fence = leaderFence(client, config.Namespace, identity, lease, term, h, epoch, cancel)
-							}
-							registry.register(&provider{host: h, fence: fence, client: client.CoreV1()})
-							hostContext, stopHost := context.WithCancel(leader)
-							err := runHost(hostContext, client, config.Namespace, h, fence)
-							stopHost()
-							if err != nil {
-								log.Printf("host %s controller failed: %v", h.InstanceID, err)
-							}
-							select {
-							case <-leader.Done():
-								return
-							case <-time.After(5 * time.Second):
-							}
-						}
-					}(h)
-				}
+				fleet := &hostFleet{run: func(ctx context.Context, h host) {
+					driveHost(ctx, client, config.Namespace, identity, lease, term, h, registry, cancel)
+				}}
+				fleet.follow(leader, hosts, list, 10*time.Second)
 				group.Wait()
 			},
 			OnStoppedLeading: func() { cancel() },

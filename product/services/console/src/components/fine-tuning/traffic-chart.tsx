@@ -1,10 +1,23 @@
 import { useState } from "react";
+import { OptionSelect } from "@/components/option-select";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { SegmentedControl } from "@/pages/segmented-control";
+
+const METRICS = [
+  { value: "cost", label: "Cost" },
+  { value: "requests", label: "Requests" },
+  { value: "tokens", label: "Tokens" },
+] as const;
+
+const RANGES = [
+  { value: "30d", label: "Last 30 days" },
+  { value: "90d", label: "Last 90 days" },
+  { value: "180d", label: "Last 180 days" },
+] as const;
 
 export const TrafficChart = () => {
-  const [metric, setMetric] = useState<"cost" | "requests" | "tokens">("cost");
-  const [days, setDays] = useState<30 | 90 | 180>(30);
+  const [metric, setMetric] =
+    useState<(typeof METRICS)[number]["value"]>("cost");
+  const [range, setRange] = useState<(typeof RANGES)[number]["value"]>("30d");
 
   return (
     <section aria-labelledby="traffic-title">
@@ -14,23 +27,19 @@ export const TrafficChart = () => {
             Traffic
           </h2>
           <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl
+            <OptionSelect
+              label="Traffic measure"
               value={metric}
-              onChange={setMetric}
-              options={[
-                { value: "cost", label: "Cost" },
-                { value: "requests", label: "Requests" },
-                { value: "tokens", label: "Tokens" },
-              ]}
+              options={METRICS}
+              onValueChange={setMetric}
+              className="min-w-28 bg-card"
             />
-            <SegmentedControl
-              value={days}
-              onChange={setDays}
-              options={[
-                { value: 30, label: "30d" },
-                { value: 90, label: "90d" },
-                { value: 180, label: "180d" },
-              ]}
+            <OptionSelect
+              label="Traffic time range"
+              value={range}
+              options={RANGES}
+              onValueChange={setRange}
+              className="min-w-36 bg-card"
             />
           </div>
         </CardHeader>

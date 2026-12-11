@@ -85,11 +85,14 @@ export const reconcileStoredIdentity = (
   const next = identityKey(user);
   if (next === null) return false;
 
-  const previous = storedIdentity();
+  let previous: string | null;
   try {
+    previous = localStorage.getItem(SESSION_IDENTITY_KEY);
     localStorage.setItem(SESSION_IDENTITY_KEY, next);
   } catch {
-    // Continue even if storage writes fail.
+    // When storage is unavailable, there is no persisted state to clear and
+    // broadcasting on every /me read would reload sibling tabs in a loop.
+    return false;
   }
 
   if (

@@ -54,12 +54,14 @@ const handleUnauthorized = (error: Error) => {
 };
 
 const queryFailed = (error: Error, { queryKey }: { queryKey: QueryKey }) => {
+  if (isSessionIdentityMismatch(error)) {
+    handleUnauthorized(error);
+    return;
+  }
+
   const status = httpStatus(error);
 
-  if (
-    (status === 401 || isSessionIdentityMismatch(error)) &&
-    !isGradKey(queryKey)
-  ) {
+  if (status === 401 && !isGradKey(queryKey)) {
     handleUnauthorized(error);
     return;
   }
@@ -71,7 +73,11 @@ const queryClient: QueryClient = new QueryClient({
   queryCache: new QueryCache({ onError: queryFailed }),
   mutationCache: new MutationCache({
     onError: (error, variables, context, mutation) => {
-      if (!isGradKey(mutation.options.mutationKey)) handleUnauthorized(error);
+      if (
+        isSessionIdentityMismatch(error) ||
+        !isGradKey(mutation.options.mutationKey)
+      )
+        handleUnauthorized(error);
       toastMutationError(error, variables, context, mutation);
     },
   }),

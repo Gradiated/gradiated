@@ -1,16 +1,10 @@
 export const SAND_PROGRESS = (function () {
+  // A step holds while the reading line is in its text, then moves to the
+  // next across the gap, landing as the next text reaches the line.
   const progressAt = (bounds, y) => {
-    if (!bounds.length || y <= bounds[0].center) return 0;
+    if (!bounds.length) return 0;
 
-    // Preserve the original centre-to-centre choreography of the protected artwork.
-    for (let i = 0; i < Math.min(3, bounds.length - 1); i++) {
-      if (y <= bounds[i + 1].center) {
-        const span = bounds[i + 1].center - bounds[i].center;
-        return i + Math.max(0, Math.min(1, (y - bounds[i].center) / span));
-      }
-    }
-
-    for (let i = 3; i < bounds.length; i++) {
+    for (let i = 0; i < bounds.length; i++) {
       const current = bounds[i],
         next = bounds[i + 1];
       if (y <= current.end || !next) return i;

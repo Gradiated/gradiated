@@ -2090,6 +2090,16 @@
   display: block;
 }
 
+/* On its own line the read time needs no dot, but a screen reader still
+   needs the break between the two. */
+.gr-storylist-sep {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* The subheading role, like the prose H3s. At the card size with the
    heading's -4% tracking, the bold title was cramped and sat smaller than
    the standfirst under it. */
@@ -2205,8 +2215,12 @@ img.gr-model-thumb-mark {
     display: inline;
   }
 
-  .gr-storylist-read::before {
-    content: " · ";
+  .gr-storylist-sep {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
   }
 
   .gr-storylist-row[data-thumb] > .gr-storylist-thumb {
@@ -6620,6 +6634,24 @@ a.gr-read-author-name:focus-visible {
    The article hero, then a rule before the journey's own flow. */
 .gr-journey-hero .gr-read-author-name {
   color: var(--color-text);
+}
+
+/* The live artwork fills its cover at every width, and the cover shows
+   keyboard focus like any control. */
+.gr-journey-hero .gr-read-cover {
+  position: relative;
+}
+
+.gr-journey-hero .gr-read-cover:focus-visible {
+  outline: 2px solid var(--color-text);
+  outline-offset: 4px;
+}
+
+/* Stacked, the intro follows the title, poster and author. */
+@media (max-width: 60rem) {
+  .gr-journey-intro {
+    order: 3;
+  }
 }
 
 .gr-journey-rule {

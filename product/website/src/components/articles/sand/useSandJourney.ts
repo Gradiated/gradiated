@@ -77,7 +77,8 @@ export const useActiveChapter = (
 
     const measure = () => {
       frame = 0;
-      const line = window.innerHeight * (window.innerWidth <= 640 ? 0.72 : 0.25);
+      const line =
+        window.innerHeight * (window.innerWidth <= 640 ? 0.72 : 0.25);
       let current = chapters[0].id;
 
       for (const { id } of chapters) {

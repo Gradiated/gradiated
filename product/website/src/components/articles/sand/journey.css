@@ -521,26 +521,8 @@
   min-width: 0;
 }
 
-.sand-journey .sand-cover {
-  margin: 0;
-  height: clamp(240px, 28vw, 340px);
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-
-.sand-journey .sand-cover:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: 6px;
-}
-
-.sand-journey .sand-intro {
-  max-width: 46rem;
-  margin: calc(2 * var(--u)) auto 0;
-}
-
-.sand-journey .sand-intro .post-header {
-  min-height: 0;
-  padding-block: var(--u);
+/* The rail's "Introduction" lands with room above the hero. */
+.sand-journey #sand-introduction {
   scroll-margin-top: calc(var(--nav-h) + var(--u));
 }
 
@@ -585,10 +567,6 @@
 }
 
 @media (max-width: 640px) {
-  .sand-journey .sand-intro {
-    padding-inline: 0.5rem;
-  }
-
   .sand-journey .prose {
     padding-inline: 0.5rem;
   }
@@ -600,10 +578,6 @@
 
 html:has(.sand-journey) {
   scroll-padding-top: 0;
-}
-
-.sand-journey .sand-intro h1 {
-  text-wrap: balance;
 }
 
 .sand-journey #d2 .computer-glow {

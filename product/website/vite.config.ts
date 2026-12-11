@@ -1,5 +1,5 @@
-import { existsSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { dirname } from "node:path";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import { Readable } from "node:stream";
@@ -19,20 +19,14 @@ import { POST as suggestModelName } from "./api/model-name-suggestions.js";
 import { parseArticleMetadata } from "./src/article-metadata.js";
 
 const require = createRequire(import.meta.url);
-const {
-  readReferences,
-  referenceFileFor,
-  articleCitationsPlugin,
-  remarkArticleCitations,
-} = require("./scripts/article-citations.cjs") as {
-  readReferences(path: string): Record<string, unknown>;
-  referenceFileFor(path: string): string;
-  articleCitationsPlugin(): Plugin;
-  remarkArticleCitations: () => (
-    tree: unknown,
-    file: { path?: string },
-  ) => void;
-};
+const { articleCitationsPlugin, remarkArticleCitations } =
+  require("./scripts/article-citations.cjs") as {
+    articleCitationsPlugin(): Plugin;
+    remarkArticleCitations: () => (
+      tree: unknown,
+      file: { path?: string },
+    ) => void;
+  };
 const { rehypeArticleExternalLinks } =
   require("./scripts/article-links.cjs") as {
     rehypeArticleExternalLinks: () => (
@@ -46,14 +40,8 @@ const { remarkDocsModels } = require("./scripts/docs-models.cjs") as {
 const { rehypeDocsCodeMeta } = require("./scripts/docs-code-meta.cjs") as {
   rehypeDocsCodeMeta: () => (tree: unknown) => void;
 };
-const { renderPost } = require("./scripts/sand-renderer.cjs") as {
-  renderPost(
-    source: string,
-    template: string,
-    scenes: string[],
-    publication: { publishedThrough: string; footer: string } | undefined,
-    sources: Record<string, unknown>,
-  ): string;
+const { sandArticlePlugin } = require("./scripts/sand-article-plugin.cjs") as {
+  sandArticlePlugin(options: { complete: boolean }): Plugin;
 };
 
 const mdxPlugin = mdx({
@@ -261,64 +249,9 @@ export default defineConfig(({ command, isSsrBuild, mode }) => {
           if (article.status === "draft") return "";
         },
       },
-      {
-        name: "sand-article",
-        enforce: "pre",
-        load(id) {
-          if (!id.endsWith(".md?sand-article")) return;
-
-          const file = id.slice(0, -"?sand-article".length);
-          const manifest = join(dirname(file), "scenes.json");
-          this.addWatchFile(file);
-          this.addWatchFile(manifest);
-          const publicationFile = join(dirname(file), "publication.json");
-          this.addWatchFile(publicationFile);
-          const source = readFileSync(file, "utf8");
-          const scenes = JSON.parse(readFileSync(manifest, "utf8"));
-          const template = "<!--{{TITLE}}-->{{ARTICLE}}";
-          const references = referenceFileFor(file);
-          if (existsSync(references)) this.addWatchFile(references);
-          const sources = readReferences(file);
-          const complete = renderPost(
-            source,
-            template,
-            scenes,
-            undefined,
-            sources,
-          );
-          const html =
-            command === "serve" || process.env.VERCEL_ENV === "preview"
-              ? complete
-              : renderPost(
-                  source,
-                  template,
-                  scenes,
-                  JSON.parse(readFileSync(publicationFile, "utf8")),
-                  sources,
-                );
-          const contents = Array.from(
-            html.matchAll(
-              /<section[^>]* id="([^"]+)">\s*<h2>([\s\S]*?)<\/h2>/g,
-            ),
-            ([, id, heading]) => ({
-              id,
-              label: heading.replace(/<[^>]*>/g, "").replace(
-                /&(amp|lt|gt|quot|#39);/g,
-                (entity) =>
-                  ({
-                    "&amp;": "&",
-                    "&lt;": "<",
-                    "&gt;": ">",
-                    "&quot;": '"',
-                    "&#39;": "'",
-                  })[entity]!,
-              ),
-            }),
-          );
-
-          return `export const contents = ${JSON.stringify(contents)}; export default ${JSON.stringify(html)};`;
-        },
-      },
+      sandArticlePlugin({
+        complete: command === "serve" || process.env.VERCEL_ENV === "preview",
+      }),
       {
         ...mdxPlugin,
         transform(code, id) {

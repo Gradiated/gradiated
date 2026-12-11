@@ -1,4 +1,3 @@
-import { ArticleOpening } from "../../../shared/ArticleOpening";
 import { memo, useRef } from "react";
 import type { ReactNode } from "react";
 import { SectionFab } from "../../../../../../product/website/src/components/design";
@@ -11,7 +10,6 @@ import {
   closingSceneKeys,
   featuredExperiments,
   figureTitles,
-  introduction,
   lectureScenes,
   measurementStepFor,
   scenes,
@@ -303,10 +301,9 @@ export const FpgaJourney = ({ hero }: { hero?: (intro?: ReactNode) => ReactNode 
           ))}
         </SectionFab>
         <div className="fpga-main">
+          {/* The source has no intro before its first chapter, only the
+              title, which the hero shows. */}
           {hero?.()}
-          <header className="fpga-introduction">
-            <ArticleOpening html={introduction} />
-          </header>
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />
             <figure className="fpga-test-setup">

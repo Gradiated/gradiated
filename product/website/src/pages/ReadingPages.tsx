@@ -17,6 +17,7 @@ import {
 import {
   JOURNEY_ART,
   JourneyIllustration,
+  journeyIllustrationLabel,
 } from "../components/sand-library/journey-art";
 import { displayDate, storyAt } from "../library-stories";
 import "../styles/index.css";
@@ -58,8 +59,11 @@ export const ArticleReadingPage = ({
           hero={(intro?: ReactNode) => (
             <JourneyHero
               {...head}
+              // A journey's byline may use a shorter name than the profile.
+              author={article.authorDisplayName ?? article.author}
               art={JOURNEY_ART[article.path]?.tall}
               illustration={<JourneyIllustration path={article.path} />}
+              illustrationLabel={journeyIllustrationLabel(article.path)}
               intro={intro}
             />
           )}

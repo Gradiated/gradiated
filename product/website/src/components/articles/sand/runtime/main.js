@@ -505,8 +505,6 @@ export const mountSandScenes = (host) => {
           return {
             start: first.top + scrollY,
             end: last.bottom + scrollY,
-            // Where its text starts: the step lands as that reaches the line.
-            center: first.top + scrollY,
           };
         });
       };

@@ -3,19 +3,28 @@ import assert from "node:assert/strict";
 import { SAND_PROGRESS } from "../src/components/articles/sand/runtime/scroll-progress.js";
 const { progressAt } = SAND_PROGRESS;
 const bounds = [
-  { start: 100, end: 200, center: 150 },
-  { start: 400, end: 500, center: 450 },
-  { start: 700, end: 800, center: 750 },
-  { start: 1000, end: 2100, center: 1550 },
-  { start: 2400, end: 2500, center: 2450 },
+  { start: 100, end: 200 },
+  { start: 400, end: 500 },
+  { start: 700, end: 800 },
+  { start: 1000, end: 2100 },
+  { start: 2400, end: 2500 },
 ];
 
-test("protected opening scenes preserve centre-to-centre progress", () => {
-  assert.equal(progressAt(bounds, 150), 0);
-  assert.equal(progressAt(bounds, 300), 0.5);
-  assert.equal(progressAt(bounds, 450), 1);
-  assert.equal(progressAt(bounds, 750), 2);
-  assert.equal(progressAt(bounds, 1550), 3);
+test("each step lands as its text reaches the line", () => {
+  assert.equal(progressAt(bounds, 100), 0);
+  assert.equal(progressAt(bounds, 400), 1);
+  assert.equal(progressAt(bounds, 700), 2);
+  assert.equal(progressAt(bounds, 1000), 3);
+});
+
+test("an opening step holds through its text, like the rest", () => {
+  const long = [
+    { start: 100, end: 600 },
+    { start: 700, end: 800 },
+  ];
+  assert.equal(progressAt(long, 500), 0);
+  assert.equal(progressAt(long, 600), 0);
+  assert.equal(progressAt(long, 650), 0.5);
 });
 
 test("a long passage stays on its illustration through its final line", () => {

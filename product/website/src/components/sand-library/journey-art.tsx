@@ -14,6 +14,14 @@ export const JOURNEY_ART: Record<string, StoryArt> = {
   },
 };
 
+/* What a live cover shows, for the label on its focusable frame. */
+export const journeyIllustrationLabel = (path: string): string =>
+  path === SAND_OVERVIEW_PATH
+    ? "Sand grains form a dune, then gather into a neural network on hover or keyboard focus. Each layer’s sand rearranges in turn."
+    : path === FPGA_PATH
+      ? "Sand grains gather into an FPGA’s blocks and wiring on hover or keyboard focus."
+      : "Sand grains gather into the layers of a chip on hover or keyboard focus.";
+
 export const JourneyIllustration = ({
   path,
 }: {

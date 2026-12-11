@@ -818,6 +818,23 @@ describe("rolling re-image", () => {
     };
   };
 
+  it("blocks when a bare GPU pod binds to the host while it is cordoned", async () => {
+    const fleet = kevFleet();
+    const cluster = bindDuringCordon(fleet, () => fleet.placeBarePod(SPARE));
+
+    await run(
+      fleet,
+      pins(NEW_IMAGE, NEW_BUNDLE),
+      () => rollout(fleet, SPARE)?.result === "Blocked",
+      { cluster },
+    );
+
+    expect(rollout(fleet, SPARE)?.lastError).toBe(
+      "A GPU pod that is not a model replica runs on the host",
+    );
+    expect(fleet.sim(SPARE).resets).toBe(0);
+  });
+
   it("moves a serving pod that binds to the host while it is cordoned", async () => {
     const fleet = kevFleet();
     // The spare had nothing to move when the operator listed its pods.
@@ -848,6 +865,34 @@ describe("rolling re-image", () => {
 
     expect(rollout(fleet, SPARE)?.step).toBe("Surge");
     expect(fleet.sim(SPARE).resets).toBe(0);
+  });
+
+  it("blocks when a bare GPU pod binds to the host after the cordon, before the wipe", async () => {
+    const fleet = kevFleet();
+    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+    await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Reimage");
+
+    fleet.placeBarePod(SPARE);
+    await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
+
+    expect(rollout(fleet, SPARE)?.lastError).toBe(
+      "A GPU pod that is not a model replica runs on the host",
+    );
+    expect(fleet.sim(SPARE).resets).toBe(0);
+  });
+
+  it("never re-images a host running a bare GPU pod, and still rolls the rest", async () => {
+    const fleet = kevFleet();
+    fleet.placeBarePod(SPARE);
+
+    await run(fleet, pins(NEW_IMAGE, NEW_BUNDLE), () =>
+      [FIRST, SECOND].every((id) => rollout(fleet, id)?.result === "Succeeded"),
+    );
+
+    expect(fleet.sim(SPARE)).toMatchObject({ image: OLD_IMAGE, resets: 0 });
+    expect(rollout(fleet, SPARE)).toBeUndefined();
+    expect(fleet.host(SPARE).status?.plan).toContain("not a model replica");
+    expect(fleet.violations).toEqual([]);
   });
 });
 
@@ -1145,6 +1190,21 @@ describe("failures between steps", () => {
       "The host is online again, so it is not re-imaged",
     );
     expect(fleet.sim(SPARE).resets).toBe(0);
+  });
+
+  it("does not cordon a host whose bare GPU pod started after its rollout did", async () => {
+    const fleet = kevFleet();
+    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+    await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Cordon");
+
+    fleet.placeBarePod(SPARE);
+    await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
+
+    expect(rollout(fleet, SPARE)?.lastError).toBe(
+      "A GPU pod that is not a model replica runs on the host",
+    );
+    expect(fleet.sim(SPARE).resets).toBe(0);
+    expect(fleet.node(SPARE).spec?.unschedulable).toBeFalsy();
   });
 
   // A full rolling re-image for every status write, so CI runners get 60 s.

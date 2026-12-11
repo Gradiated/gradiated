@@ -64,6 +64,7 @@ const facts = (
   pod: pod(),
   tailnet: { connected: false, lastSeen: ago(60) },
   servingPods: 0,
+  otherGpuPods: 0,
   pods: 0,
   ...(fields as Partial<HostFacts>),
 });
@@ -96,6 +97,23 @@ describe("planning a host that answers", () => {
         NOW,
       ),
     ).toEqual({ action: "none" });
+  });
+
+  it("does not re-image a host running a bare GPU pod", () => {
+    expect(
+      planHost(
+        facts({
+          host: host(ago(1)),
+          observation: answering(OLD_BUNDLE),
+          otherGpuPods: 1,
+        }),
+        next,
+        NOW,
+      ),
+    ).toMatchObject({
+      action: "wait",
+      reason: expect.stringContaining("not a model replica"),
+    });
   });
 
   it("does nothing it cannot verify without RunPod", () => {

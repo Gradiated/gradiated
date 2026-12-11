@@ -143,7 +143,7 @@ type Model = {
   // Placement fields every pod of the model carries, as its Rollout sets them.
   template?: Record<string, unknown>;
 };
-// A pod no model owns, using one GPU.
+// A GPU pod no model owns, such as a hand-run Job.
 const BARE: Model = { name: "bare", gpus: 1, replicas: 0 };
 
 /**

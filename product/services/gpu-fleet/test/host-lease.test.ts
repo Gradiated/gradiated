@@ -382,7 +382,7 @@ describe("host leases", () => {
     expect(fleet.violations).toEqual([]);
   });
 
-  it("fails a lease while a pod no model owns runs, then leases the host on a new request", async () => {
+  it("fails a lease while a bare GPU pod runs, then leases the host on a new request", async () => {
     const fleet = kevFleet();
     const job = fleet.placeBarePod(SPARE);
     fleet.annotateLease(SPARE, request(fleet));
@@ -392,7 +392,7 @@ describe("host leases", () => {
     expectEnded(
       fleet,
       SPARE,
-      "A pod that is not a model replica runs on the host",
+      "A GPU pod that is not a model replica runs on the host",
     );
     expectInPool(fleet, SPARE);
 
@@ -561,6 +561,8 @@ describe("host leases", () => {
     await run(fleet, CURRENT, leased(fleet, SPARE));
 
     fleet.placeBarePod(SPARE);
+    // A pod with no GPU blocks the wipe too.
+    fleet.podsOn(SPARE)[0]!.spec.containers = [{ name: "sidecar" }];
     fleet.annotateLease(SPARE);
     await run(fleet, CURRENT, failed(fleet, SPARE));
 

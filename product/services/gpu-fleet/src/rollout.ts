@@ -170,6 +170,8 @@ const since = (value: string | null | undefined) => {
   return Number.isNaN(time) ? undefined : time;
 };
 
+const OTHER_POD = "A GPU pod that is not a model replica runs on the host";
+
 export const createRollouts = (deps: RolloutDependencies) => {
   const limits = { ...DEFAULT_LIMITS, ...deps.limits };
   const now = deps.now ?? (() => new Date());
@@ -275,6 +277,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
 
     return {
       servingPods: servingWorkloads.length,
+      otherGpuPods: live.filter((pod) => !pod.model && pod.gpus > 0).length,
       pods: live.length,
       usedGpus: live.reduce((sum, pod) => sum + pod.gpus, 0),
       servingWorkloads,
@@ -591,6 +594,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
     rollout: Rollout,
   ): Promise<Outcome | undefined> => {
     const { host } = facts;
+    if (await runningOtherPod(host, rollout)) return { block: OTHER_POD };
     const live = (await cluster.podsOn(host.spec.instanceId)).filter(
       (pod) => !pod.terminating,
     );
@@ -753,6 +757,16 @@ export const createRollouts = (deps: RolloutDependencies) => {
     return baseline.every(({ pod }) => pod?.ready) ? "ready" : "unready";
   };
 
+  const runningOtherPod = async (host: GpuHost, rollout: Rollout) =>
+    (await cluster.podsOn(host.spec.instanceId)).some(
+      (pod) =>
+        !pod.model &&
+        pod.gpus > 0 &&
+        !pod.terminating &&
+        // A host being recovered runs nothing; only a live host's pod counts.
+        (moves(rollout.kind) || rollout.kind === "return" || pod.ready),
+    );
+
   const steps: Record<string, Step> = {
     // A pod can be bound while the node is being cordoned, so the next step
     // is decided from the pods on the node once nothing more can land there.
@@ -763,6 +777,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
         const refusal = await required().ec2Refusal(host);
         if (refusal) throw new Fatal(refusal);
       }
+      if (await runningOtherPod(host, rollout)) return { block: OTHER_POD };
 
       if (rollout.kind === "lease") {
         // Another cordon may guard work Kubernetes cannot see, such as a
@@ -777,6 +792,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
       }
 
       await act(() => cluster.cordon(host.spec.instanceId));
+      if (await runningOtherPod(host, rollout)) return { block: OTHER_POD };
 
       if (moves(rollout.kind)) {
         const here = workloads(await cluster.podsOn(host.spec.instanceId));
@@ -826,6 +842,8 @@ export const createRollouts = (deps: RolloutDependencies) => {
     // so no model drops below its replica count. Each model's count before
     // the surge is recorded before KEDA is told to raise it.
     Surge: async ({ host }, rollout) => {
+      if (await runningOtherPod(host, rollout)) return { block: OTHER_POD };
+
       const counts = new Map<string, number>();
       for (const pod of await cluster.podsOn(host.spec.instanceId))
         if (pod.model && !pod.terminating)

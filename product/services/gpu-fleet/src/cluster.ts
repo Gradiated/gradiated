@@ -85,7 +85,6 @@ export type ClusterPod = {
   labels?: Record<string, string>;
   model?: string;
   modelId?: string;
-  training: boolean;
   node?: string;
   ready: boolean;
   terminating: boolean;
@@ -141,8 +140,6 @@ export const clusterPod = (item: unknown): ClusterPod | undefined => {
       ) && {
         model: metadata.labels[MODEL_LABEL],
       }),
-    training:
-      metadata.annotations?.["gradiated.com/workload-kind"] === "training",
     ...(spec?.nodeName && { node: spec.nodeName }),
     ready: condition("Ready")?.status === "True",
     terminating: Boolean(metadata.deletionTimestamp),

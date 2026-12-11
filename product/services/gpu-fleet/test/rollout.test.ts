@@ -442,12 +442,12 @@ describe("rolling re-image", () => {
       [{ name: "kev", gpus: 1, replicas: 1 }],
     );
     fleet.place("kev", FIRST);
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
     await run(fleet, pinned, () => rollout(fleet, FIRST)?.result === "Blocked");
 
     // Pods come and go on the spare, but no GPU is freed.
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     const events = await run(fleet, pinned, () => false, {}, 60);
     expect(started(events)).toEqual([]);
     expect(rollout(fleet, FIRST)).toMatchObject({
@@ -678,7 +678,7 @@ describe("rolling re-image", () => {
         fleet.kube.objects.delete(`${PODS}/${pod.metadata.name}`);
     };
     const waits: number[] = [];
-    fleet.placeTraining(SPARE);
+    fleet.placeBarePod(SPARE);
     for (let block = 1; block <= 3; block++) {
       await run(
         fleet,
@@ -694,7 +694,7 @@ describe("rolling re-image", () => {
         () => rollout(fleet, FIRST)?.result === "Running",
       );
       waits.push(fleet.now().getTime() - blockedAt);
-      fleet.placeTraining(SPARE);
+      fleet.placeBarePod(SPARE);
     }
 
     expect(waits.map((wait) => Math.floor(wait / 60_000))).toEqual([5, 10, 20]);
@@ -818,23 +818,6 @@ describe("rolling re-image", () => {
     };
   };
 
-  it("blocks when a training job binds to the host while it is cordoned", async () => {
-    const fleet = kevFleet();
-    const cluster = bindDuringCordon(fleet, () => fleet.placeTraining(SPARE));
-
-    await run(
-      fleet,
-      pins(NEW_IMAGE, NEW_BUNDLE),
-      () => rollout(fleet, SPARE)?.result === "Blocked",
-      { cluster },
-    );
-
-    expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
-    );
-    expect(fleet.sim(SPARE).resets).toBe(0);
-  });
-
   it("moves a serving pod that binds to the host while it is cordoned", async () => {
     const fleet = kevFleet();
     // The spare had nothing to move when the operator listed its pods.
@@ -866,34 +849,6 @@ describe("rolling re-image", () => {
     expect(rollout(fleet, SPARE)?.step).toBe("Surge");
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
-
-  it("blocks when a training job binds to the host after the cordon, before the wipe", async () => {
-    const fleet = kevFleet();
-    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
-    await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Reimage");
-
-    fleet.placeTraining(SPARE);
-    await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
-
-    expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
-    );
-    expect(fleet.sim(SPARE).resets).toBe(0);
-  });
-
-  it("never re-images a host running a training job, and still rolls the rest", async () => {
-    const fleet = kevFleet();
-    fleet.placeTraining(SPARE);
-
-    await run(fleet, pins(NEW_IMAGE, NEW_BUNDLE), () =>
-      [FIRST, SECOND].every((id) => rollout(fleet, id)?.result === "Succeeded"),
-    );
-
-    expect(fleet.sim(SPARE)).toMatchObject({ image: OLD_IMAGE, resets: 0 });
-    expect(rollout(fleet, SPARE)).toBeUndefined();
-    expect(fleet.host(SPARE).status?.plan).toContain("training job");
-    expect(fleet.violations).toEqual([]);
-  });
 });
 
 // The 2026-10-23 incident: every pod gpu-controller published failed to parse
@@ -910,7 +865,6 @@ describe("pods as the virtual kubelet publishes them", () => {
       namespace: "gpu-inference",
       labels: { "app.kubernetes.io/name": "deepseek" },
       model: "deepseek",
-      training: false,
       node: `gpu-${FIRST}`,
       ready: true,
       terminating: false,
@@ -1191,21 +1145,6 @@ describe("failures between steps", () => {
       "The host is online again, so it is not re-imaged",
     );
     expect(fleet.sim(SPARE).resets).toBe(0);
-  });
-
-  it("does not cordon a host whose training job started after its rollout did", async () => {
-    const fleet = kevFleet();
-    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
-    await run(fleet, pinned, () => rollout(fleet, SPARE)?.step === "Cordon");
-
-    fleet.placeTraining(SPARE);
-    await run(fleet, pinned, () => rollout(fleet, SPARE)?.result === "Blocked");
-
-    expect(rollout(fleet, SPARE)?.lastError).toBe(
-      "A training job runs on the host",
-    );
-    expect(fleet.sim(SPARE).resets).toBe(0);
-    expect(fleet.node(SPARE).spec?.unschedulable).toBeFalsy();
   });
 
   // A full rolling re-image for every status write, so CI runners get 60 s.

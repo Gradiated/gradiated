@@ -3,10 +3,10 @@
 RunPod gives us a container with attached GPUs, rather than a machine where we
 can install a normal kubelet and container runtime. The GPU controller runs in
 EKS and uses Virtual Kubelet to represent each enrolled RunPod host as a
-Kubernetes Node. Kubernetes schedules model pods and training Jobs onto those
+Kubernetes Node. Kubernetes schedules model pods onto those
 Nodes; a small host agent starts their pinned runtime bundles.
 
-The adapter supports our trusted model and training runtimes. It does not run
+The adapter supports our trusted model runtimes. It does not run
 arbitrary container images, provide pod IPs or CNI networking, mount Kubernetes
 volumes, or expose kubelet logs and exec. Bare-metal hosts should use an ordinary
 kubelet and container runtime instead.
@@ -62,10 +62,7 @@ agent accepts one runtime container per pod and rejects commands, environment
 overrides, mounts and host networking. Models run as `runtime`; their Desmond
 reporter runs as `desmond`. The management agent runs as root.
 
-Inference processes restart with bounded backoff. Training uses Kubernetes Jobs
-with `restartPolicy: Never` and no automatic retry, so a failed trainer cannot
-silently repeat work. The Temporal workflow owns training attempts, reservation
-renewal and cleanup.
+Inference processes restart with bounded backoff.
 
 ## Private traffic and credentials
 
@@ -78,8 +75,7 @@ The host proxy exposes `/alloc/<Pod UID>` over Tailscale. The product worker
 registers that URL in the existing deployment inventory, so the gateway keeps
 using the same routing, streaming and KV-cache machinery.
 
-Desmond reports through the loopback Tailscale bridge on port 3004. Training
-receives short-lived S3 download and upload grants for its artifacts. Kubernetes
+Desmond reports through the loopback Tailscale bridge on port 3004. Kubernetes
 credentials, AWS administrative credentials and database credentials stay in
 EKS. GPU hosts have no VPC route or Tailscale grant to PostgreSQL, Valkey or the
 Kubernetes API.
@@ -105,10 +101,10 @@ drain, rather than a fixed sleep. Queued requests, uploads and response streams
 keep those workers alive. Because the proxy is shared, an older stream to another
 allocation can also delay release. Missing proxy acknowledgement or unreadable
 worker state retains the remaining timeout, including after an agent restart.
-Cleanup verifies that its cgroup is empty before releasing GPU claims. Unqualified canaries and
-training pods stop without that inference drain. Kubernetes pod deletion is
+Cleanup verifies that its cgroup is empty before releasing GPU claims. Unqualified canaries
+stop without that inference drain. Kubernetes pod deletion is
 completed after host cleanup; it does not add another grace period. Failed
-cleanup retains the claim. Training data and per-pod LoRA caches are removed
+cleanup retains the claim. Per-pod LoRA caches are removed
 after processes stop; diagnostic logs remain on the host. Process birth times
 prevent signalling a reused PID.
 
@@ -142,7 +138,7 @@ zone or Nebius region, for topology spread and anti-affinity. The `gpu-fleet` op
 health in its `GpuHost` status, and holds a deleted `GpuHost` until no pods run on
 it; see the retirement steps in the [instance setup plan](../../docs/INSTANCE_SETUP_PLAN.md).
 
-All production serving replicas and training Jobs use Kubernetes. Existing
+All production serving replicas use Kubernetes. Existing
 RunPod containers retain a suspended legacy main process only to preserve their
 reservation; it has no jobs or cluster access. New hosts use the GPU base image.
 
@@ -211,7 +207,7 @@ disruption budget and ScaledObject to `gpu-inference/models/<pool>/`, and the
 adding a pool is a new directory. Two plain applications read the rest of `gpu-inference/`:
 `gpu-fleet` (the `GpuHost` CRD and objects, the operator and its pins) and
 `gpu-platform` (everything else: the namespace, gpu-controller, credentials,
-RBAC, the training priority class and qualification). `gpu-fleet` creates the
+RBAC and qualification). `gpu-fleet` creates the
 namespaces it deploys into, but the operator can cordon nodes only once
 `gpu-platform`'s `rbac.yaml` has synced.
 
@@ -355,15 +351,6 @@ A pool with `"elastic": true` runs instead on machines the serving autoscaler
 rents, which are not in `hosts.yaml`. It names the reservation those machines
 carry, which no listed host may have, and takes no `provider`.
 
-Training runs opportunistically on shared capacity. Training Jobs use the
-`gpu-training` PriorityClass, below the default priority of model pods, so a
-model replica that cannot fit preempts training rather than waiting; training
-never preempts. A preempted trainer resumes in a new Job from its latest S3
-checkpoint, with up to three attempts per training stage. Its pod directory is
-retired with the pod, so local disk is scratch: work since the last checkpoint
-is lost. To hold capacity for training that must not be preempted, give a host
-the `training` reservation, which training Jobs tolerate and models cannot use.
-
 ### Staging a pool
 
 A pool with `"mode": "qualification"` and a fixed `replicas` count runs a
@@ -421,8 +408,7 @@ Host ownership records are written through a shared helper that fsyncs file data
 before replacement and the parent directory before acknowledging success.
 Process handles include boot and PID namespace identities as well as PID birth
 times. Serving task recovery retains the pod UID and requires SDK qualification
-of the new process incarnation. Training tasks that already started never retry
-automatically. Unknown processes retain their GPU claims instead of allowing
+of the new process incarnation. Unknown processes retain their GPU claims instead of allowing
 another task to start. The private proxy reconstructs routes from durable pod state
 and reloads when they differ, retaining existing connections. Its 660-second
 read timeout covers the production generation budget, including non-streaming
@@ -442,7 +428,7 @@ themselves. If sizing fails or space cannot be freed, the pod starts anyway and
 `runtime.log` records why.
 Diagnostic logs are bounded at 32 MiB per file using copy/truncate of the recent
 16 MiB, retaining the writer's inode. Concurrent log lines can be lost during
-truncation; inference output and durable training artifacts use separate paths.
+truncation; inference output uses a separate path.
 
 CI runs Go race/vet checks, a real Go-to-Python HTTP fencing test, host recovery
 and cleanup tests, injected storage failures, process crashes around file
@@ -529,8 +515,7 @@ The `gpu-fleet` operator (`product/services/gpu-fleet`) moves hosts onto the pin
 one at a time, and records each host's progress in `status.rollout` of its
 `GpuHost`, so a new leader or a restarted operator resumes at the same step:
 
-- A host on another image is re-imaged: cordon its node (or block, if it runs a
-  training pod); for each model with
+- A host on another image is re-imaged: cordon its node; for each model with
   pods on it, raise the model's replica count by pausing its KEDA ScaledObject
   (`autoscaling.keda.sh/paused-replicas`) and wait until the replacements are
   Ready on other hosts; mark the host's pods to be removed first
@@ -739,7 +724,7 @@ python3 product/inference/images/gpu-base/tests/e2e_image.py /tmp/gpu-fleet-e2e
 ### Leasing a host
 
 Hand-run work, such as training on sensitive data, leases a whole host; a host
-is never shared between a lease and serving or training pods. The gpu-fleet
+is never shared between a lease and serving pods. The gpu-fleet
 operator does the work and `gradctl gpu lease` writes the request, the
 `fleet.gradiated.com/lease` annotation on the `GpuHost`
 (`{"holder", "purpose", "until", "preemptible"}`):
@@ -761,8 +746,7 @@ gradctl gpu lease status
   Tailscale access, refuses every lease. It then cordons the host
   and moves its model replicas onto free GPUs on other hosts, as a re-image
   does, drains it and records `status.lease`. It does not rearrange other
-  hosts' pods to make room. If the replicas have no room, a training job runs
-  there, or a replacement replica finds no host, the lease fails at once and
+  hosts' pods to make room. If the replicas have no room, or a replacement replica finds no host, the lease fails at once and
   the host stays in the pool.
 - Each request is tried once. The operator records the outcome on
   `status.rollout` (with the request in `rollout.lease`) and removes the

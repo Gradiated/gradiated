@@ -102,7 +102,7 @@ export const createMetrics = () => {
     }),
     workloadGpus: new Gauge({
       name: "gradiated_gpu_fleet_host_workload_gpus",
-      help: "GPUs a host's running pods request, by workload (a model pool's name, or training)",
+      help: "GPUs a host's running pods request, by workload (a model pool's name, or other)",
       labelNames: ["instance_id", "workload", "kind"],
       registers: [registry],
     }),

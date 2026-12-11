@@ -275,7 +275,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
 
     return {
       servingPods: servingWorkloads.length,
-      trainingPods: live.filter((pod) => pod.training).length,
       pods: live.length,
       usedGpus: live.reduce((sum, pod) => sum + pod.gpus, 0),
       servingWorkloads,
@@ -592,8 +591,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
     rollout: Rollout,
   ): Promise<Outcome | undefined> => {
     const { host } = facts;
-    if (await runningTraining(host, rollout))
-      return { block: "A training job runs on the host" };
     const live = (await cluster.podsOn(host.spec.instanceId)).filter(
       (pod) => !pod.terminating,
     );
@@ -756,15 +753,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
     return baseline.every(({ pod }) => pod?.ready) ? "ready" : "unready";
   };
 
-  const runningTraining = async (host: GpuHost, rollout: Rollout) =>
-    (await cluster.podsOn(host.spec.instanceId)).some(
-      (pod) =>
-        pod.training &&
-        !pod.terminating &&
-        // A host being recovered runs nothing; only a live host's job counts.
-        (moves(rollout.kind) || rollout.kind === "return" || pod.ready),
-    );
-
   const steps: Record<string, Step> = {
     // A pod can be bound while the node is being cordoned, so the next step
     // is decided from the pods on the node once nothing more can land there.
@@ -775,8 +763,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
         const refusal = await required().ec2Refusal(host);
         if (refusal) throw new Fatal(refusal);
       }
-      if (await runningTraining(host, rollout))
-        return { block: "A training job runs on the host" };
 
       if (rollout.kind === "lease") {
         // Another cordon may guard work Kubernetes cannot see, such as a
@@ -791,8 +777,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
       }
 
       await act(() => cluster.cordon(host.spec.instanceId));
-      if (await runningTraining(host, rollout))
-        return { block: "A training job runs on the host" };
 
       if (moves(rollout.kind)) {
         const here = workloads(await cluster.podsOn(host.spec.instanceId));
@@ -842,9 +826,6 @@ export const createRollouts = (deps: RolloutDependencies) => {
     // so no model drops below its replica count. Each model's count before
     // the surge is recorded before KEDA is told to raise it.
     Surge: async ({ host }, rollout) => {
-      if (await runningTraining(host, rollout))
-        return { block: "A training job runs on the host" };
-
       const counts = new Map<string, number>();
       for (const pod of await cluster.podsOn(host.spec.instanceId))
         if (pod.model && !pod.terminating)
@@ -1657,11 +1638,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
       // replica can take its whole grace period.
       for (const pod of residentWorkloads) {
         if (!pod.gpus) continue;
-        const kind = pod.model
-          ? "serving"
-          : pod.training
-            ? "training"
-            : "other";
+        const kind = pod.model ? "serving" : "other";
         const name = pod.model ?? kind;
         const entry = workloads.get(name) ?? { kind, gpus: 0 };
         workloads.set(name, { kind, gpus: entry.gpus + pod.gpus });

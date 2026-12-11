@@ -147,7 +147,7 @@ def share_gpu(lock):
 
 def valid_sharing(profile):
     shared = profile.get("shared_gpu", False)
-    return type(shared) is bool and not (shared and (profile.get("kind") == "training" or profile.get("gpus") != 1))
+    return type(shared) is bool and not (shared and profile.get("gpus") != 1)
 
 
 def runtime_profile(config, pod):
@@ -172,14 +172,6 @@ def runtime_profile(config, pod):
         raise ValueError("Runtime active_requests must be an integer from 1 to 4096")
     if not valid_sharing(profile):
         raise ValueError("Runtime shared_gpu must be a boolean, true only for a one-GPU model")
-    if profile.get("kind") == "training":
-        recipe = json.loads(pod["metadata"].get("annotations", {}).get("gradiated.com/training-recipe", "{}"))
-        if not isinstance(recipe, dict):
-            raise ValueError("Training recipe must be an object")
-        count = recipe.get("gpu_count", 1)
-        if type(count) is not int or not 1 <= count <= 8:
-            raise ValueError("Training GPU count must be between one and eight")
-        profile = {**profile, "gpus": count, "cpu": str(4 * count), "memory": f"{64 * count}Gi", "recipe": recipe}
     allowed_environment = {"TENSOR_PARALLEL_SIZE", "MODEL_ID", "LORA_ENABLED", "LORA_BASE_MODEL_REVISION",
         "LORA_GPU_SLOTS", "LORA_CPU_SLOTS", "LORA_MAX_RANK", "LORA_DISK_CACHE_BYTES", "LORA_DOWNLOAD_HOSTS",
         "GRADIATED_API_BASE_URL", "HOST_IDENTITY_FILE", "GLM_PREFILL_TOKEN_BUDGET", "GLM_LONG_PREFILL_TOKEN_THRESHOLD", "GLM_PREFIX_MATCH_UNIT",
@@ -232,14 +224,10 @@ def hf_home(config, profile):
 
 
 def model_references(profile):
-    if profile.get("kind") == "training":
-        recipe = profile.get("recipe") or {}
-        references = [(recipe.get("model"), recipe.get("revision"))]
-    else:
-        # Kev loads its base checkpoint from the tokenizer repository as well as its own weights.
-        release = profile.get("release", {})
-        references = [(release.get("model_path"), release.get("model_revision")),
-                      (release.get("tokenizer_path"), release.get("tokenizer_revision"))]
+    # Kev loads its base checkpoint from the tokenizer repository as well as its own weights.
+    release = profile.get("release", {})
+    references = [(release.get("model_path"), release.get("model_revision")),
+                  (release.get("tokenizer_path"), release.get("tokenizer_revision"))]
     return [(repo, revision) for repo, revision in references
             if isinstance(repo, str) and re.fullmatch(r"[\w.-]+/[\w.-]+", repo)]
 
@@ -470,11 +458,6 @@ def task(uid, stopping):
         "GRADIATED_RUNTIME_DIR": str(directory),
         **profile.get("environment", {}),
     }
-    if profile.get("kind") == "training":
-        environment.update({"GRADIATED_POD_UID": uid,
-                            "GRADIATED_RUNTIME_ROOT": str(bundle), "TRAINER_IMAGE_DIGEST": digest})
-        if profile["recipe"]:
-            environment["TRAINING_RECIPE_JSON"] = json.dumps(profile["recipe"])
     with (directory / "runtime.log").open("a") as cache_log:
         def log(message):
             cache_log.write(f"model-cache: {message}\n")
@@ -509,14 +492,13 @@ def task(uid, stopping):
             model = spawn_user("runtime", [str(launcher), str(bundle)],
                                environment, directory / "runtime.log")
             atomic_json(directory / "runtime.json", {"runtime": owner(model)})
-            if profile.get("kind") != "training":
-                reporter = spawn_user("desmond", [str(Path(__file__).resolve().with_name("desmondd")), "--observe"],
-                                      reporter_environment(profile, uid, base, environment["PATH"]), directory / "desmond.log")
-                atomic_json(directory / "runtime.json", {
-                    "runtime": owner(model), "reporter": owner(reporter), "started_at": time.time(),
-                })
+            reporter = spawn_user("desmond", [str(Path(__file__).resolve().with_name("desmondd")), "--observe"],
+                                  reporter_environment(profile, uid, base, environment["PATH"]), directory / "desmond.log")
+            atomic_json(directory / "runtime.json", {
+                "runtime": owner(model), "reporter": owner(reporter), "started_at": time.time(),
+            })
             while not stopping.wait(1):
-                if model.poll() is not None or (reporter and reporter.poll() is not None):
+                if model.poll() is not None or reporter.poll() is not None:
                     raise RuntimeError("Runtime or reporter exited")
     finally:
         for process in (model, reporter):
@@ -567,9 +549,8 @@ class Agent:
     def ensure_task(self, state):
         if state.get('draining') or alive(state.get('task')):
             return
-        _, profile = runtime_profile(self.config, state['pod'])
-        if profile.get('kind') == 'training' and state.get('task'):
-            return
+        # An unsupported release never starts.
+        runtime_profile(self.config, state['pod'])
         uid = state['pod']['metadata']['uid']
         directory = self.root / 'pods' / uid
         self.stop(directory, state)
@@ -754,8 +735,6 @@ class Agent:
             raise ValueError("One pinned runtime container is required")
         digest, profile = runtime_profile(self.config, pod)
         annotations = pod["metadata"].get("annotations", {})
-        if (annotations.get("gradiated.com/workload-kind") == "training") != (profile.get("kind") == "training"):
-            raise ValueError("Workload kind does not match its runtime")
         if annotations.get("gradiated.com/model-id") != profile["model_id"]:
             raise ValueError("Unsupported model")
         if json.loads(annotations.get("gradiated.com/release", "null")) != profile["release"]:
@@ -840,7 +819,7 @@ class Agent:
             if not isinstance(bundles, dict) or not all(isinstance(bundle, str) and re.fullmatch('[0-9a-f]{64}', bundle) for bundle in bundles.values()):
                 raise ValueError('Invalid pinned runtime catalogue')
             # A release with no bundle for this host's base cannot run here.
-            if BASE_ID.read_text().strip() in bundles and (profile.get('kind') == 'training' or profile['gpus'] <= len(gpu_pool(self.config))):
+            if BASE_ID.read_text().strip() in bundles and profile['gpus'] <= len(gpu_pool(self.config)):
                 wanted[digest] = profile
         self.catalogue_wanted = wanted
         task = (epoch, json.dumps(wanted, sort_keys=True))
@@ -957,10 +936,6 @@ class Agent:
                     lora.mkdir(exist_ok=True)
                     account = pwd.getpwnam("runtime")
                     os.chown(lora, account.pw_uid, account.pw_gid)
-                    if profile.get("kind") == "training":
-                        training = directory / "training"
-                        training.mkdir(mode=0o700, exist_ok=True)
-                        os.chown(training, account.pw_uid, account.pw_gid)
                     state = {"pod": body["pod"], "draining": False, "gpu_uuids": devices, "port_base": port}
                     if profile.get("shared_gpu"):
                         state["shared_gpu"] = True
@@ -986,8 +961,7 @@ class Agent:
                         qualified = state.get("qualified_once", False) or (supplied or state["pod"])["metadata"].get("annotations", {}).get("gradiated.com/qualified") == "true"
                         state["draining"] = True
                         state["drain_started_at"] = time.time()
-                        _, profile = runtime_profile(self.config, state["pod"])
-                        state["drain_seconds"] = REQUEST_DRAIN_SECONDS if qualified and profile.get("kind") != "training" else 0
+                        state["drain_seconds"] = REQUEST_DRAIN_SECONDS if qualified else 0
                         atomic_json(path, state)
                         self.refresh_proxy()
                         threading.Thread(target=self.drain, args=(uid,), daemon=True).start()
@@ -997,11 +971,8 @@ class Agent:
             state = json.loads(path.read_text())
             if operation == "status":
                 running = alive(state.get("task"))
-                _, profile = runtime_profile(self.config, state["pod"])
-                training = profile.get("kind") == "training"
                 ready = running and not state.get("draining") and health(
-                    state.get("port_base", 38080) + (0 if training else 1),
-                    "/health" if training else "/health/ready")
+                    state.get("port_base", 38080) + 1, "/health/ready")
                 runtime_path = directory / "runtime.json"
                 details = json.loads(runtime_path.read_text()) if runtime_path.exists() else {}
                 return {"running": running, "ready": ready,
@@ -1059,10 +1030,9 @@ class Agent:
             if (group / "cgroup.procs").read_text().strip():
                 raise RuntimeError("Pod cgroup is occupied; GPU claim retained")
             group.rmdir()
-        for name in ("training", "lora"):
-            cache = directory / name
-            if cache.exists():
-                shutil.rmtree(cache)
+        lora = directory / "lora"
+        if lora.exists():
+            shutil.rmtree(lora)
         with self.lock:
             path.unlink(missing_ok=True)
             sync_directory(path.parent)
@@ -1200,10 +1170,6 @@ if __name__ == "__main__":
                 task(str(uuid.UUID(sys.argv[2])), stopping)
             except Exception as error:
                 print(f"Runtime attempt failed: {type(error).__name__}", flush=True)
-            config = json.loads(CONFIG.read_text())
-            state = json.loads((ROOT / "pods" / sys.argv[2] / "state.json").read_text())
-            if runtime_profile(config, state["pod"])[1].get("kind") == "training":
-                break
             if stopping.wait(backoff):
                 break
             backoff = min(backoff * 2, 60)

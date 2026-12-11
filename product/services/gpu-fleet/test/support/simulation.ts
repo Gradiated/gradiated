@@ -143,7 +143,8 @@ type Model = {
   // Placement fields every pod of the model carries, as its Rollout sets them.
   template?: Record<string, unknown>;
 };
-const TRAINING: Model = { name: "training", gpus: 1, replicas: 0 };
+// A pod no model owns, using one GPU.
+const BARE: Model = { name: "bare", gpus: 1, replicas: 0 };
 
 /**
  * One cluster and its GPU hosts, advanced in ticks. Each tick, KEDA applies a
@@ -356,19 +357,18 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
   };
   const place = (model: string, instanceId: string) =>
     addPod(model, `gpu-${instanceId}`, true);
-  // A training job: a bare pod, not owned by a ReplicaSet, using one GPU.
-  const placeTraining = (instanceId: string) => {
-    const name = `training-${++podSerial}`;
+  const placeBarePod = (instanceId: string) => {
+    const name = `bare-${++podSerial}`;
     kube.seed(PODS, {
       metadata: {
         name,
-        labels: { "app.kubernetes.io/name": TRAINING.name },
-        annotations: { "gradiated.com/workload-kind": "training" },
+        labels: { "app.kubernetes.io/name": BARE.name },
+        annotations: {},
         creationTimestamp: now().toISOString(),
       },
       spec: {
         nodeName: `gpu-${instanceId}`,
-        containers: containers(TRAINING.gpus),
+        containers: containers(BARE.gpus),
       },
       status: virtualKubeletStatus(true),
     });
@@ -549,7 +549,7 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
               models.find(
                 (m) =>
                   m.name === item.metadata.labels["app.kubernetes.io/name"],
-              ) ?? TRAINING
+              ) ?? BARE
             ).gpus,
           0,
         );
@@ -557,7 +557,7 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
       const model =
         models.find(
           (m) => m.name === item.metadata.labels["app.kubernetes.io/name"],
-        ) ?? TRAINING;
+        ) ?? BARE;
       if (item.spec.nodeName) {
         const node = kube.objects.get(`${NODES}/${item.spec.nodeName}`) as any;
         const isReady =
@@ -970,7 +970,7 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
     enrollment,
     ping,
     place,
-    placeTraining,
+    placeBarePod,
     wipe,
     ready,
     host: (instanceId: string) =>

@@ -156,8 +156,6 @@ def plan(models, runtimes, hosts):
             if not isinstance(pool, dict) or not set(pool) <= POOL_FIELDS:
                 raise ValueError(f'Pool {name} has unknown fields: {sorted(set(pool) - POOL_FIELDS)}')
             runtime = runtimes[pool['runtime']]
-            if runtime.get('kind') == 'training':
-                raise ValueError(f'Pool {name} cannot serve a training runtime')
             if runtime['model_id'] != model_id and runtime['model_id'] in models:
                 raise ValueError(f'Pool {name} runs another public model')
             if 'gpu_products' in runtime and pool.get('gpu') not in runtime['gpu_products']:

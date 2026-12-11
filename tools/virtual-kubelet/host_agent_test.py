@@ -271,14 +271,9 @@ class HostAgentTest(unittest.TestCase):
             self.host.housekeep(10 * 86400)
         self.assertTrue((directory / 'state.json').exists())
 
-    def test_recovery_preserves_live_tasks_and_never_retries_finished_training(self):
+    def test_recovery_preserves_live_tasks(self):
         state = {'pod': self.pod, 'task': {'pid': 1, 'birth': 'synthetic'}}
         with patch.object(agent, 'alive', return_value=True), patch.object(agent.subprocess, 'Popen') as spawn:
-            self.host.ensure_task(state)
-            spawn.assert_not_called()
-        self.config['runtimes'] = {'a' * 64: {'image': self.pod['spec']['containers'][0]['image'],
-            'kind': 'training', 'model_id': 'training', 'release': {}, 'gpus': 1, 'cpu': '4', 'memory': '64Gi'}}
-        with patch.object(agent, 'alive', return_value=False), patch.object(agent.subprocess, 'Popen') as spawn:
             self.host.ensure_task(state)
             spawn.assert_not_called()
 
@@ -786,7 +781,7 @@ class HostAgentTest(unittest.TestCase):
         config = {**self.config, 'runtimes': {'a' * 64: profile}}
         for changes, valid in (({}, True), ({'shared_gpu': False, 'gpus': 2}, True), ({'shared_gpu': True}, True),
                                ({'shared_gpu': True, 'gpus': 2}, False), ({'shared_gpu': 'true'}, False),
-                               ({'shared_gpu': 1}, False), ({'shared_gpu': True, 'kind': 'training'}, False)):
+                               ({'shared_gpu': 1}, False)):
             config['runtimes']['a' * 64] = {**profile, **changes}
             with self.subTest(**changes):
                 if valid:
@@ -898,23 +893,6 @@ class HostAgentTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.host.validate(candidate)
 
-    def test_training_resources_follow_recipe_and_require_training_profile(self):
-        self.config['runtimes'] = {'b' * 64: {'kind': 'training', 'image': 'gradiated/training-bundle@sha256:' + 'b' * 64,
-            'model_id': 'training', 'release': {}, 'gpus': 1, 'cpu': '4', 'memory': '64Gi', 'startup_timeout': 300}}
-        pod = json.loads(json.dumps(self.pod))
-        pod['metadata']['annotations'] = {'gradiated.com/model-id': 'training', 'gradiated.com/release': '{}',
-            'gradiated.com/workload-kind': 'training', 'gradiated.com/training-recipe': '{"gpu_count": 4}'}
-        pod['spec']['containers'][0] = {'image': self.config['runtimes']['b' * 64]['image'],
-            'resources': {kind: {'nvidia.com/gpu': '4', 'cpu': '16', 'memory': '256Gi'} for kind in ['limits', 'requests']}}
-        self.host.validate(pod)
-        pod['spec']['containers'][0]['resources']['requests']['nvidia.com/gpu'] = '1'
-        with self.assertRaises(ValueError):
-            self.host.validate(pod)
-        pod['spec']['containers'][0]['resources']['requests']['nvidia.com/gpu'] = '4'
-        pod['metadata']['annotations'].pop('gradiated.com/workload-kind')
-        with self.assertRaises(ValueError):
-            self.host.validate(pod)
-
     @unittest.skipIf("recovery" in Path(agent.__file__).parts, "the frozen recovery agent predates weighted routing")
     def test_reporter_environment_carries_the_runtime_active_request_limit(self):
         profile = {'model_id': 'glm', 'release': {'runtime_revision': 'glm-a', 'model_revision': 'rev'}}
@@ -937,29 +915,14 @@ class HostAgentTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 agent.runtime_profile(config, self.pod)
 
-    def test_training_readiness_uses_the_trainer_without_a_reporter(self):
-        self.config['runtimes'] = {'b' * 64: {'kind': 'training', 'image': 'gradiated/training-bundle@sha256:' + 'b' * 64,
-            'model_id': 'training', 'release': {}, 'gpus': 1, 'cpu': '4', 'memory': '64Gi', 'startup_timeout': 300}}
-        pod = json.loads(json.dumps(self.pod))
-        pod['spec']['containers'][0]['image'] = self.config['runtimes']['b' * 64]['image']
-        directory = self.root / 'pods' / self.uid
-        directory.mkdir()
-        agent.atomic_json(directory / 'state.json', {'pod': pod, 'port_base': 38088, 'task': {'pid': 1, 'birth': 'test'}})
-        with patch.object(agent, 'alive', return_value=True), patch.object(agent, 'health', return_value=True) as probe:
-            result = self.request({'operation': 'status', 'uid': self.uid, 'epoch': 1})
-        self.assertTrue(result['ready'])
-        probe.assert_called_once_with(38088, '/health')
-
     def test_failed_task_cleanup_stops_orphan_and_preserves_unrelated_process(self):
         owned = subprocess.Popen(['sleep', '120'], start_new_session=True)
         unrelated = subprocess.Popen(['sleep', '120'], start_new_session=True)
         directory = self.root / 'pods' / self.uid
         directory.mkdir()
         agent.atomic_json(directory / 'state.json', {'pod': self.pod, 'draining': True, 'drain_started_at': 0})
-        for name in ('training', 'lora'):
-            cache = directory / name
-            cache.mkdir()
-            (cache / 'private-artifact').write_text('synthetic')
+        (directory / 'lora').mkdir()
+        (directory / 'lora' / 'private-artifact').write_text('synthetic')
         (directory / 'runtime.log').write_text('diagnostic')
         agent.atomic_json(directory / 'runtime.json', {'runtime': agent.owner(owned),
                          'reporter': {'pid': unrelated.pid, 'birth': 'wrong-birth'}})
@@ -969,7 +932,6 @@ class HostAgentTest(unittest.TestCase):
             self.assertEqual(owned.wait(timeout=2), -signal.SIGTERM)
             self.assertIsNone(unrelated.poll())
             self.assertFalse((directory / 'state.json').exists())
-            self.assertFalse((directory / 'training').exists())
             self.assertFalse((directory / 'lora').exists())
             self.assertTrue((directory / 'runtime.log').exists())
         finally:
@@ -1311,14 +1273,11 @@ class ModelCacheTest(unittest.TestCase):
 
     def test_models_used_by_pods_on_the_host_are_never_evicted(self):
         running = self.cached('org/running', 500, 1)
-        base = self.cached('org/base', 500, 1)
         stale = self.cached('org/stale', 50, 5)
-        training = {'kind': 'training', 'recipe': {'model': 'org/base', 'revision': self.revision}}
 
-        self.prepare(self.serving('org/new'), [self.serving('org/running'), training])
+        self.prepare(self.serving('org/new'), [self.serving('org/running')])
 
         self.assertTrue(running.exists())
-        self.assertTrue(base.exists())
         self.assertFalse(stale.exists())
         self.assertIn('needs', self.logs[-1])
 
@@ -1380,9 +1339,9 @@ class ModelCacheTest(unittest.TestCase):
     def test_repositories_of_unpinned_pods_on_the_host_are_protected(self):
         unpinned = self.cached('org/unpinned', 500, 1)
         stale = self.cached('org/stale', 150, 2)
-        training = {'kind': 'training', 'recipe': {'model': 'org/unpinned'}}
+        pod = {'release': {'model_path': 'org/unpinned'}}
 
-        self.prepare(self.serving('org/new'), [training])
+        self.prepare(self.serving('org/new'), [pod])
 
         self.assertTrue(unpinned.exists())
         self.assertFalse(stale.exists())
@@ -1433,7 +1392,7 @@ class ModelCacheTest(unittest.TestCase):
         old = self.cached('org/old', 500, 1)
 
         self.prepare({'release': {'model_path': 'org/model', 'model_revision': 'main'}})
-        self.prepare({'kind': 'training', 'recipe': {}})
+        self.prepare({'release': {}})
 
         self.assertTrue(old.exists())
 

@@ -102,7 +102,7 @@ class H200Staging(unittest.TestCase):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, 'unreserved RunPod pairs'):
                 self.stage(hosts=hosts)
         reserved = copy.deepcopy(others + self.hosts[-1:])
-        reserved[-1]['spec']['extraTaints'] = [{'key': 'gradiated.com/reserved', 'value': 'training', 'effect': 'NoSchedule'}]
+        reserved[-1]['spec']['extraTaints'] = [{'key': 'gradiated.com/reserved', 'value': 'other', 'effect': 'NoSchedule'}]
         with self.assertRaisesRegex(ValueError, 'unreserved RunPod pairs'):
             self.stage(hosts=reserved)
         with self.assertRaisesRegex(ValueError, 'unreserved RunPod pairs'):

@@ -12,7 +12,7 @@ class PinHostTest(unittest.TestCase):
         release = {'sha256': 'a' * 64, 'baseId': 'base', 'bundle': 'host'}
         self.assertEqual(pin_host.pin(release), {'sha256': 'a' * 64, 'baseId': 'base'})
         with self.assertRaises(ValueError):
-            pin_host.pin({**release, 'bundle': 'training'})
+            pin_host.pin({**release, 'bundle': 'glm-sglang'})
 
 
 if __name__ == '__main__':

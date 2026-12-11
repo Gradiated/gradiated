@@ -1,5 +1,7 @@
 # PostHog Signals environment simulator (SFT)
 
+Why this experiment exists, what it set out to learn and why it is designed this way: [RATIONALE.md](RATIONALE.md).
+
 - **Question:** can a small model learn to simulate the tool environment of PostHog Signals research agents? Given the conversation so far and one agent tool call, the model predicts the exact tool response. Knobs match the sister multi-turn tool-use experiment so the two can be compared directly.
 - **Data:** the private Signals research archive (PostHog US, Nov 4 – Dec 1 2026, runs from every team that uses Signals). It stays on the dev host and is never committed. [build_dataset.py](build_dataset.py) reads every 8th replay shard from all 28 days: 17,065 runs. 3,412 of them are at most ~30k estimated tokens; 1,100 were sampled with a seeded hash.
 - **Format (Filter #1, packed multi-turn):**

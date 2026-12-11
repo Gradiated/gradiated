@@ -72,4 +72,5 @@ export const toCurrentOrganization = (
   auto_join_domain: organization.autoJoinDomain,
   onboarding_completed: organization.onboardingCompleted,
   cyber_access: organization.cyberAccess,
+  completed_actions: organization.completedActions,
 });

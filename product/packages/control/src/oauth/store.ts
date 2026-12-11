@@ -61,10 +61,15 @@ const DeviceCodeRecordSchema = z.object({
 });
 
 const PendingDeviceCodeRecordSchema = DeviceCodeRecordSchema.pick({
+  clientId: true,
   clientName: true,
   scopes: true,
   resources: true,
   expiresAt: true,
+});
+
+const ApprovedDeviceCodeRecordSchema = DeviceCodeRecordSchema.pick({
+  clientId: true,
 });
 
 const DeviceCodeStatusRecordSchema = DeviceCodeRecordSchema.pick({
@@ -143,7 +148,7 @@ export interface OAuthDeviceStore {
     userId: string;
     workspaceId: string;
     now: Date;
-  }): Promise<boolean>;
+  }): Promise<{ clientId: string } | undefined>;
   denyPendingDeviceCode(input: {
     userCodeHash: Buffer;
     now: Date;
@@ -218,6 +223,7 @@ const buildOAuthDeviceStore = (
 
     const [row] = await database
       .select({
+        clientId: oauthDeviceCodes.clientId,
         clientName: oauthDeviceCodes.clientName,
         scopes: oauthDeviceCodes.scopes,
         resources: oauthDeviceCodes.resources,
@@ -245,7 +251,7 @@ const buildOAuthDeviceStore = (
       workspaceId: input.workspaceId,
     });
 
-    const updated = await database
+    const [updated] = await database
       .update(oauthDeviceCodes)
       .set(patch)
       .where(
@@ -255,9 +261,9 @@ const buildOAuthDeviceStore = (
           gt(oauthDeviceCodes.expiresAt, parsedNow),
         ),
       )
-      .returning({ id: oauthDeviceCodes.id });
+      .returning({ clientId: oauthDeviceCodes.clientId });
 
-    return updated.length > 0;
+    return updated ? ApprovedDeviceCodeRecordSchema.parse(updated) : undefined;
   },
 
   async denyPendingDeviceCode(input) {

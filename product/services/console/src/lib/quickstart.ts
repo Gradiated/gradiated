@@ -4,6 +4,52 @@ export const QUICKSTART_MODEL_NAME = "yoda";
 export type QuickstartStepId =
   "install" | "login" | "import" | "plan" | "train" | "finish";
 
+export type OrganizationCompletedActions = Record<string, string>;
+
+export interface QuickstartSignals {
+  completedActions?: OrganizationCompletedActions | undefined;
+  hasDatasets?: boolean | undefined;
+  hasRuns?: boolean | undefined;
+  hasDeployedModels?: boolean | undefined;
+}
+
+export const isQuickstartCompleted = (
+  completedActions?: OrganizationCompletedActions | undefined,
+): boolean =>
+  Boolean(
+    completedActions?.cli_deploy || completedActions?.cli_artifacts_download,
+  );
+
+export const completedQuickstartSteps = (
+  signals: QuickstartSignals,
+): ReadonlySet<QuickstartStepId> => {
+  const actions = signals.completedActions ?? {};
+  const finishDone = Boolean(
+    actions.cli_deploy ||
+    actions.cli_artifacts_download ||
+    signals.hasDeployedModels,
+  );
+  const trainDone = Boolean(actions.cli_train || signals.hasRuns || finishDone);
+  const planDone = Boolean(actions.cli_train_plan || trainDone);
+  const importDone = Boolean(
+    actions.cli_datasets_import || signals.hasDatasets || trainDone,
+  );
+  const loginDone = Boolean(
+    actions.cli_login || importDone || planDone || trainDone || finishDone,
+  );
+  const installDone = loginDone;
+
+  const completed = new Set<QuickstartStepId>();
+  if (installDone) completed.add("install");
+  if (loginDone) completed.add("login");
+  if (importDone) completed.add("import");
+  if (planDone) completed.add("plan");
+  if (trainDone) completed.add("train");
+  if (finishDone) completed.add("finish");
+
+  return completed;
+};
+
 export interface QuickstartStep {
   id: QuickstartStepId;
   title: string;

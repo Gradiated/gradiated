@@ -5,14 +5,17 @@ import {
   OAuthDeviceQuerySchema,
   problemContent,
 } from "@gradiated/contracts";
-import type {
-  OAuthDeviceService,
-  WorkspaceApiKeyService,
+import {
+  OAUTH_DEFAULT_CLI_CLIENT_ID,
+  type OAuthDeviceService,
+  type OrganizationService,
+  type WorkspaceApiKeyService,
 } from "@gradiated/control";
 import { createRoute, type OpenAPIHono } from "@hono/zod-openapi";
 
 import { consoleOnly } from "../http/audience.js";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
+import { serviceLog } from "../logging.js";
 import type { ApiEnvironment } from "../types.js";
 
 const getOAuthDeviceRoute = createRoute({
@@ -110,6 +113,7 @@ export const registerOAuthDeviceRoutes = (
     "lookupPendingDeviceCode" | "decideDeviceCode"
   >,
   workspaces: Pick<WorkspaceApiKeyService, "describeTrainingMember">,
+  organizations: Pick<OrganizationService, "recordAction">,
 ): void => {
   app.openapi(getOAuthDeviceRoute, async (context) => {
     await requireUser(context);
@@ -127,6 +131,7 @@ export const registerOAuthDeviceRoutes = (
     context.header("Cache-Control", "no-store");
     return context.json(
       {
+        client_id: device.clientId,
         client_name: device.clientName,
         scopes: device.scopes,
         resources: device.resources,
@@ -152,7 +157,10 @@ export const registerOAuthDeviceRoutes = (
         );
       }
 
-      await workspaces.describeTrainingMember(user.id, workspace_id);
+      const member = await workspaces.describeTrainingMember(
+        user.id,
+        workspace_id,
+      );
       const result = await oauthDevice.decideDeviceCode({
         userCode: user_code,
         accept: true,
@@ -160,9 +168,24 @@ export const registerOAuthDeviceRoutes = (
         workspaceId: workspace_id,
       });
 
+      if (
+        result.status === "approved" &&
+        result.clientId === OAUTH_DEFAULT_CLI_CLIENT_ID
+      ) {
+        try {
+          await organizations.recordAction(member.organizationId, "cli_login");
+        } catch (error) {
+          serviceLog("warn", "organization_action_record_failed", {
+            reason: "cli_login",
+            organization_id: member.organizationId,
+            error,
+          });
+        }
+      }
+
       context.set("logResourceIds", { workspace_id });
       context.header("Cache-Control", "no-store");
-      return context.json(result, 200);
+      return context.json({ status: result.status }, 200);
     }
 
     const result = await oauthDevice.decideDeviceCode({
@@ -171,6 +194,6 @@ export const registerOAuthDeviceRoutes = (
       userId: user.id,
     });
     context.header("Cache-Control", "no-store");
-    return context.json(result, 200);
+    return context.json({ status: result.status }, 200);
   });
 };

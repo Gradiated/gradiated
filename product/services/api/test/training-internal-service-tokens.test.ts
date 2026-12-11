@@ -81,6 +81,10 @@ const testApp = (
   const integrations = {
     list: vi.fn(async () => ({ data: [], nextCursor: null })),
   };
+  const organizations = {
+    recordActionForWorkspace: vi.fn(async () => undefined),
+    recordActionForWorkspaces: vi.fn(async () => undefined),
+  };
 
   return {
     app: createTrainingInternalApp({
@@ -88,6 +92,7 @@ const testApp = (
       billing: billing as unknown as TrainingBillingService,
       integrations:
         integrations as unknown as WorkspaceIntegrationService["internal"],
+      organizations,
       serviceTokens: {
         verifyAccessToken: verify,
         audience: internal,
@@ -129,6 +134,11 @@ const requests: Record<ServiceChannel, [string, string, unknown?]> = {
   integrations: [
     "GET",
     `/api/internal/v1/training/workspaces/${workspaceId}/integrations`,
+  ],
+  actions: [
+    "POST",
+    "/api/internal/v1/organization-actions",
+    { workspace_id: workspaceId, action: "cli_datasets_import" },
   ],
 };
 

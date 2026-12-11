@@ -5,6 +5,7 @@ import {
   BalanceCheckSchema,
   PriceListQuerySchema,
   PriceListSchema,
+  RecordOrganizationActionSchema,
   UsageEventBatchSchema,
   UsageEventIngestResultSchema,
   UsageEventRejectionSchema,
@@ -12,6 +13,7 @@ import {
 } from "@gradiated/contracts";
 import {
   UsageEventRejectedError,
+  type OrganizationService,
   type PriceListRecord,
   type TrainingBillingService,
   type WorkspaceIntegrationService,
@@ -44,6 +46,7 @@ export const SERVICE_CHANNELS = {
   "billing-check": "billing:check",
   "usage-events": "billing:usage",
   integrations: "integrations:resolve",
+  actions: "actions:record",
 } as const;
 export type ServiceChannel = keyof typeof SERVICE_CHANNELS;
 
@@ -51,6 +54,7 @@ const channelOf = (path: string): ServiceChannel | undefined => {
   if (path === "/api/internal/v1/billing/prices") return "prices";
   if (path === "/api/internal/v1/billing/check") return "billing-check";
   if (path === "/api/internal/v1/billing/usage-events") return "usage-events";
+  if (path === "/api/internal/v1/organization-actions") return "actions";
   if (
     /^\/api\/internal\/v1\/training\/workspaces\/[^/]+\/integrations(\/|$)/.test(
       path,
@@ -83,6 +87,10 @@ export interface TrainingInternalDependencies {
   serviceTokens?: ServiceTokenDependencies;
   // grad deploy and the handles: routes for delegated tokens (docs/AUTH_TOKENS.md §7 step 2).
   deployments?: DeploymentsInternalDependencies;
+  organizations?: Pick<
+    OrganizationService,
+    "recordActionForWorkspace" | "recordActionForWorkspaces"
+  >;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -200,6 +208,32 @@ const usageEventsRoute = createRoute({
   },
 });
 
+const recordActionRoute = createRoute({
+  method: "post",
+  path: "/api/internal/v1/organization-actions",
+  operationId: "recordOrganizationAction",
+  summary: "Record an organization action",
+  description:
+    "Records that a workspace's organization has completed a tracked action, preserving the first timestamp.",
+  tags: ["Organization actions"],
+  request: {
+    body: {
+      required: true,
+      content: {
+        "application/json": { schema: RecordOrganizationActionSchema },
+      },
+    },
+  },
+  responses: {
+    204: { description: "The action was recorded." },
+    ...unauthorized,
+    422: {
+      description: "The action payload is invalid.",
+      content: problemContent,
+    },
+  },
+});
+
 const priceListResponse = (list: PriceListRecord) => ({
   price_version: list.id,
   product: list.product,
@@ -221,6 +255,7 @@ export const createTrainingInternalApp = ({
   tokenEndpoint,
   deployments,
   serviceTokens,
+  organizations,
 }: TrainingInternalDependencies) => {
   const authorized = createTokenCheck(tokens);
   const app = new OpenAPIHono<ApiEnvironment>({
@@ -341,9 +376,32 @@ export const createTrainingInternalApp = ({
 
   app.openapi(usageEventsRoute, async (context) => {
     try {
-      const result = await billing.ingestUsageEvents(
-        context.req.valid("json").events,
-      );
+      const events = context.req.valid("json").events;
+      const result = await billing.ingestUsageEvents(events);
+
+      if (organizations) {
+        const trainedWorkspaces = [
+          ...new Set(
+            events
+              .filter((event) => event.sku.startsWith("train:"))
+              .map((event) => event.workspace_id),
+          ),
+        ];
+
+        if (trainedWorkspaces.length > 0) {
+          try {
+            await organizations.recordActionForWorkspaces(
+              trainedWorkspaces,
+              "cli_train",
+            );
+          } catch (error) {
+            serviceLog("warn", "organization_action_record_failed", {
+              reason: "cli_train",
+              error,
+            });
+          }
+        }
+      }
 
       return context.json(result, 200);
     } catch (error) {
@@ -356,6 +414,15 @@ export const createTrainingInternalApp = ({
       );
     }
   });
+
+  if (organizations) {
+    app.openapi(recordActionRoute, async (context) => {
+      const { workspace_id, action } = context.req.valid("json");
+      await organizations.recordActionForWorkspace(workspace_id, action);
+
+      return context.body(null, 204);
+    });
+  }
 
   if (integrations) registerInternalIntegrationRoutes(app, integrations);
   if (deployments) registerInternalDeploymentRoutes(app, deployments);

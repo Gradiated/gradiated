@@ -51,13 +51,19 @@ const testApp = (billing: Partial<TrainingBillingService> = {}) => {
     priceList: vi.fn(async () => priceList),
     ...billing,
   };
+  const organizations = {
+    recordActionForWorkspace: vi.fn(async () => undefined),
+    recordActionForWorkspaces: vi.fn(async () => undefined),
+  };
 
   return {
     app: createTrainingInternalApp({
       tokens: [token, previous],
       billing: service,
+      organizations,
     }),
     service,
+    organizations,
   };
 };
 
@@ -271,8 +277,8 @@ describe("training internal listener", () => {
   });
 
   describe("usage ingest", () => {
-    it("bills a batch", async () => {
-      const { app, service } = testApp();
+    it("bills a batch and records cli_train for training usage", async () => {
+      const { app, service, organizations } = testApp();
 
       const response = await send(
         app,
@@ -287,6 +293,10 @@ describe("training internal listener", () => {
       expect(service.ingestUsageEvents).toHaveBeenCalledWith([
         { ...usageEvent, amount_nano_usd: 419_430_400n },
       ]);
+      expect(organizations.recordActionForWorkspaces).toHaveBeenCalledWith(
+        [workspaceId],
+        "cli_train",
+      );
     });
 
     it.each([
@@ -358,6 +368,41 @@ describe("training internal listener", () => {
     });
   });
 
+  describe("organization actions", () => {
+    it("records a valid workspace action", async () => {
+      const { app, organizations } = testApp();
+
+      const response = await send(
+        app,
+        "/api/internal/v1/organization-actions",
+        {
+          body: { workspace_id: workspaceId, action: "cli_datasets_import" },
+        },
+      );
+
+      expect(response.status).toBe(204);
+      expect(organizations.recordActionForWorkspace).toHaveBeenCalledWith(
+        workspaceId,
+        "cli_datasets_import",
+      );
+    });
+
+    it("rejects unknown action names", async () => {
+      const { app, organizations } = testApp();
+
+      const response = await send(
+        app,
+        "/api/internal/v1/organization-actions",
+        {
+          body: { workspace_id: workspaceId, action: "unknown_action" },
+        },
+      );
+
+      expect(response.status).toBe(422);
+      expect(organizations.recordActionForWorkspace).not.toHaveBeenCalled();
+    });
+  });
+
   it("describes every route in OpenAPI", () => {
     const document = testApp().app.getOpenAPI31Document({
       openapi: "3.1.0",
@@ -368,6 +413,7 @@ describe("training internal listener", () => {
       "/api/internal/v1/billing/check",
       "/api/internal/v1/billing/prices",
       "/api/internal/v1/billing/usage-events",
+      "/api/internal/v1/organization-actions",
     ]);
   });
 });

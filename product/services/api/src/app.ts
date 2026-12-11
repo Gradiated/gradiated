@@ -229,7 +229,12 @@ export const createApp = ({
     payments: services.billingPayments,
   });
   registerMeRoutes(app, services.organizations);
-  registerOAuthDeviceRoutes(app, services.oauthDevice, services.workspaces);
+  registerOAuthDeviceRoutes(
+    app,
+    services.oauthDevice,
+    services.workspaces,
+    services.organizations,
+  );
   registerImpersonationRoutes(app, auth);
   registerOrganizationRoutes(
     app,

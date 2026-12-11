@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useParams, useSearch } from "@tanstack/react-router";
 import { FlaskConical, Plus, Terminal } from "@/components/pixel-icons";
 import { useState } from "react";
@@ -29,6 +30,8 @@ import {
 } from "@/components/ui/table";
 import { TabsContent } from "@/components/ui/tabs";
 import {
+  datasetKeys,
+  gradSessionFor,
   useDataset,
   useDatasetImports,
   useDatasetVersions,
@@ -37,6 +40,7 @@ import {
   versionsUnsupported,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import {
   recordVersions,
   type DatasetVersion,
@@ -45,6 +49,7 @@ import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset } from "@/lib/grad/types";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -64,18 +69,29 @@ export const DatasetPage = () => {
   const { datasetName } = useParams({
     from: "/_training/training/datasets/$datasetName",
   });
+  const queryClient = useQueryClient();
+  const dataset = useDataset(datasetName, { watch: true });
+  const { resolving, retry } = useSwitchToResourceWorkspace({
+    resourceKey: `dataset:${datasetName}`,
+    missing: isMissingGradResourceError(dataset.error),
+    found: dataset.data !== undefined,
+    probe: async (candidateId, signal) => {
+      const session = gradSessionFor(queryClient, candidateId);
+      if (!session) return null;
 
-  return (
-    <DatasetPageBody key={`${workspaceId}:${datasetName}`} name={datasetName} />
-  );
-};
+      return session.grad.api.getDataset(datasetName, { signal });
+    },
+    onFound: (workspace, found) => {
+      queryClient.setQueryData(
+        datasetKeys(workspace.id, datasetName).detail,
+        found,
+      );
+    },
+  });
 
-const DatasetPageBody = ({ name }: { name: string }) => {
-  const dataset = useDataset(name, { watch: true });
-
-  if (dataset.isPending) {
+  if (dataset.isPending || resolving) {
     return (
-      <ConsolePage page="training" title={name} back={back}>
+      <ConsolePage page="training" title={datasetName} back={back}>
         <div role="status" aria-label="Loading dataset" className="space-y-4">
           <Skeleton className="h-9 w-80" />
           <Skeleton className="h-72 w-full rounded-xl" />
@@ -88,7 +104,7 @@ const DatasetPageBody = ({ name }: { name: string }) => {
   // failed background refetch keeps the cached dataset (and open dialogs).
   if (isMissingDataset(dataset.error)) {
     return (
-      <ConsolePage page="training" title={name} back={back}>
+      <ConsolePage page="training" title={datasetName} back={back}>
         <p className="rounded-xl border bg-card p-5 text-sm text-muted-foreground">
           This dataset doesn&apos;t exist. It may have been deleted.
         </p>
@@ -98,18 +114,26 @@ const DatasetPageBody = ({ name }: { name: string }) => {
 
   if (dataset.data === undefined) {
     return (
-      <ConsolePage page="training" title={name} back={back}>
+      <ConsolePage page="training" title={datasetName} back={back}>
         <LoadFailed
           subject="this dataset"
           retrying={dataset.isFetching}
-          onRetry={() => void dataset.refetch()}
+          onRetry={() => {
+            retry();
+            void dataset.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>
     );
   }
 
-  return <DatasetDetail dataset={dataset.data} />;
+  return (
+    <DatasetDetail
+      key={`${workspaceId}:${datasetName}`}
+      dataset={dataset.data}
+    />
+  );
 };
 
 const benchmarkNameOf = (metadata: Dataset["metadata"]): string | null => {

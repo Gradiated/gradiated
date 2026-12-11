@@ -264,14 +264,12 @@ class RenderTests(unittest.TestCase):
             deployment = next(doc for doc in resources if doc['kind'] == 'Deployment')
             volumes = deployment['spec']['template']['spec']['volumes']
             keys = next(volume for volume in volumes if volume['name'] == 'keys')
-            if not independent:
-                self.assertEqual(keys, {'name': 'keys', 'secret': {'secretName': 'gpu-controller', 'defaultMode': 288}})
-                continue
             sources = [source['secret'] for source in keys['projected']['sources']]
-            self.assertEqual(sources[0], {'name': 'gpu-controller'})
-            optional = {source['name'] for source in sources[1:] if source.get('optional')}
+            # First, so that no elastic host's key can replace a fixed host's.
+            self.assertEqual(sources[:2], [{'name': 'gpu-elastic-host-keys', 'optional': True}, {'name': 'gpu-controller'}])
+            optional = {source['name'] for source in sources[2:] if source.get('optional')}
             self.assertEqual(independent.keys(), optional)
-            self.assertEqual(len(sources), 1 + len(optional))
+            self.assertEqual(len(sources), 2 + len(optional))
 
     def test_argo_never_deletes_the_crd_or_a_gpuhost(self):
         options = self.definition['metadata']['annotations']['argocd.argoproj.io/sync-options'].split(',')

@@ -39,6 +39,7 @@ def set_infra_root(infra_root):
 # spec.provider.name, and the field naming the host at that provider.
 PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId', 'nebius': 'nebiusInstanceId'}
 INDEPENDENT_MANAGEMENT_KEY = 'fleet.gradiated.com/independent-management-key'
+ELASTIC_HOST_KEYS = 'gpu-elastic-host-keys'
 
 
 # Field bounds are checked against the GpuHost CRD schema by
@@ -598,9 +599,10 @@ def pinned_copies(pins):
 
 def management_key_volume(credentials):
     shared = credentials[1]['spec']['target']['name']
-    if len(credentials) == 2:
-        return {'name': 'keys', 'secret': {'secretName': shared, 'defaultMode': 288}}
-    sources = [{'secret': {'name': shared}}]
+    # First, so a fixed host's key always wins over one the serving autoscaler
+    # wrote: every elastic host's key is in this Secret, so a new machine never
+    # changes a pod template.
+    sources = [{'secret': {'name': ELASTIC_HOST_KEYS, 'optional': True}}, {'secret': {'name': shared}}]
     sources.extend({'secret': {'name': resource['spec']['target']['name'], 'optional': True}}
                    for resource in credentials[2:])
     return {'name': 'keys', 'projected': {'defaultMode': 288, 'sources': sources}}

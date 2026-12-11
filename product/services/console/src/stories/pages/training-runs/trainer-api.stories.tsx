@@ -16,10 +16,6 @@ export default meta;
 
 const trainerPath = (id: string) => `/training/trainers/${id}`;
 
-export const Runs: PageStory = {
-  args: { path: "/training/runs?kind=interactive" },
-};
-
 export const Ready: PageStory = {
   args: { path: trainerPath(readyTrainer.id) },
 };

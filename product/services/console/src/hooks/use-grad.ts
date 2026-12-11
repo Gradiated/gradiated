@@ -291,7 +291,11 @@ export const useTrainer = (id: string) => {
   });
 };
 
-export const useTrainerOps = (id: string, trainer?: Trainer) => {
+export const useTrainerOps = (
+  id: string,
+  trainer?: Trainer,
+  enabled = true,
+) => {
   const { workspaceId, session } = useGrad();
 
   return useInfiniteQuery({
@@ -304,7 +308,7 @@ export const useTrainerOps = (id: string, trainer?: Trainer) => {
       ),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session && id),
+    enabled: enabled && Boolean(session && id),
     refetchInterval: () => {
       if (!trainer || isEndedTrainer(trainer)) return false;
       return isBusyTrainer(trainer) ? 3_000 : false;
@@ -312,7 +316,6 @@ export const useTrainerOps = (id: string, trainer?: Trainer) => {
   });
 };
 
-// The metric charts read every op, not just the pages the Ops table loaded.
 export const TRAINER_OP_HISTORY_MAX = 5_000;
 
 /** Every op of a trainer, oldest pages included, up to TRAINER_OP_HISTORY_MAX. */

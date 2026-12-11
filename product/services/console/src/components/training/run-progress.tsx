@@ -1,9 +1,4 @@
-import {
-  isTerminalRun,
-  PHASE_LABEL,
-  INTERRUPTION_LABEL,
-  RUN_STATUS,
-} from "@/lib/grad/labels";
+import { isTerminalRun, PHASE_LABEL, RUN_STATUS } from "@/lib/grad/labels";
 import { formatCount, formatTime } from "@/lib/grad/format";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import type { Run } from "@/lib/grad/types";
@@ -22,17 +17,6 @@ const queueDetail = (run: Run) => {
   return "Waiting for a worker to pick up this run.";
 };
 
-const interruptionNote = (run: Run) => {
-  const interruption = run.lastInterruption;
-  if (!interruption) return null;
-
-  const reason = INTERRUPTION_LABEL[interruption.reason];
-
-  return interruption.resumeStep === null
-    ? `Restarted after: ${reason.toLowerCase()}`
-    : `Resumed from step ${formatCount(interruption.resumeStep)} after: ${reason.toLowerCase()}`;
-};
-
 export const RunProgress = ({ run }: { run: Run }) => {
   const stopping = isRunStopping(run);
   const terminal = isTerminalRun(run.status);
@@ -45,13 +29,10 @@ export const RunProgress = ({ run }: { run: Run }) => {
     : terminal
       ? null
       : queueDetail(run);
-  const meta = [
-    run.phaseSince && (stopping || !terminal)
+  const since =
+    waiting && run.phaseSince
       ? `Since ${formatTime(run.phaseSince)} UTC`
-      : null,
-    run.attempt > 1 ? `Attempt ${run.attempt} of ${run.maxAttempts}` : null,
-    terminal ? null : interruptionNote(run),
-  ].filter(Boolean);
+      : null;
 
   return (
     <section
@@ -93,12 +74,12 @@ export const RunProgress = ({ run }: { run: Run }) => {
         />
       </div>
 
-      {waiting || meta.length ? (
+      {waiting ? (
         <p
           role={stopping ? "status" : undefined}
           className="mt-3 text-sm text-muted-foreground"
         >
-          {[waiting, ...meta].filter(Boolean).join(" · ")}
+          {[waiting, since].filter(Boolean).join(" · ")}
         </p>
       ) : null}
       {run.error ? (

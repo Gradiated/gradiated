@@ -137,9 +137,27 @@ const metric = (step: number, attempt: number, start: string) => {
           },
         }
       : {}),
-    gradNorm: 0.8,
-    lr: 0.0002,
-    tokensPerSec: 4_200,
+    gradNorm: Number(
+      (0.35 + 0.9 * Math.exp(-step / 300) + 0.08 * Math.sin(step / 23)).toFixed(
+        3,
+      ),
+    ),
+    lr: Number(
+      (step < 100
+        ? (2e-4 * step) / 100
+        : 1e-4 * (1 + Math.cos((Math.PI * (step - 100)) / 1900))
+      ).toPrecision(3),
+    ),
+    tokensPerSec: Math.round(
+      4_200 + 70 * Math.sin(step * 1.7) + 40 * Math.sin(step * 0.31),
+    ),
+    token_accuracy: Number(
+      (
+        0.6 +
+        0.24 * (1 - Math.exp(-step / 450)) +
+        0.01 * Math.sin(step / 29)
+      ).toFixed(4),
+    ),
     tokens: step * 4_096,
     costUsd: Number(((step * 4_096 * 2) / 1_000_000).toFixed(4)),
     timestamp: minutes(start, step / 8),

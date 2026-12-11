@@ -3,7 +3,7 @@ import NiceModal, {
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, useRef, type FC } from "react";
+import { useEffect, useId, useRef, type FC } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -50,26 +50,32 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     });
 
     const sending = form.formState.isSubmitting;
-    // Reopening during the exit animation reuses this instance, so track visibility live.
-    const visible = useRef(modal.visible);
-    visible.current = modal.visible;
+    // Reopening during the exit animation reuses this instance. Each close ends
+    // a session, so a send only touches the dialog that started it.
+    const session = useRef(0);
+
+    useEffect(() => {
+      if (modal.visible) form.reset();
+    }, [modal.visible, form]);
 
     const emailInstead = (message: string) =>
       window.location.assign(feedbackMailto(message));
 
     const close = () => {
-      visible.current = false;
+      session.current += 1;
       modal.resolve();
       void modal.hide();
     };
 
     const send = async ({ message }: { message: string }) => {
+      const started = session.current;
+
       try {
         await sendFeedback(message, user);
       } catch (error) {
         console.error("feedback_failed", errorMessage(error, "unknown"));
 
-        if (!visible.current) {
+        if (session.current !== started) {
           toast.error("Your feedback was not sent.", {
             action: {
               label: "Email it instead",
@@ -84,7 +90,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
       }
 
       toast.success("Thanks. Your feedback was sent.");
-      if (visible.current) close();
+      if (session.current === started) close();
     };
 
     return (

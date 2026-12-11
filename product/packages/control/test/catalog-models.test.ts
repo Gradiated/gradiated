@@ -471,7 +471,6 @@ it("marks retired Qwen3 training bases as retired for catalog apply", () => {
   expect(
     retiredTrainingOnlyModels().map((model) => [model.id, model.status]),
   ).toEqual([
-    ["Qwen/Qwen3-0.6B", "retired"],
     ["Qwen/Qwen3-1.7B", "retired"],
     ["Qwen/Qwen3-4B", "retired"],
     ["Qwen/Qwen3-8B", "retired"],

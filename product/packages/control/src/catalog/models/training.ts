@@ -1,4 +1,5 @@
 import {
+  isLegacyModelId,
   modelDisplayName,
   RETIRED_TRAINING_ONLY_MODELS,
   TRAINING_ONLY_MODELS,
@@ -68,7 +69,9 @@ export const trainingOnlyModels = () =>
   );
 
 export const retiredTrainingOnlyModels = () =>
-  RETIRED_TRAINING_ONLY_MODELS.map((model) =>
+  RETIRED_TRAINING_ONLY_MODELS.filter((model) =>
+    isLegacyModelId(model.id),
+  ).map((model) =>
     buildTrainingModelConfiguration(
       model.id,
       TRAINING_RECIPE.sequence_length,

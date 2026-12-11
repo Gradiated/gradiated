@@ -26,12 +26,12 @@ grad datasets import hf openai/gsm8k --config main --split train \
 
 # Preview resolved config & cost ($0)
 grad train --dataset gsm8k-train --name math-grpo --recipe grpo \
-  --model qwen/qwen3-8b --validator math --group-size 8 --plan
+  --model qwen/qwen3.5-9b --validator math --group-size 8 --plan
 
 # Run standard GRPO (switch to --advantage dr_grpo or --advantage rloo,
 # or add --clip-low 0.2 --clip-high 0.28 for DAPO Clip-Higher)
 grad train --dataset gsm8k-train --name math-grpo --recipe grpo \
-  --model qwen/qwen3-8b --validator math --group-size 8 \
+  --model qwen/qwen3.5-9b --validator math --group-size 8 \
   --advantage group_std --kl-coef 0.04 --clip-low 0.2 --clip-high 0.28 \
   --max-cost-usd 25 --wait
 ```
@@ -50,7 +50,7 @@ dataset = client.datasets.from_hf(
 )
 
 recipe = GRPORecipe(
-    model="qwen/qwen3-8b",
+    model="qwen/qwen3.5-9b",
     validator="math",         # exact_match | contains | math | final_number | choice | json | non_empty | regex
     group_size=8,
     max_tokens=1024,
@@ -80,7 +80,7 @@ const run = await grad.runs
     dataset,
     name: "math-grpo",
     recipe: recipes.grpo({
-      model: "qwen/qwen3-8b",
+      model: "qwen/qwen3.5-9b",
       validator: "math",
       groupSize: 8,
       advantage: "group_std",
@@ -109,7 +109,7 @@ run, _ := client.Runs.Create(ctx, grad.RunParams{
 	Name:       "math-grpo",
 	MaxCostUSD: 25,
 	Recipe: grad.GRPORecipe{
-		Common:    grad.Common{Model: "qwen/qwen3-8b"},
+		Common:    grad.Common{Model: "qwen/qwen3.5-9b"},
 		Validator: "math",
 		GroupSize: &groupSize,
 		Advantage: "group_std",

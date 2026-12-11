@@ -58,6 +58,12 @@ jobs:
         with:
           go-version-file: tools/virtual-kubelet/go.mod
           cache-dependency-path: tools/virtual-kubelet/go.sum
+      - name: Check the builder image uses the go.mod Go version
+        working-directory: tools/virtual-kubelet
+        run: |
+          version=$(awk '$1 == "go" { print $2 }' go.mod)
+          [ -n "$version" ] && grep -qF "FROM golang:$version-" Dockerfile ||
+            { echo "Dockerfile's golang image doesn't match go $version in go.mod" >&2; exit 1; }
       - run: go test -race ./... && go vet ./...
         working-directory: tools/virtual-kubelet
       - name: Check reachable Go vulnerabilities

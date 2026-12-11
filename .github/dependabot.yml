@@ -62,9 +62,9 @@ updates:
       prefix: deps
 
   # Toolchain images follow mise.toml and are upgraded with it, not here. The
-  # golang builder image is bumped by hand together with the go directive in
-  # tools/virtual-kubelet/go.mod, which CI reads. GPU
-  # inference images are built and validated per model, so they are left out.
+  # golang builder image is bumped by hand with the go directive in
+  # tools/virtual-kubelet/go.mod, and CI fails if the two differ. GPU inference
+  # images are built and validated per model, so they are left out.
   - package-ecosystem: docker
     directories:
       - /product

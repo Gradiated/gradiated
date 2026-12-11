@@ -42,6 +42,12 @@ const config = z
     NEBIUS_IMAGE_FAMILY: z.string().min(1).default("ubuntu24.04-cuda13.0"),
     NEBIUS_IMAGE_IDS: json(z.record(z.string(), z.string().min(1))),
     NEBIUS_DISK_GIB: z.coerce.number().int().min(100).default(500),
+    // What RunPod machines boot while the pinned image predates H200 hosts: a
+    // tag, as RunPod pulls only by tag, of the build awsImage pins.
+    RUNPOD_IMAGE: z
+      .string()
+      .regex(/:gpu-base-inputs-[0-9a-f]{64}(-[0-9a-f]{12})?$/)
+      .optional(),
     RUNPOD_ACCOUNT_ID: z.string().min(1),
     RUNPOD_CUDA_VERSIONS: csv,
     RUNPOD_DISK_GIB: z.coerce.number().int().min(100).default(500),
@@ -129,7 +135,10 @@ const autoscaler = createAutoscaler({
   node: createCluster(api, log).node,
   images: async () => {
     const { image, awsImage } = await readPins(config.PINS_FILE);
-    return { runpod: image, nebius: awsImage ?? image };
+    return {
+      runpod: config.RUNPOD_IMAGE ?? image,
+      nebius: awsImage ?? image,
+    };
   },
   bootstrapKey: (id) => bootstrapAuthKey(id, fetch, bootstrapClient, true),
   removeDevice: (instanceId) =>

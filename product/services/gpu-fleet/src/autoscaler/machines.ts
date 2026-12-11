@@ -98,10 +98,11 @@ export type MachineSettings = {
 
 const NEBIUS_PLATFORM = "gpu-h200-sxm";
 const NEBIUS_PRESET = "1gpu-16vcpu-200gb";
-// What a pod may use, below what is rented: the system needs the rest.
-const NEBIUS_CAPACITY = { cpu: 15, memoryGiB: 176 };
+// What pods may use of what is rented, held back as enrollment measures a host
+// (gradiated_host/enroll.py): a tenth of the CPUs and 16 GiB.
+const NEBIUS_CAPACITY = { cpu: 14, memoryGiB: 176 };
 const RUNPOD_MINIMUM = { minVcpuCount: 16, minMemoryInGb: 180 };
-const RUNPOD_CAPACITY = { cpu: 16, memoryGiB: 167 };
+const RUNPOD_CAPACITY = { cpu: 14, memoryGiB: 151 };
 const CAPACITY_COOLDOWN_MS = 5 * 60_000;
 
 export const createMachines = (settings: MachineSettings): Machines => {

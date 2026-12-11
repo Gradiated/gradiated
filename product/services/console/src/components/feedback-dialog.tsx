@@ -23,12 +23,13 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import {
   FEEDBACK_EMAIL,
+  feedbackMailto,
   MAX_FEEDBACK_LENGTH,
   sendFeedback,
 } from "@/lib/feedback";
 
 interface FeedbackDialogProps {
-  user?: { name: string; email: string };
+  user: { name: string; email: string };
 }
 
 export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
@@ -48,7 +49,11 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
       defaultValues: { message: "" },
     });
 
+    const sending = form.formState.isSubmitting;
+
     const close = () => {
+      if (sending) return;
+
       modal.resolve();
       void modal.hide();
     };
@@ -99,7 +104,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
                 {form.formState.errors.root.message} Try again, or email{" "}
                 <a
                   className="underline"
-                  href={`mailto:${FEEDBACK_EMAIL}?subject=Feedback%20on%20grad`}
+                  href={feedbackMailto(form.watch("message").trim())}
                 >
                   {FEEDBACK_EMAIL}
                 </a>
@@ -107,11 +112,16 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
               </FieldError>
             ) : null}
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={close}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={sending}
+                onClick={close}
+              >
                 Cancel
               </Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>
-                {form.formState.isSubmitting ? (
+              <Button type="submit" disabled={sending}>
+                {sending ? (
                   <LoaderCircle className="size-4 animate-spin" />
                 ) : null}
                 Send feedback

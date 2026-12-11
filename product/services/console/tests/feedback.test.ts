@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const conversations = {
-  isAvailable: vi.fn(() => true),
-  getUnavailableReason: vi.fn(() => "disabled_in_project"),
+  getUnavailableReason: vi.fn<() => string | null>(() => null),
   sendMessage: vi.fn(),
 };
 
@@ -20,9 +19,10 @@ const load = async (key: string) => {
 };
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllEnvs();
   vi.clearAllMocks();
-  conversations.isAvailable.mockReturnValue(true);
+  conversations.getUnavailableReason.mockReturnValue(null);
 });
 
 describe("sendFeedback", () => {
@@ -43,12 +43,12 @@ describe("sendFeedback", () => {
   it("fails when analytics has no key", async () => {
     const { sendFeedback } = await load("");
 
-    await expect(sendFeedback("Hello", USER)).rejects.toThrow();
+    await expect(sendFeedback("Hello", USER)).rejects.toThrow("no_key");
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 
   it("fails with the SDK's reason when support is unavailable", async () => {
-    conversations.isAvailable.mockReturnValue(false);
+    conversations.getUnavailableReason.mockReturnValue("disabled_in_project");
     const { sendFeedback } = await load("phc_test");
 
     await expect(sendFeedback("Hello", USER)).rejects.toThrow(
@@ -57,10 +57,48 @@ describe("sendFeedback", () => {
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 
+  it("waits for support to finish loading", async () => {
+    vi.useFakeTimers();
+    conversations.getUnavailableReason
+      .mockReturnValueOnce("remote_config_pending")
+      .mockReturnValueOnce("initializing")
+      .mockReturnValue(null);
+    conversations.sendMessage.mockResolvedValue({ ticket_id: "ticket-2" });
+    const { sendFeedback } = await load("phc_test");
+
+    const sent = sendFeedback("Hello", USER);
+    await vi.advanceTimersByTimeAsync(1000);
+
+    await expect(sent).resolves.toBe("ticket-2");
+  });
+
+  it("gives up when support never loads", async () => {
+    vi.useFakeTimers();
+    conversations.getUnavailableReason.mockReturnValue("initializing");
+    const { sendFeedback } = await load("phc_test");
+
+    const sent = sendFeedback("Hello", USER);
+    const failed = expect(sent).rejects.toThrow("initializing");
+    await vi.advanceTimersByTimeAsync(6000);
+
+    await failed;
+    expect(conversations.sendMessage).not.toHaveBeenCalled();
+  });
+
   it("fails when the SDK drops the message", async () => {
     conversations.sendMessage.mockResolvedValue(null);
     const { sendFeedback } = await load("phc_test");
 
-    await expect(sendFeedback("Hello", USER)).rejects.toThrow();
+    await expect(sendFeedback("Hello", USER)).rejects.toThrow("not_loaded");
+  });
+});
+
+describe("feedbackMailto", () => {
+  it("carries the typed message as the email body", async () => {
+    const { feedbackMailto } = await load("phc_test");
+
+    expect(feedbackMailto("Runs & evals?")).toBe(
+      "mailto:team@gradiated.com?subject=Feedback%20on%20grad&body=Runs%20%26%20evals%3F",
+    );
   });
 });

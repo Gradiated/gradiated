@@ -25,7 +25,10 @@ Feedback in the console's account menu opens a dialog that creates a PostHog
 support ticket through `posthog.conversations.sendMessage`, with the user's
 name and email. Each submission is a new ticket. The target PostHog project
 must have Support enabled with the console's domain allowed; until then, or
-when the SDK is blocked, the dialog offers `team@gradiated.com` instead.
+when the SDK is blocked, the dialog offers `team@gradiated.com` instead, with
+the typed message as the email body. Keep the floating widget disabled in the
+project's Support settings: the console only uses the API, and posthog-js has
+no option to load the API without honoring that setting.
 
 ## Identity and groups
 

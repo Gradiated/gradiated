@@ -159,11 +159,12 @@ export const AppSidebar = ({
       },
     });
 
-  const giveFeedback = () =>
-    void NiceModal.show(
-      FeedbackDialog,
-      user ? { user: { name: user.name, email: user.email } } : {},
-    );
+  const giveFeedback = user
+    ? () =>
+        void NiceModal.show(FeedbackDialog, {
+          user: { name: user.name, email: user.email },
+        })
+    : undefined;
 
   return (
     <Sidebar className="app-sidebar" collapsible="icon">

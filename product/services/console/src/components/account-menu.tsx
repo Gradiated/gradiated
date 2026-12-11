@@ -46,7 +46,7 @@ export const AccountMenuContent = ({
   open: boolean;
   organizations: ReactNode;
   signOutFailed: boolean;
-  onFeedback: () => void;
+  onFeedback: (() => void) | undefined;
   onSignOut: () => void;
 }) => (
   <>
@@ -65,7 +65,11 @@ export const AccountMenuContent = ({
         {organizations}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
-    <DropdownMenuItem className={ROW} onSelect={onFeedback}>
+    <DropdownMenuItem
+      className={ROW}
+      disabled={!onFeedback}
+      {...(onFeedback ? { onSelect: onFeedback } : {})}
+    >
       Feedback
       <MessageSquare className="size-6 text-muted-foreground" />
     </DropdownMenuItem>

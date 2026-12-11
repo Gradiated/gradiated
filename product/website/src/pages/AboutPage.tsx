@@ -73,7 +73,7 @@ const PRINCIPLES = [
     title: "A distinct focus",
   },
   {
-    body: "Make open models more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
+    body: "Make open models a practical choice for real work: measure what good looks like, train models that beat the frontier at it, and serve them reliably.",
     icon: <PixelIcon name="flag" />,
     title: "A practical goal",
   },
@@ -138,14 +138,18 @@ export const AboutPage = (): ReactElement => {
 
           <div className="gr-about-silicon">
             <h2 className="gr-section-title">
-              Going down to silicon
+              Better than frontier.
               <br />
-              is the imperative.
+              Owned by you.
             </h2>
             <p className="gr-body gr-muted">
-              Driving down tokens per joule we believe is the greatest impact we
-              can have on mankind as it is the best way to empower every person
-              and every system to research, build, understand and do more.
+              Most of the work AI does is specific, and on specific work a model
+              trained on the job beats a model built for everything. We help
+              teams turn their production traces into open models that
+              outperform frontier models on their own tasks. Those models run
+              faster, cost a fraction as much, and belong to the people who rely
+              on them. We think the future is millions of models like this, not
+              one.
             </p>
           </div>
         </Module>

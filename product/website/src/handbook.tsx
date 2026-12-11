@@ -53,7 +53,7 @@ export const handbookPages: HandbookPageDefinition[] = [
   {
     slug: "mission",
     section: "Foundations",
-    title: "Affordable and open intelligence",
+    title: "Better than frontier, owned by you",
     pageTitle: "Mission",
     description: "The mission of Gradiated.",
     Content: MissionContent,

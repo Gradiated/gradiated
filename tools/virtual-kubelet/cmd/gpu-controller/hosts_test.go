@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"sync"
@@ -143,16 +144,69 @@ func TestAnAwsHostIsLabelledWithItsProviderAndZone(t *testing.T) {
 	}
 }
 
+func slottedHostObject(id string, gpus int64, slots any) *unstructured.Unstructured {
+	object := gpuHostObject(id, gpus)
+	object.Object["spec"].(map[string]any)["inventory"].(map[string]any)["gpuSlots"] = slots
+	object.Object["spec"].(map[string]any)["extraTaints"] = []any{map[string]any{"key": reservedTaint, "value": "qwen-small", "effect": "NoSchedule"}}
+	return object
+}
+
+func TestGPUSlotsMultiplyTheAdvertisedGPUsButNotThePhysicalCount(t *testing.T) {
+	for name, c := range map[string]struct {
+		object *unstructured.Unstructured
+		gpus   string
+	}{
+		"no slots":   {gpuHostObject(first, 4), "4"},
+		"one slot":   {slottedHostObject(first, 4, int64(1)), "4"},
+		"four slots": {slottedHostObject(first, 2, int64(4)), "8"},
+	} {
+		h, err := hostFromObject(c.object.Object)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		resources := nodeResources(h)
+		gpu := resources["nvidia.com/gpu"]
+		if gpu.String() != c.gpus {
+			t.Errorf("%s: node offers %s GPUs, want %s", name, gpu.String(), c.gpus)
+		}
+		if resources.Cpu().String() != "64" || resources.Memory().String() != "896Gi" || resources.Pods().String() != "16" {
+			t.Errorf("%s: resources = %v", name, resources)
+		}
+		if got, want := nodeLabels(h)["nvidia.com/gpu.count"], fmt.Sprint(h.GPUCount); got != want {
+			t.Errorf("%s: gpu.count label = %s, want %s", name, got, want)
+		}
+	}
+}
+
+func TestANebiusHostIsLabelledWithItsProviderAndRegion(t *testing.T) {
+	object := slottedHostObject(first, 1, int64(4))
+	object.Object["spec"].(map[string]any)["provider"] = map[string]any{"name": "nebius", "accountId": "project-test",
+		"region": "eu-north1", "nebiusInstanceId": "computeinstance-test"}
+	hosts, err := listHosts(context.Background(), fleetClient(object))
+	if err != nil || len(hosts) != 1 {
+		t.Fatalf("hosts = %+v, err %v", hosts, err)
+	}
+	labels := nodeLabels(hosts[0])
+	if labels[providerLabel] != "nebius" || labels[faultDomainLabel] != "eu-north1" {
+		t.Fatalf("labels = %v", labels)
+	}
+}
+
 func TestAnInvalidGpuHostIsSkippedNotTheWholeFleet(t *testing.T) {
 	misnamed := gpuHostObject(first, 4)
 	misnamed.SetName("gpu-other")
 	unknown := gpuHostObject(first, 4)
 	unknown.Object["spec"].(map[string]any)["provider"].(map[string]any)["name"] = "elsewhere"
+	unreserved := slottedHostObject(first, 1, int64(4))
+	delete(unreserved.Object["spec"].(map[string]any), "extraTaints")
 	for name, object := range map[string]*unstructured.Unstructured{
 		"misnamed":         misnamed,
 		"too many GPU":     gpuHostObject(first, 9),
 		"no GPUs":          gpuHostObject(first, 0),
 		"unknown provider": unknown,
+		"too many slots":   slottedHostObject(first, 4, int64(9)),
+		"negative slots":   slottedHostObject(first, 4, int64(-1)),
+		"unreserved slots": unreserved,
 	} {
 		hosts, err := listHosts(context.Background(), fleetClient(object, gpuHostObject(second, 8)))
 		if err != nil || len(hosts) != 1 || hosts[0].InstanceID != second {

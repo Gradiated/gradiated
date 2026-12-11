@@ -232,3 +232,21 @@ func TestConfigureClientRateLimitRaisesDefaultsWithoutOverridingExplicitValues(t
 		t.Fatalf("explicit rate limit overwritten: qps=%v burst=%d", custom.QPS, custom.Burst)
 	}
 }
+
+func TestAHostOffersSeveralSlotsOnlyOnceItsAgentCanShareGPUs(t *testing.T) {
+	for name, c := range map[string]struct {
+		slots int64
+		reply string
+		ready bool
+	}{
+		"old agent, one slot":      {0, `{"instance_id":"x"}`, true},
+		"old agent, four slots":    {4, `{"instance_id":"x"}`, false},
+		"recent agent, four slots": {4, `{"instance_id":"x","shared_gpu":true}`, true},
+	} {
+		p := testProvider(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(c.reply)) })
+		p.host.InstanceID, p.host.GPUSlots = "x", c.slots
+		if err := p.Ping(context.Background()); (err == nil) != c.ready {
+			t.Errorf("%s: ping error %v", name, err)
+		}
+	}
+}

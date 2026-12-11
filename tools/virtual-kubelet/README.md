@@ -33,6 +33,28 @@ the pod's processes in a cgroup with CPU, memory and process limits. It refuses
 a GPU that already has a compute process. Tensor-parallel and single-GPU
 workloads can share a host without sharing a GPU claim.
 
+### Shared GPUs
+
+Small models can share a GPU by time-slicing. Mark their runtime profile
+`"shared_gpu": true` (it must use one GPU) and set the host's
+`spec.inventory.gpuSlots` (1 to 8, default 1) to the pods each GPU should hold.
+The node then offers `gpuCount × gpuSlots` as `nvidia.com/gpu`, and each pod
+still requests one; the `nvidia.com/gpu.count` label stays the physical count.
+
+A shared pod joins the least-used GPU that only shared pods use, up to eight per
+GPU. It takes the GPU's lock shared where other pods take it exclusively, so
+neither kind can start on the other's GPU, even after an agent restart. A pod
+keeps the claim it was admitted with; changing `shared_gpu` affects new pods.
+
+- **Nothing limits GPU memory.** Each runtime must bound its own.
+- **Only the first pod on a shared GPU checks it for stray compute processes.**
+  Hosts are containers, where `nvidia-smi` cannot tell another pod's process
+  from a stray one, so a pod that joins others skips the check.
+- **A host with `gpuSlots` above 1 must carry a `gradiated.com/reserved` taint.**
+  Kubernetes cannot see claims, so an exclusive pod could otherwise be placed
+  there. The controller skips a host without one, and keeps the node not ready
+  until its agent can share GPUs.
+
 `product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. The
 agent accepts one runtime container per pod and rejects commands, environment
 overrides, mounts and host networking. Models run as `runtime`; their Desmond
@@ -111,9 +133,9 @@ stops or restarts only that host's virtual node and leaves every other host's
 heartbeats alone. An edited host's node restarts once its previous worker has
 finished, usually within a minute. Serving processes on the hosts keep
 running. Each node
-carries `gradiated.com/provider` from the `GpuHost` (`runpod` or `aws`) and
-`gradiated.com/fault-domain`, the host's RunPod machine ID or EC2 availability
-zone, for topology spread and anti-affinity. The `gpu-fleet` operator
+carries `gradiated.com/provider` from the `GpuHost` (`runpod`, `aws` or `nebius`)
+and `gradiated.com/fault-domain`, the host's RunPod machine ID, EC2 availability
+zone or Nebius region, for topology spread and anti-affinity. The `gpu-fleet` operator
 (`product/services/gpu-fleet`) keeps each host's private Service, reports its
 health in its `GpuHost` status, and holds a deleted `GpuHost` until no pods run on
 it; see the retirement steps in the [instance setup plan](../../docs/INSTANCE_SETUP_PLAN.md).

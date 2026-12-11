@@ -133,7 +133,16 @@ def lock_gpu(lock, shared):
 
 
 def share_gpu(lock):
-    fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+    """Let other shared pods join. Converting a lock is not atomic, so one that
+    was waiting may hold it first, while it checks the GPU itself."""
+    deadline = time.monotonic() + SHARED_GPU_WAIT_SECONDS
+    while True:
+        try:
+            return fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if time.monotonic() >= deadline:
+                raise
+        time.sleep(.5)
 
 
 def valid_sharing(profile):

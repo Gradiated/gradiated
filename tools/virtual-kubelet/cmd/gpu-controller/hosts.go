@@ -62,8 +62,10 @@ func validateHost(h host) error {
 	if h.GPUSlots < 0 || h.GPUSlots > 8 {
 		return fmt.Errorf("host %s has invalid GPU slots", h.InstanceID)
 	}
-	if h.GPUSlots > 1 && !h.reserved() {
-		return fmt.Errorf("host %s offers several GPU slots, so it needs a %s reservation to keep other pods off", h.InstanceID, reservedTaint)
+	// Kubernetes counts slots, not GPUs, so an exclusive pod, or several GPUs,
+	// would put more shared pods on a GPU than its slots.
+	if h.GPUSlots > 1 && (h.GPUCount != 1 || !h.reserved()) {
+		return fmt.Errorf("host %s offers several GPU slots, so it needs exactly one GPU and a %s reservation", h.InstanceID, reservedTaint)
 	}
 	if !providers[h.Provider] {
 		return fmt.Errorf("host %s has unknown provider %q", h.InstanceID, h.Provider)

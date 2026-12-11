@@ -233,20 +233,29 @@ func TestConfigureClientRateLimitRaisesDefaultsWithoutOverridingExplicitValues(t
 	}
 }
 
-func TestAHostOffersSeveralSlotsOnlyOnceItsAgentCanShareGPUs(t *testing.T) {
+func TestAHostOffersItsSlotsOnlyWhileItsAgentCanShareGPUs(t *testing.T) {
 	for name, c := range map[string]struct {
 		slots int64
 		reply string
-		ready bool
+		gpus  string
 	}{
-		"old agent, one slot":      {0, `{"instance_id":"x"}`, true},
-		"old agent, four slots":    {4, `{"instance_id":"x"}`, false},
-		"recent agent, four slots": {4, `{"instance_id":"x","shared_gpu":true}`, true},
+		"old agent, one slot":      {0, `{"instance_id":"x"}`, "1"},
+		"old agent, four slots":    {4, `{"instance_id":"x"}`, "0"},
+		"recent agent, four slots": {4, `{"instance_id":"x","shared_gpu":true}`, "4"},
 	} {
 		p := testProvider(t, func(w http.ResponseWriter, _ *http.Request) { w.Write([]byte(c.reply)) })
-		p.host.InstanceID, p.host.GPUSlots = "x", c.slots
-		if err := p.Ping(context.Background()); (err == nil) != c.ready {
+		p.host.InstanceID, p.host.GPUCount, p.host.GPUSlots = "x", 1, c.slots
+		// The node stays ready either way: its running pods must not be evicted.
+		if err := p.Ping(context.Background()); err != nil {
 			t.Errorf("%s: ping error %v", name, err)
+		}
+		node := &v1.Node{}
+		p.offer(node)
+		for _, resources := range []v1.ResourceList{node.Status.Capacity, node.Status.Allocatable} {
+			gpu := resources["nvidia.com/gpu"]
+			if gpu.String() != c.gpus {
+				t.Errorf("%s: node offers %s GPUs, want %s", name, gpu.String(), c.gpus)
+			}
 		}
 	}
 }

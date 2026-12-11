@@ -14,6 +14,7 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -71,6 +72,8 @@ type provider struct {
 	mu     sync.Mutex
 	pods   map[string]*v1.Pod
 	node   *v1.Node
+	// Whether the host's agent said, when last pinged, that pods can share a GPU.
+	sharesGPUs atomic.Bool
 }
 
 type statusPods struct{ typedv1.PodInterface }
@@ -352,10 +355,7 @@ func (p *provider) Ping(ctx context.Context) error {
 	if result.InstanceID != p.host.InstanceID {
 		return fmt.Errorf("host identity mismatch")
 	}
-	// An older agent would record a shared pod's GPU claim as exclusive.
-	if p.host.GPUSlots > 1 && !result.SharedGPU {
-		return fmt.Errorf("the host's agent cannot share GPUs yet")
-	}
+	p.sharesGPUs.Store(result.SharedGPU)
 	return nil
 }
 func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)) {
@@ -375,6 +375,8 @@ func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)
 				if p.Ping(ctx) != nil {
 					ready = v1.ConditionFalse
 				}
+				// The agent may have changed since the node was created.
+				p.offer(copy)
 				copy.Status.Conditions = []v1.NodeCondition{{Type: v1.NodeReady, Status: ready, LastHeartbeatTime: metav1.Now(), LastTransitionTime: metav1.Now()}}
 				callback(copy)
 			}
@@ -407,15 +409,29 @@ func nodeLabels(h host) map[string]string {
 }
 
 // nodeResources is what a host's node offers the scheduler. Each GPU counts
-// once per slot, so shared pods can each request one.
-func nodeResources(h host) v1.ResourceList {
-	gpus := h.GPUCount * max(h.GPUSlots, 1)
+// once per slot, so shared pods can each request one. An agent that cannot
+// share GPUs would claim a shared pod's GPU for it alone, so until it can, a
+// host with several slots offers none; its running pods stay.
+func nodeResources(h host, sharesGPUs bool) v1.ResourceList {
+	gpus := h.GPUCount
+	if h.GPUSlots > 1 {
+		gpus = 0
+		if sharesGPUs {
+			gpus = h.GPUCount * h.GPUSlots
+		}
+	}
 	return v1.ResourceList{
 		v1.ResourceCPU:    *resource.NewQuantity(h.CPU, resource.DecimalSI),
 		v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)),
 		v1.ResourcePods:   resource.MustParse("16"),
 		"nvidia.com/gpu":  *resource.NewQuantity(gpus, resource.DecimalSI),
 	}
+}
+
+// offer sets what the host's node offers, given what its agent last said.
+func (p *provider) offer(node *v1.Node) {
+	node.Status.Capacity = nodeResources(p.host, p.sharesGPUs.Load())
+	node.Status.Allocatable = node.Status.Capacity.DeepCopy()
 }
 
 // runHost drives h's virtual node until ctx ends or a controller fails. It
@@ -425,7 +441,7 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	name := "gpu-" + h.InstanceID
-	resources := nodeResources(h)
+	resources := nodeResources(h, false)
 	labels := nodeLabels(h)
 	if err := labelNode(ctx, client, h); err != nil {
 		return err
@@ -445,6 +461,7 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err := p.Ping(ctx); err != nil {
 		return err
 	}
+	p.offer(spec)
 	broadcaster := record.NewBroadcaster()
 	defer broadcaster.Shutdown()
 	broadcaster.StartRecordingToSink(&typedv1.EventSinkImpl{Interface: client.CoreV1().Events(namespace)})

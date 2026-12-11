@@ -555,8 +555,8 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
   </>
 );
 
-/* Matches the rail's exit in railshell.css. */
-const LEAVE_MS = 820;
+/* Just after the rail's exit in railshell.css (0.4s) has finished. */
+const LEAVE_MS = 420;
 const GIVE_BACK_MS = 15000;
 
 export const RailShell = ({

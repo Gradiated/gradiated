@@ -80,10 +80,17 @@ const metricPoints = (events: readonly RunEvent[]) => {
     NonNullable<Extract<RunEvent, { type: "metric" }>["metric"]>
   >();
 
-  // A resumed attempt repeats steps after its checkpoint; the later point wins.
+  // A resumed attempt restarts from its checkpoint: the earlier attempt's
+  // steps past that point were rolled back, so they go.
   for (const event of events) {
-    if (event.type === "metric" && event.metric)
-      byStep.set(event.metric.step, event.metric);
+    if (event.type !== "metric" || !event.metric) continue;
+
+    const metric = event.metric;
+    for (const [step, point] of byStep) {
+      if (step >= metric.step && point.attempt < metric.attempt)
+        byStep.delete(step);
+    }
+    byStep.set(metric.step, metric);
   }
 
   return [...byStep.values()].sort((a, b) => a.step - b.step);

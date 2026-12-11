@@ -1,4 +1,4 @@
-import { Code } from "@/components/pixel-icons";
+import { Code, RefreshCw } from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
@@ -6,6 +6,7 @@ import { CodeSnippet } from "@/components/code-snippet";
 import { SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -131,9 +132,17 @@ export const MetricChart = ({
 export const TrainerMetricCharts = ({
   trainer,
   ops,
+  loading = false,
+  failed = false,
+  retrying = false,
+  onRetry,
 }: {
   trainer: Trainer;
   ops: readonly TrainerOp[];
+  loading?: boolean;
+  failed?: boolean;
+  retrying?: boolean;
+  onRetry?: () => void;
 }) => {
   const series = useMemo(
     () => trainerMetricSeries(trainer, ops),
@@ -151,6 +160,25 @@ export const TrainerMetricCharts = ({
           })}
       actions={<LogMetricsDialog trainerId={trainer.id} />}
     >
+      {failed ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground"
+        >
+          <span>Could not load this run&apos;s training ops.</span>
+          {onRetry ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={retrying}
+              onClick={onRetry}
+            >
+              <RefreshCw className={retrying ? "animate-spin" : ""} />
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {series.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {series.map((s, i) => (
@@ -161,7 +189,9 @@ export const TrainerMetricCharts = ({
             />
           ))}
         </div>
-      ) : (
+      ) : loading ? (
+        <Skeleton className="h-[140px] w-full" />
+      ) : failed ? null : (
         <div className="grid h-[140px] place-items-center text-sm text-muted-foreground">
           No completed training ops yet.
         </div>

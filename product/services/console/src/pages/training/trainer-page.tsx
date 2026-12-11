@@ -150,13 +150,6 @@ const TrainerDetail = ({
       badge={
         <>
           <TrainerStatusBadge status={trainer.status} />
-          {trainer.status === "queued" ? (
-            <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
-              <Info className="mt-0.5 size-4 shrink-0" />
-              <p>{trainer.queueMessage ?? "Waiting for a GPU."}</p>
-            </div>
-          ) : null}
-
           {trainer.closing && !ended ? (
             <Badge variant="outline" className="text-amber-700">
               Closing
@@ -229,12 +222,19 @@ const TrainerDetail = ({
           </div>
         ) : null}
 
+        {trainer.status === "queued" ? (
+          <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+            <Info className="mt-0.5 size-4 shrink-0" />
+            <p>{trainer.queueMessage ?? "Waiting for a GPU."}</p>
+          </div>
+        ) : null}
+
         {trainer.closing && !ended ? (
           <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
             <Info className="mt-0.5 size-4 shrink-0" />
             <p>
-              Closing: finishing submitted ops, saving the final checkpoint and
-              releasing the GPU. New ops are refused.
+              Closing: saving the final checkpoint and releasing the GPU. New
+              ops are refused.
             </p>
           </div>
         ) : null}
@@ -253,7 +253,14 @@ const TrainerDetail = ({
           </div>
         ) : null}
 
-        <TrainerMetricCharts trainer={trainer} ops={metricOps} />
+        <TrainerMetricCharts
+          trainer={trainer}
+          ops={metricOps}
+          loading={history.isPending}
+          failed={history.isError}
+          retrying={history.isFetching}
+          onRetry={() => void history.refetch()}
+        />
         {history.data?.capped ? (
           <p className="text-xs text-muted-foreground">
             Charts show the latest {formatCount(TRAINER_OP_HISTORY_MAX)} ops.
@@ -345,10 +352,13 @@ const TrainerDetail = ({
           <DialogHeader>
             <DialogTitle>Stop this interactive run?</DialogTitle>
             <DialogDescription>
-              {mode === "sample"
+              {mode === "sample" ||
+              trainer.status === "queued" ||
+              trainer.status === "loading"
                 ? "Releases the GPU."
-                : `Saves the weights at step ${formatCount(trainer.step)} as a checkpoint and releases the GPU.`}{" "}
-              Ops your code has queued are cancelled.
+                : "Saves the final checkpoint and releases the GPU."}{" "}
+              An op already running finishes; ops your code has queued are
+              cancelled.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

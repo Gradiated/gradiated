@@ -338,6 +338,28 @@ const RunDetail = ({ run }: { run: Run }) => {
     >
       <div className="space-y-5">
         {shape && run.status === "completed" ? null : <RunProgress run={run} />}
+        {run.artifactId && artifact.isError ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground"
+          >
+            <span>
+              Could not load this run&apos;s artifact, so Download and Deploy
+              are unavailable.
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={artifact.isFetching}
+              onClick={() => void artifact.refetch()}
+            >
+              <RefreshCw
+                className={artifact.isFetching ? "animate-spin" : ""}
+              />
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {resume.data?.resumed === false &&
         resume.data.run.attempt === run.attempt &&
         run.status === "cancelled" &&

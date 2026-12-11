@@ -317,6 +317,22 @@ describe("stepMetricSeries", () => {
     expect(series[2]?.format(0.62)).toBe("62%");
   });
 
+  it("drops steps a resumed attempt rolled back", () => {
+    const series = stepMetricSeries([
+      withStats(metric(1, 1, 1, 1.2), { gradNorm: 1.1 }),
+      withStats(metric(2, 1, 2, 1.1), { gradNorm: 1.0 }),
+      withStats(metric(3, 1, 3, 1.0), { gradNorm: 0.9 }),
+      withStats(metric(4, 1, 4, 0.9), { gradNorm: 0.8 }),
+      withStats(metric(5, 2, 3, 1.05), { gradNorm: 0.95 }),
+    ]);
+
+    expect(series.find((s) => s.id === "grad_norm")?.points).toEqual([
+      { x: 1, y: 1.1 },
+      { x: 2, y: 1.0 },
+      { x: 3, y: 0.95 },
+    ]);
+  });
+
   it("skips stats with fewer than two points", () => {
     expect(
       stepMetricSeries([withStats(metric(1, 1, 1, 1.2), { lr: 1e-4 })]),

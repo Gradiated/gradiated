@@ -121,8 +121,14 @@ All production serving replicas and training Jobs use Kubernetes. Existing
 RunPod containers retain a suspended legacy main process only to preserve their
 reservation; it has no jobs or cluster access. New hosts use the GPU base image.
 
-Use Go 1.26.11, matching the compiler pinned in CI and the controller builder
-image. Run the local adapter checks with:
+Use Go 1.26.12: `go.mod` requires it, and CI reads the version from there.
+`mise.toml` doesn't install Go. Install Go 1.26.12, or use any Go 1.21 or later
+with `GOTOOLCHAIN=auto`, which downloads 1.26.12 itself. Some Go installs
+default to `GOTOOLCHAIN=local`; if `go env GOTOOLCHAIN` prints `local`, export
+`GOTOOLCHAIN=auto`. When you bump the version, change `go.mod` and the builder
+image in the `Dockerfile` together. CI fails if they disagree: an image older
+than `go.mod` fails at `docker build`, and a newer one fails the check after it.
+Run the local adapter checks with:
 
 ```sh
 cd tools/virtual-kubelet

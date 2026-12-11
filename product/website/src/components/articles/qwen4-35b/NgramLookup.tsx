@@ -2,11 +2,24 @@ import { useEffect, useState } from "react";
 import type { ReactElement } from "react";
 import "./ngram-lookup.css";
 
-// "Deck the halls." split with Qwen 4's tokenizer: every word is one token.
-// At the start of the text the missing earlier tokens are filler, so those
-// n-grams are shown as empty. For each token the model looks up the bigram and
-// trigram ending at it (config ngram_size 3).
-const TOKENS = ["Deck", "the", "halls", "."];
+// "Deck the halls with boughs of holly." split with Qwen 4's tokenizer:
+// "boughs" and "holly" are several tokens each. The figure steps through the
+// first four tokens only. At the start of the text the missing earlier tokens
+// are filler, so those n-grams are shown as empty. For each token the model
+// looks up the bigram and trigram ending at it (config ngram_size 3).
+const TOKENS = [
+  "Deck",
+  "the",
+  "halls",
+  "with",
+  "b",
+  "ough",
+  "s",
+  "of",
+  "h",
+  "olly",
+  ".",
+];
 const STEPS = [0, 1, 2, 3];
 const STEP_MS = 2200;
 

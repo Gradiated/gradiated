@@ -115,6 +115,24 @@ describe("production SDK verification", () => {
     },
   );
 
+  it.each([
+    ["Qwen/Qwen3.8-27B", { enable_thinking: false }],
+    ["test/model", undefined],
+  ])("qualifies %s with template options %j", async (modelId, expected) => {
+    const sent: unknown[] = [];
+    await expect(
+      verifyModel({
+        ...options(),
+        modelId,
+        fetch: async (input) => {
+          sent.push((await (input as Request).json()).chat_template_kwargs);
+          return new Response("stop here", { status: 503 });
+        },
+      }),
+    ).rejects.toThrow();
+    expect(sent).toEqual([expected]);
+  });
+
   it.each([true, false])(
     "requires a completed OpenAI stream with usage (%s)",
     async (complete) => {

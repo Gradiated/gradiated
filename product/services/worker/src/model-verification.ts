@@ -100,6 +100,10 @@ export const verifyModel = async (options: ModelVerification) => {
       ],
       max_tokens: 256,
       temperature: 0,
+      // Qwen reasons by default, and can spend every token on it.
+      ...(options.modelId.startsWith("Qwen/") && {
+        chat_template_kwargs: { enable_thinking: false },
+      }),
     };
     const result = await client.chat.completions.create(parameters);
     if (

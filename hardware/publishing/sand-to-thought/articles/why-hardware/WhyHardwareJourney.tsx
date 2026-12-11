@@ -25,7 +25,7 @@ const contents = script.scenes.flatMap(({ key, html }) => {
 const navigation = {
   title: "Sand to Thought",
   groups: [{ items: contents }],
-  backHref: "/library/sand-to-thought/",
+  backHref: "/library/",
 };
 
 export const WhyHardwareJourney = ({

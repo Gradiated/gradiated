@@ -160,6 +160,8 @@ def plan(models, runtimes, hosts):
                 raise ValueError(f'Pool {name} cannot serve a training runtime')
             if runtime['model_id'] != model_id and runtime['model_id'] in models:
                 raise ValueError(f'Pool {name} runs another public model')
+            if 'gpu_products' in runtime and pool.get('gpu') not in runtime['gpu_products']:
+                raise ValueError(f'Pool {name} runs on {pool.get("gpu")}, which its runtime\'s gpu_products leaves out')
             if runtime.get('active_requests') is None:
                 slots = pool.get('slots')
                 if not count(slots, 1):
@@ -583,6 +585,9 @@ def validate_bundles(runtimes, base_id):
             raise ValueError(f'Runtime release {key} needs a bundles map from base ID to bundle digest')
         if base_id not in bundles:
             raise ValueError(f'Runtime release {key} has no bundle for the pinned base {base_id}')
+        products = runtime.get('gpu_products', ['any'])
+        if not isinstance(products, list) or not products or not all(isinstance(product, str) and product for product in products):
+            raise ValueError(f'Runtime release {key} gpu_products must list GPU products')
 
 
 def pinned_copies(pins):

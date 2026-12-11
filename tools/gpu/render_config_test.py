@@ -534,6 +534,27 @@ class RenderTests(unittest.TestCase):
                 self.synthetic({'pool': pool}, public={'active_requests': 12},
                                private={'active_requests': 3, 'model_id': 'test/model-staged'})
 
+    def test_an_elastic_pool_runs_on_rented_machines_of_any_provider(self):
+        pool = {'runtime': 'qwen', 'gpu': 'H200', 'reservation': 'qwen-small', 'elastic': True, 'max_replicas': 1,
+                'progress_deadline_seconds': 60}
+        pools, catalogue = self.synthetic({'qwen': pool}, qwen={'active_requests': 32})
+        spec = renderer.rollout('qwen', pools['qwen'], catalogue)['spec']['template']['spec']
+        # No rented machine is in hosts.yaml, so the pod names neither hosts nor a provider.
+        self.assertEqual(spec['nodeSelector'], {'nvidia.com/gpu.product': 'H200'})
+        self.assertNotIn('affinity', spec)
+        self.assertIn({'key': 'gradiated.com/reserved', 'operator': 'Equal', 'value': 'qwen-small', 'effect': 'NoSchedule'},
+                      spec['tolerations'])
+        taken = [{'instance_id': '019d5a4a-0000-7000-8000-000000000001', 'extra_taints': [
+            {'key': 'gradiated.com/reserved', 'value': 'qwen-small', 'effect': 'NoSchedule'}]}]
+        for invalid, hosts, message in (
+                ({key: value for key, value in pool.items() if key != 'reservation'}, (), 'needs a reservation'),
+                ({**pool, 'provider': 'runpod'}, (), 'takes no provider'),
+                ({**pool, 'elastic': 'yes'}, (), 'must be a boolean'),
+                ({**pool, 'reservation': 'Qwen small'}, (), 'DNS label'),
+                (pool, taken, 'no host in hosts.yaml')):
+            with self.subTest(pool=invalid), self.assertRaisesRegex(ValueError, message):
+                self.synthetic({'qwen': invalid}, hosts=hosts, qwen={'active_requests': 32})
+
     def test_a_reservation_admits_a_pool_to_its_hosts_and_keeps_it_there(self):
         reserved = self.host()
         reserved['spec']['extraTaints'] = [{'key': 'gradiated.com/reserved', 'value': 'kimi-k31', 'effect': 'NoSchedule'}]

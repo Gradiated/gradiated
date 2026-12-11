@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CreateApiKeySchema,
   apiKeyExpiresAt,
   apiKeyExpiryChoiceExpiresAt,
   apiKeyPresetExpiry,
@@ -84,5 +85,45 @@ describe("apiKeyExpiryChoiceExpiresAt", () => {
       "2027-03-14T23:59:59.999Z",
     );
     expect(apiKeyExpiryChoiceExpiresAt("custom", undefined, now)).toBeNull();
+  });
+});
+
+describe("CreateApiKeySchema", () => {
+  const messages = (values: unknown) =>
+    CreateApiKeySchema.safeParse(values).error?.issues.map(
+      (issue) => issue.message,
+    ) ?? [];
+
+  it.each(["1d", "6m", "never"] as const)("accepts the %s choice", (expiry) => {
+    expect(messages({ name: "Production", expiry })).toEqual([]);
+  });
+
+  it("reports a missing custom day together with a missing name", () => {
+    expect(messages({ name: " ", expiry: "custom" })).toEqual([
+      "Enter a name.",
+      "Pick an expiry date.",
+    ]);
+  });
+
+  it("rejects a custom day that is no longer in the future", () => {
+    expect(
+      messages({ name: "Production", expiry: "custom", customDay: new Date() }),
+    ).toEqual(["Pick a date in the future."]);
+  });
+
+  it("accepts a custom day from tomorrow on", () => {
+    expect(
+      messages({
+        name: "Production",
+        expiry: "custom",
+        customDay: firstSelectableExpiry(new Date()),
+      }),
+    ).toEqual([]);
+  });
+
+  it("ignores a stale custom day when a preset is chosen", () => {
+    expect(
+      messages({ name: "Production", expiry: "30d", customDay: new Date(0) }),
+    ).toEqual([]);
   });
 });

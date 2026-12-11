@@ -1,4 +1,5 @@
 import { addDays, addMonths, addYears } from "date-fns";
+import { z } from "zod";
 
 import type { ApiKey } from "@/api/queries";
 import type { Option } from "@/components/option-select";
@@ -74,3 +75,33 @@ export const apiKeyExpiryChoiceExpiresAt = (
 
   return apiKeyPresetExpiry(choice, now)?.toISOString() ?? null;
 };
+
+const CreateApiKeyFields = z.object({
+  name: z.string().trim().min(1, "Enter a name.").max(200),
+  expiry: z.enum(API_KEY_EXPIRY_OPTIONS.map((option) => option.value)),
+  customDay: z.date().optional(),
+});
+
+// Runs the custom-day checks even when the name is invalid.
+const expiryFieldsValid = ({ value }: { value: unknown }): boolean =>
+  CreateApiKeyFields.pick({ expiry: true, customDay: true }).safeParse(value)
+    .success;
+
+export const CreateApiKeySchema = CreateApiKeyFields.refine(
+  (values) => values.expiry !== "custom" || values.customDay !== undefined,
+  {
+    path: ["customDay"],
+    message: "Pick an expiry date.",
+    when: expiryFieldsValid,
+  },
+).refine(
+  (values) =>
+    values.expiry !== "custom" ||
+    values.customDay === undefined ||
+    values.customDay >= firstSelectableExpiry(new Date()),
+  {
+    path: ["customDay"],
+    message: "Pick a date in the future.",
+    when: expiryFieldsValid,
+  },
+);

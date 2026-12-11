@@ -60,6 +60,7 @@ import { canManageOrganization } from "@/lib/roles";
 import { errorMessage } from "@/lib/errors";
 import {
   API_KEY_EXPIRY_OPTIONS,
+  CreateApiKeySchema,
   apiKeyExpiryChoiceExpiresAt,
   apiKeyPresetExpiry,
   apiKeyStatus,
@@ -352,7 +353,7 @@ const CreateKeyDialog = ({
 }) => {
   const [expiryOpen, setExpiryOpen] = useState(false);
   const form = useForm<CreateKeyValues>({
-    resolver: zodResolver(CreateKeySchema),
+    resolver: zodResolver(CreateApiKeySchema),
     defaultValues: { name: "", expiry: "never", customDay: undefined },
   });
   const mutation = useCreateApiKey(organizationId, workspaceId);
@@ -502,15 +503,4 @@ const CreateKeyDialog = ({
   );
 };
 
-const CreateKeySchema = z
-  .object({
-    name: z.string().trim().min(1, "Enter a name.").max(200),
-    expiry: z.enum(["1d", "7d", "30d", "90d", "6m", "1y", "never", "custom"]),
-    customDay: z.date().optional(),
-  })
-  .refine((values) => values.expiry !== "custom" || values.customDay, {
-    path: ["customDay"],
-    message: "Pick an expiry date.",
-  });
-
-type CreateKeyValues = z.infer<typeof CreateKeySchema>;
+type CreateKeyValues = z.infer<typeof CreateApiKeySchema>;

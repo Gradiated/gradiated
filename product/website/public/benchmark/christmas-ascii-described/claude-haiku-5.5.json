@@ -1,0 +1,23 @@
+{
+  "model": "anthropic/claude-haiku-5.5",
+  "prompt": "Make an ASCII christmas scene, and describe your drawing.",
+  "settings": {
+    "effort": "xhigh",
+    "max_tokens": 128000,
+    "provider": {
+      "sort": "throughput"
+    }
+  },
+  "provider": "Anthropic",
+  "generation_id": "gen-1796693477-jFdp5YVKfhpnYdHNIcPn",
+  "finish_reason": "stop",
+  "prompt_tokens": 29,
+  "output_tokens": 18828,
+  "reasoning_tokens": 18478,
+  "cost_usd": 0.0094169,
+  "time_to_first_token_s": 2.02,
+  "total_time_s": 84.73,
+  "tokens_per_second": 227.7,
+  "html_extracted": false,
+  "ran_at": "2026-12-07T20:32:42-0500"
+}

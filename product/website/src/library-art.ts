@@ -25,6 +25,9 @@ export const NOTE_ART: Record<string, StoryArt> = {
   "/library/inkling-2-mini/": {
     tall: "/brand/library/inkling-2-mini.jpg",
   },
+  "/library/qwen-4-35b/": {
+    tall: "/brand/library/qwen4-35b.jpg",
+  },
 };
 
 /* The Library flyout's picks. Chosen, not derived: the nav is on every page,

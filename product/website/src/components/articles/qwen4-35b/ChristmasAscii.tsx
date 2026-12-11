@@ -8,8 +8,8 @@ import "./landing-page.css";
 import "./christmas-ascii.css";
 
 // One unedited attempt per model at its default thinking, through OpenRouter,
-// 7 Dec 2026. DIR holds each response (<slug>.txt, Markdown kept out of the site's .md page checks) and its run record (<slug>.json).
-const PROMPT = "Make an ASCII christmas scene, and describe your drawing.";
+// 7 Dec 2026. Runs at high and max effort are kept in gradiated-content. DIR holds each response (<slug>.txt, Markdown kept out of the site's .md page checks) and its run record (<slug>.json).
+const PROMPT = "Make an ASCII Christmas scene, and describe your drawing.";
 const DIR = "/benchmark/christmas-ascii-described-default";
 
 const MODELS = [
@@ -198,9 +198,6 @@ const Compare = ({ dir }: { dir: string }): ReactElement => {
           </div>
         );
       })}
-      <p className="lp-served">
-        All five ran through OpenRouter, which does not report GPU energy.
-      </p>
     </div>
   );
 };

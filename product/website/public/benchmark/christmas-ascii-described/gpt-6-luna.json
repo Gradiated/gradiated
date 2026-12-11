@@ -1,0 +1,23 @@
+{
+  "model": "openai/gpt-6-luna",
+  "prompt": "Make an ASCII christmas scene, and describe your drawing.",
+  "settings": {
+    "effort": "xhigh",
+    "max_tokens": 128000,
+    "provider": {
+      "sort": "throughput"
+    }
+  },
+  "provider": "Google",
+  "generation_id": "gen-1796693477-eQs6dWunykdS1DkkIMqb",
+  "finish_reason": "stop",
+  "prompt_tokens": 17,
+  "output_tokens": 6186,
+  "reasoning_tokens": 5982,
+  "cost_usd": 0.0030947,
+  "time_to_first_token_s": 2.24,
+  "total_time_s": 26.4,
+  "tokens_per_second": 256.2,
+  "html_extracted": false,
+  "ran_at": "2026-12-07T20:31:43-0500"
+}

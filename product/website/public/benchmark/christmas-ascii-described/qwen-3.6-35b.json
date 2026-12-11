@@ -1,0 +1,23 @@
+{
+  "model": "qwen/qwen3.6-35b-a3b",
+  "prompt": "Make an ASCII christmas scene, and describe your drawing.",
+  "settings": {
+    "effort": "xhigh",
+    "max_tokens": 128000,
+    "provider": {
+      "sort": "throughput"
+    }
+  },
+  "provider": "CoreWeave",
+  "generation_id": "gen-1796693477-Bjur0t34q5YYeJhrirl1",
+  "finish_reason": "stop",
+  "prompt_tokens": 21,
+  "output_tokens": 3965,
+  "reasoning_tokens": 3500,
+  "cost_usd": 0.00353095,
+  "time_to_first_token_s": 0.5,
+  "total_time_s": 21.16,
+  "tokens_per_second": 192.1,
+  "html_extracted": false,
+  "ran_at": "2026-12-07T20:31:38-0500"
+}

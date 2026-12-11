@@ -1,0 +1,67 @@
+.gr-root .gr-prose > .ps {
+  margin-block: 4em;
+}
+
+.ps {
+  padding: 2.25em 2em 1.75em;
+  border-radius: 0.75rem;
+  background: var(--color-panel);
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+.gr-root .ps-bars {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 12em));
+  justify-content: center;
+  gap: 3em;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gr-root .ps-bar {
+  display: grid;
+  margin: 0;
+  grid-template-rows: 20em auto;
+  gap: 0.9em;
+  color: inherit;
+}
+
+.ps-stack {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.ps-part {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 1.9em;
+  font-family: var(--font-code);
+  font-size: 0.8em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.ps-part--always {
+  flex: var(--always) 1 0;
+  background: var(--color-cloud-blue);
+  color: var(--color-zinc-50);
+}
+
+.ps-part--experts {
+  flex: calc(1 - var(--always)) 1 0;
+  background: color-mix(in srgb, var(--color-cloud-blue) 30%, transparent);
+}
+
+.ps-part + .ps-part {
+  border-top: 2px solid var(--color-panel);
+}
+
+.ps-label {
+  font-size: 0.9em;
+  text-align: center;
+}

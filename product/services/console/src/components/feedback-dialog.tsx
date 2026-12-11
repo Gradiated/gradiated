@@ -50,13 +50,15 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     });
 
     const sending = form.formState.isSubmitting;
-    const closed = useRef(false);
+    // Reopening during the exit animation reuses this instance, so track visibility live.
+    const visible = useRef(modal.visible);
+    visible.current = modal.visible;
 
     const emailInstead = (message: string) =>
       window.location.assign(feedbackMailto(message));
 
     const close = () => {
-      closed.current = true;
+      visible.current = false;
       modal.resolve();
       void modal.hide();
     };
@@ -67,7 +69,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
       } catch (error) {
         console.error("feedback_failed", errorMessage(error, "unknown"));
 
-        if (closed.current) {
+        if (!visible.current) {
           toast.error("Your feedback was not sent.", {
             action: {
               label: "Email it instead",
@@ -82,7 +84,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
       }
 
       toast.success("Thanks. Your feedback was sent.");
-      if (!closed.current) close();
+      if (visible.current) close();
     };
 
     return (
@@ -110,6 +112,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
                 autoFocus
                 className="ph-no-capture max-h-64 min-h-32"
                 maxLength={MAX_FEEDBACK_LENGTH}
+                readOnly={sending}
                 {...form.register("message")}
               />
               {form.formState.errors.message ? (

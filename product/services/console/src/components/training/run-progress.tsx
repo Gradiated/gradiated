@@ -1,7 +1,7 @@
 import { isTerminalRun, PHASE_LABEL, RUN_STATUS } from "@/lib/grad/labels";
 import { formatCount, formatTime } from "@/lib/grad/format";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
-import type { InterruptionReason, Run } from "@/lib/grad/types";
+import type { Run } from "@/lib/grad/types";
 import { cn } from "@/lib/utils";
 
 const queueDetail = (run: Run) => {
@@ -15,24 +15,6 @@ const queueDetail = (run: Run) => {
   }
 
   return "Waiting for a worker to pick up this run.";
-};
-
-const INTERRUPTED_BECAUSE: Record<InterruptionReason, string> = {
-  lease_lost: "the worker stopped responding",
-  compute_reclaimed: "the GPU was reclaimed",
-  worker_error: "the worker hit an error",
-  oom: "it ran out of GPU memory",
-};
-
-const attemptNote = (run: Run) => {
-  const interruption = run.lastInterruption;
-  if (run.attempt <= 1 || !interruption) return null;
-
-  const because = INTERRUPTED_BECAUSE[interruption.reason];
-
-  return interruption.resumeStep === null
-    ? `Attempt ${run.attempt} of ${run.maxAttempts}. Started over because ${because}.`
-    : `Attempt ${run.attempt} of ${run.maxAttempts}. Picked up from step ${formatCount(interruption.resumeStep)} because ${because}.`;
 };
 
 export const RunProgress = ({ run }: { run: Run }) => {
@@ -51,7 +33,6 @@ export const RunProgress = ({ run }: { run: Run }) => {
     waiting && run.phaseSince
       ? `Since ${formatTime(run.phaseSince)} UTC`
       : null;
-  const meta = [since, terminal ? null : attemptNote(run)].filter(Boolean);
 
   return (
     <section
@@ -93,12 +74,12 @@ export const RunProgress = ({ run }: { run: Run }) => {
         />
       </div>
 
-      {waiting || meta.length ? (
+      {waiting ? (
         <p
           role={stopping ? "status" : undefined}
           className="mt-3 text-sm text-muted-foreground"
         >
-          {[waiting, ...meta].filter(Boolean).join(" · ")}
+          {[waiting, since].filter(Boolean).join(" · ")}
         </p>
       ) : null}
       {run.error ? (

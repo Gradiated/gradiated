@@ -520,12 +520,17 @@ when all of these hold:
   ("Agent health gate failed") or that failed verification ("Host bundle
   verification failed") stays failed, and the script refuses it.
 - The bundle had passed its trial. The script can't tell this apart from an
-  interrupted trial of a bad bundle, so check it yourself before running it.
-  The launcher writes this error only as it starts, so the rollback happened at
-  a launcher restart, which is when `gradiated_gpu_host_bundle_info` switched
-  away from the digest. The metric must show the host on that digest for hours
-  up to the switch, well past the 120-second trial. A digest seen only briefly
-  may be a bad bundle whose trial was cut short; leave it failed.
+  interrupted trial of a bad bundle, so check it yourself before running it. The
+  launcher writes this error only as it starts, so the rollback happened at a
+  launcher restart, which is when `gradiated_gpu_host_bundle_info` switched away
+  from the digest. The metric must show the host on that digest for hours up to
+  the switch, well past the 120-second trial. Over the same hours, graph
+  `time()-gradiated_gpu_host_last_seen_seconds{instance_id="<id>"}`: it must
+  stay under 120 seconds, the `GpuHostTelemetryStale` threshold. Both metrics
+  keep their last values while the operator's rollout passes fail before they
+  report, so one sighting on the digest could otherwise look like hours on it. A
+  digest seen only briefly may be a bad bundle whose trial was cut short; leave
+  it failed.
 - The bundle directory, if it is still there, verifies. The agent doesn't
   download a digest whose directory already exists, so a corrupt one would fail
   again. The script runs the launcher's own `verified()` on it and refuses on
@@ -603,21 +608,20 @@ either. Right before it writes, the writer checks that `failed` and `error` are
 unchanged, `gradiated-host` is still stopped and the launcher still a zombie,
 which catches a host resumed early by hand. The script stops at the start if it
 can't read `status.json`, and a read that fails later fails the check that made
-it, whose message says so. It reads `status.json` only in a helper that holds
-none of its locks or the watchdog's pipe, and stops waiting for it after 10
-seconds, when `timeout` kills it. While it holds `config.lock` or the download
-lock, it checks for `pending` the same way. A read stuck in the kernel then
-can't leave the agent or the launcher waiting on a lock, or keep the watchdog
-from seeing that the script has gone. Once the write starts, the script and the
-writer ignore interrupts and a dropped session. After the write, still holding
-its lock, it has the watchdog resume `gradiated-host`, waits for it to exit and
-sends CONT once more in case it was killed, then lets go of the lock and reads
-`status.json` back. It reports what that holds, and exits non-zero unless the
-writer finished and `failed` reads empty. A read that hangs in the kernel then
-blocks no new run, and nothing the script does after letting go can resume
-`gradiated-host` under one. From 5 seconds before the watchdog's timer ends, the
-script no longer signals `gradiated-host` or the watchdog, and leaves the resume
-to the watchdog.
+it, whose message says so. It reads `status.json` and checks for `pending` only
+in a helper that holds none of its locks or the watchdog's pipe, and stops
+waiting for it after 10 seconds, when `timeout` kills it. A read stuck in the
+kernel then can't leave the agent, the launcher or another run waiting on a
+lock, or keep the watchdog from seeing that the script has gone. Once the write
+starts, the script and the writer ignore interrupts and a dropped session. After
+the write, still holding its lock, it has the watchdog resume `gradiated-host`,
+waits for it to exit and sends CONT once more in case it was killed, then lets
+go of the lock and reads `status.json` back. It reports what that holds, and
+exits non-zero unless the writer finished and `failed` reads empty. A read that
+hangs in the kernel then blocks no new run, and nothing the script does after
+letting go can resume `gradiated-host` under one. From 5 seconds before the
+watchdog's timer ends, the script no longer signals `gradiated-host` or the
+watchdog, and leaves the resume to the watchdog.
 
 ```sh
 bash -s <pinned-digest> <<'EOF'
@@ -706,7 +710,12 @@ kill -TERM "$launcher" || abort "can't signal the launcher"
 exec 7<&- 8<&-
 for _ in $(seq 60); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
-[ ! -e "$host_dir/pending" ] || abort "$late"
+ask answer 'import os, sys; print(os.path.exists(sys.argv[2]))' "$host_dir/pending"
+case $answer in
+  False) ;;
+  True) abort "$late" ;;
+  *) abort "can't check for a pending request after the launcher stopped; run this again once the launcher has restarted" ;;
+esac
 field running
 field trial
 case $running$trial in

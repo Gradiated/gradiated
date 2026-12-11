@@ -501,27 +501,79 @@ that was running as `failed` in `/var/lib/gradiated-kubelet/host/status.json`,
 even one that had run for weeks. The host falls back to the previous bundle, or
 to the base's `recovery/` agent when there is none. The operator then fails the
 host's rollout at Verify with "The host rejected or rolled back bundle …", and
-`GpuHostUpdateFailed` holds the fleet. A new retry annotation alone fails again
-within seconds: the launcher drops any `pending` request for the digest it holds
-as `failed`, and it keeps that state in memory, so editing `status.json` while
-it runs changes nothing.
+`GpuHostUpdateFailed` holds the fleet. A new retry annotation alone fails again:
+the agent reads `failed` from `status.json` and won't stage that digest, and the
+launcher would drop a `pending` request for it anyway. Don't edit `status.json`
+while the launcher runs. The agent and operator read the edited file, but the
+launcher keeps its own copy in memory and writes `failed` back on its next
+update, which leaves the host's state inconsistent.
 
-It is this case, not a bad bundle, when `status.json` has `failed` set to the
-pinned `hostBundle.sha256` with the error "Unclean launcher exit, interrupted
-trial or invalid host bundle", and `gradiated_gpu_host_bundle_info` shows the
-host running that digest before the restart. The fix changes processes inside
-the provider pod, not the pod, so model workers and the reservation are
-untouched. Over Tailscale SSH on the host:
+The launcher records the same error, "Unclean launcher exit, interrupted trial
+or invalid host bundle", for an unclean exit, an interrupted trial and a bundle
+that fails verification, so the error alone is not proof. Clear `failed` only
+when all of these hold:
 
-1. `kill -STOP` the `gradiated-host` process, so it can't restart the launcher.
-2. `kill -TERM` the launcher (`supervise.py`) and wait for it to exit. TERM is a
-   clean shutdown, so its next start doesn't roll back again. The agent exits
-   with it; model workers keep running.
-3. Set `"failed": ""` in `status.json`.
-4. `kill -CONT` the `gradiated-host` process. It restarts the launcher within a
-   few seconds.
-5. Set `fleet.gradiated.com/retry` on the host in the infra repo's `hosts.yaml`
-   to a new value, so the operator sends the pinned bundle again.
+- `failed` is the pinned `hostBundle.sha256`.
+- The bundle had passed its trial: `gradiated_gpu_host_bundle_info` shows the
+  host on that digest for hours before the restart, well past the 120-second
+  trial. A digest seen only briefly may be a bad bundle whose trial was cut
+  short.
+- The bundle directory still verifies. The agent doesn't download a digest whose
+  directory already exists, so a corrupt one would fail again. As root on the
+  host, this runs the launcher's own check and must print `True`:
+
+  ```sh
+  python3 -B -c 'import sys; sys.path.insert(0, "/opt/gradiated/kubelet"); import supervise as s; print(s.verified(s.ROOT, sys.argv[1], s.BASE_ID.read_text().strip()))' <digest>
+  ```
+
+  If it prints `False`, stop: the directory needs replacing, and model workers
+  may still run code from it.
+
+The fix changes processes inside the provider pod, not the pod, so model workers
+and the reservation are untouched. Run it in one go as root over Tailscale SSH;
+don't do the steps by hand. The script stops `gradiated-host` so it can't
+restart the launcher, stops the launcher cleanly so its next start doesn't roll
+back again, and clears `failed`. If a step fails or the session drops, it stops
+without clearing `failed`; either way it resumes `gradiated-host`, and it
+refuses to start if the launcher's parent isn't `gradiated-host`. While
+`gradiated-host` is stopped it supervises nothing (launcher, control bridge,
+Tailscale), so this takes seconds, not minutes. The exited launcher stays a
+zombie until `gradiated-host` resumes, so the script waits for `"running": ""`
+in `status.json` rather than for the process to disappear.
+
+```sh
+bash -s <<'EOF'
+set -eu
+status=/var/lib/gradiated-kubelet/host/status.json
+field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1"; }
+launcher=$(field launcher_pid)
+host=$(ps -o ppid= -p "$launcher" | tr -d ' ')
+[ "$host" != 1 ] && tr '\0' ' ' < "/proc/$host/cmdline" | grep -q 'gradiated-host start' ||
+  { echo "launcher $launcher's parent is not gradiated-host; stopping" >&2; exit 1; }
+trap 'kill -CONT "$host"' EXIT
+trap 'exit 1' HUP INT TERM PIPE
+kill -STOP "$host"
+kill -TERM "$launcher"
+for _ in $(seq 30); do [ -z "$(field running)" ] && break; sleep 1; done
+[ -z "$(field running)" ] || { echo "launcher did not stop cleanly; failed left as is" >&2; exit 1; }
+python3 - "$status" <<'PY'
+import json, os, sys
+path = sys.argv[1]
+state = json.load(open(path))
+state['failed'] = ''
+fd = os.open(path + '.clear', os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, 'w') as output:
+    json.dump(state, output)
+    output.flush()
+    os.fsync(output.fileno())
+os.replace(path + '.clear', path)
+PY
+echo "failed cleared; gradiated-host restarts the launcher within seconds"
+EOF
+```
+
+Then set `fleet.gradiated.com/retry` on the host in the infra repo's
+`hosts.yaml` to a new value, so the operator sends the pinned bundle again.
 
 ### Rolling hosts onto the pins
 

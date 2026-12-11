@@ -12,4 +12,4 @@ Read and follow the parent `product/AGENTS.md` first.
 
 ## Journeys
 
-- Every `layout: journey` article opens with the article hero: pass `hero={props.hero}` to its journey component and render `hero(intro)` first, with the journey's introduction (title removed) as `intro`. Do not give a journey its own cover, title or byline; `tests/journey-hero.test.ts` enforces this.
+- Every `layout: journey` article opens with the article hero: pass `hero={props.hero}` to its journey component and render `hero(intro)` first, with the journey's introduction (title removed) as `intro` if it has one before its first chapter. Do not give a journey its own cover, title or byline; `tests/journey-hero.test.ts` enforces this.

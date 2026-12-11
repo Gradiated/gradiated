@@ -117,7 +117,8 @@ export const ModelRoadmap = (): ReactElement => {
       <Module id="model-roadmap" index={1}>
         <header className="gr-roadmap-head">
           <h2 className="gr-display gr-roadmap-title" id="model-roadmap-title">
-            Models shaped by the community, open to all
+            <span>Models shaped</span> <span>by the community,</span>{" "}
+            <span>open to all</span>
           </h2>
           {DISCORD_URL && (
             <a

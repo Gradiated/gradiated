@@ -5784,6 +5784,15 @@ a.gr-read-author-name:focus-visible {
   margin-block-end: calc(1.2 * var(--u));
 }
 
+/* On phones the link goes under the heading. */
+@media (max-width: 40rem) {
+  .gr-news-head {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: calc(0.5 * var(--u));
+  }
+}
+
 /* On the homepage the cards are teasers under a heading that already frames
    them — the title and the date carry it, and three standfirsts of different
    lengths put the three dates on three different baselines. The Library

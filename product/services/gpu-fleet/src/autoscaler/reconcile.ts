@@ -64,6 +64,7 @@ const STARTING_MS = 2 * MINUTE;
 // After a failed rental a machine may appear late; nothing is rented till then.
 const FAILED_RENT_MS = 5 * MINUTE;
 const NO_CAPACITY_MS = 2 * MINUTE;
+const ENROLLING_MS = 60 * MINUTE;
 
 const DELETING = "DELETING";
 const BROKEN = new Set(["ERROR", "STOPPED"]);
@@ -98,9 +99,10 @@ const createTimers = (now: () => number) => {
 const reservationOf = (host: GpuHost) =>
   host.spec.extraTaints?.find(({ key }) => key === RESERVED_TAINT)?.value ?? "";
 
-// Its operator is still enrolling it, within its own time limits.
-const enrolling = ({ registered, host }: Host) =>
-  !registered &&
+// Its operator is still enrolling it. The operator has its own time limits, but
+// a machine must not be paid for while one that has stopped says so.
+const enrolling = ({ host }: Host, age: number) =>
+  age < ENROLLING_MS &&
   host.status?.rollout?.kind === "enroll" &&
   host.status.rollout.result === "Running";
 
@@ -224,7 +226,7 @@ export const createAutoscaler = ({
     )
       return `it did not enroll: ${rollout.lastError}`;
     if (!item.registered)
-      return age > config.registerMs && !enrolling(item)
+      return age > config.registerMs && !enrolling(item, age)
         ? "it did not register"
         : undefined;
     const seen = Date.parse(host.status?.observed?.lastSeen ?? "");
@@ -374,9 +376,13 @@ export const createAutoscaler = ({
         continue;
       }
 
-      // If this cannot be read the pass ends, rather than rent as if the host
-      // were gone.
-      const reason = await failure(item);
+      let reason: string | undefined;
+      try {
+        reason = await failure(item);
+      } catch (error) {
+        // Kept, so nothing is rented as if it were gone.
+        failures.push(error);
+      }
       if (reason)
         await attempt(async () => {
           await deleteHost(item, reason);
@@ -421,12 +427,12 @@ export const createAutoscaler = ({
     const roomy = new Set<Host>();
     for (const item of usable) {
       if (item.pods.length) continue;
-      if (time - item.createdAt < config.registerMs || enrolling(item))
-        roomy.add(item);
-      else if (overflow.includes(item)) {
-        const state = await node(item.id);
-        if (state?.ready && !state.unschedulable) roomy.add(item);
-      }
+      if (time - item.createdAt < config.registerMs) roomy.add(item);
+      else if (overflow.includes(item))
+        await attempt(async () => {
+          const state = await node(item.id);
+          if (state?.ready && !state.unschedulable) roomy.add(item);
+        });
     }
     for (const item of overflow) {
       const idle = held(

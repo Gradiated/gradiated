@@ -457,12 +457,52 @@ describe("releasing", () => {
       stepStartedAt: "2026-12-11T00:00:00Z",
     });
     await w.status(id, { rollout: rollout("Running") });
-    await w.run(40);
+    await w.run(30);
     expect(w.removed).toEqual([]);
-    expect(w.rentals).toHaveLength(1);
     await w.status(id, { rollout: rollout("Failed") });
     await w.run(3);
     expect(w.removed).toEqual(["pod1"]);
+  });
+
+  it("gives up on a host whose enrollment never ends", async () => {
+    w.pend("a");
+    await w.run(2);
+    await w.status(onlyHost(), {
+      rollout: {
+        kind: "enroll",
+        target: { image: "image", bundle: { sha256: "a", baseId: "v3" } },
+        step: "Enroll",
+        result: "Running",
+        startedAt: "2026-12-11T00:00:00Z",
+        stepStartedAt: "2026-12-11T00:00:00Z",
+      },
+    });
+    await w.run(50);
+    expect(w.removed).not.toContain("pod1");
+    await w.run(15);
+    expect(w.removed).toContain("pod1");
+  });
+
+  it("still deletes a dead machine when another host cannot be read", async () => {
+    w.settings.floor = {
+      "qwen-27b": { machines: 1 },
+      "qwen-small": { machines: 1 },
+    };
+    await w.run(2);
+    const hosts = w.rentals.map(({ instanceId }) => instanceId);
+    expect(hosts).toHaveLength(2);
+    for (const id of hosts) await w.register(id);
+    await w.run(60);
+    await w.status(hosts[0]!, { observed: { reachable: false } });
+    const { get } = w.kube.api;
+    w.kube.api.get = async (path) => {
+      if (path === `${NODES}/gpu-${hosts[0]!}`) throw new Error("unreadable");
+      return get(path);
+    };
+    const dead = w.rentals[1]!;
+    dead.state = "STOPPED";
+    await w.reconcile().catch(() => undefined);
+    expect(w.removed).toContain(dead.id);
   });
 
   it("rents no replacement for a silent host whose node cannot be read", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 
 import type { Workspace } from "@/api/queries";
@@ -13,6 +13,7 @@ import {
 export interface UseSwitchToResourceWorkspaceOptions<T> {
   resourceKey: string;
   missing: boolean;
+  found?: boolean;
   probe: (workspaceId: string, signal: AbortSignal) => Promise<T | null>;
   onFound?: (workspace: Workspace, data: T) => void;
 }
@@ -20,9 +21,13 @@ export interface UseSwitchToResourceWorkspaceOptions<T> {
 export const useSwitchToResourceWorkspace = <T>({
   resourceKey,
   missing,
+  found = false,
   probe,
   onFound,
-}: UseSwitchToResourceWorkspaceOptions<T>): { resolving: boolean } => {
+}: UseSwitchToResourceWorkspaceOptions<T>): {
+  resolving: boolean;
+  retry: () => void;
+} => {
   const { organizationId, workspaceId, workspaces, selectWorkspace } =
     useProductContext();
 
@@ -40,6 +45,7 @@ export const useSwitchToResourceWorkspace = <T>({
       workspaceId,
       workspaces,
       missing,
+      found,
     });
   const candidateIds = candidates.map((workspace) => workspace.id).join(",");
 
@@ -52,15 +58,41 @@ export const useSwitchToResourceWorkspace = <T>({
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
 
+  const retry = useCallback(() => {
+    setScope((current) =>
+      current.attemptKey === attemptKey && current.settled
+        ? { ...current, settled: false }
+        : current,
+    );
+  }, [attemptKey]);
+
   useEffect(() => {
     if (!attemptKey || !workspaceId) return;
 
-    setScope((current) =>
-      current.attemptKey === attemptKey && current.initialWorkspaceId
-        ? current
-        : { attemptKey, initialWorkspaceId: workspaceId, settled: false },
-    );
-  }, [attemptKey, workspaceId]);
+    setScope((current) => {
+      const sameAttempt =
+        current.attemptKey === attemptKey &&
+        Boolean(current.initialWorkspaceId);
+      const nextInitial = sameAttempt
+        ? current.initialWorkspaceId
+        : workspaceId;
+      const nextSettled = (sameAttempt ? current.settled : false) || found;
+
+      if (
+        sameAttempt &&
+        current.initialWorkspaceId === nextInitial &&
+        current.settled === nextSettled
+      ) {
+        return current;
+      }
+
+      return {
+        attemptKey,
+        initialWorkspaceId: nextInitial,
+        settled: nextSettled,
+      };
+    });
+  }, [attemptKey, workspaceId, found]);
 
   useEffect(() => {
     if (!shouldResolve) return;
@@ -97,5 +129,5 @@ export const useSwitchToResourceWorkspace = <T>({
     selectWorkspace,
   ]);
 
-  return { resolving: shouldResolve };
+  return { resolving: shouldResolve, retry };
 };

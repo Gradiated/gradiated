@@ -69,7 +69,7 @@ import { lossSeries } from "@/lib/grad/run-events";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
 import type { Run } from "@/lib/grad/types";
-import { isMissingResourceError } from "@/lib/resource-workspace";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -80,9 +80,10 @@ export const RunPage = () => {
   const { runId } = useParams({ from: "/_training/training/runs/$runId" });
   const queryClient = useQueryClient();
   const run = useRun(runId);
-  const { resolving } = useSwitchToResourceWorkspace({
+  const { resolving, retry } = useSwitchToResourceWorkspace({
     resourceKey: `run:${runId}`,
-    missing: isMissingResourceError(run.error),
+    missing: isMissingGradResourceError(run.error),
+    found: Boolean(run.data),
     probe: async (candidateId, signal) => {
       const session = gradSessionFor(queryClient, candidateId);
       if (!session) return null;
@@ -112,7 +113,10 @@ export const RunPage = () => {
         <LoadFailed
           subject="this run"
           retrying={run.isFetching}
-          onRetry={() => void run.refetch()}
+          onRetry={() => {
+            retry();
+            void run.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>

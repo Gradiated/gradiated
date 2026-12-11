@@ -45,12 +45,11 @@ import {
   recordVersions,
   type DatasetVersion,
 } from "@/lib/grad/dataset-versions";
-import { gradErrorCode } from "@/lib/grad/errors";
 import { formatCount } from "@/lib/grad/format";
 import { benchmarkLabel } from "@/lib/grad/labels";
 import type { Dataset } from "@/lib/grad/types";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
-import { isMissingResourceError } from "@/lib/resource-workspace";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
@@ -72,11 +71,10 @@ export const DatasetPage = () => {
   });
   const queryClient = useQueryClient();
   const dataset = useDataset(datasetName, { watch: true });
-  const { resolving } = useSwitchToResourceWorkspace({
+  const { resolving, retry } = useSwitchToResourceWorkspace({
     resourceKey: `dataset:${datasetName}`,
-    missing:
-      isMissingResourceError(dataset.error) &&
-      gradErrorCode(dataset.error) !== "route_not_found",
+    missing: isMissingGradResourceError(dataset.error),
+    found: dataset.data !== undefined,
     probe: async (candidateId, signal) => {
       const session = gradSessionFor(queryClient, candidateId);
       if (!session) return null;
@@ -120,7 +118,10 @@ export const DatasetPage = () => {
         <LoadFailed
           subject="this dataset"
           retrying={dataset.isFetching}
-          onRetry={() => void dataset.refetch()}
+          onRetry={() => {
+            retry();
+            void dataset.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>

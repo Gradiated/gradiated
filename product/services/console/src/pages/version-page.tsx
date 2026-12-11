@@ -87,9 +87,10 @@ export const VersionPage = () => {
 
   const taskMissing = isMissingResourceError(task.error);
   const versionMissing = Boolean(task.data && history.isSuccess && !version);
-  const { resolving } = useSwitchToResourceWorkspace({
+  const { resolving, retry } = useSwitchToResourceWorkspace({
     resourceKey: `version:${taskId}:${versionId}`,
     missing: taskMissing || versionMissing,
+    found: Boolean(task.data && version),
     probe: async (candidateId, signal) => {
       const candidateTask = await getTask(candidateId, taskId, signal);
       const candidateVersions = (
@@ -127,7 +128,10 @@ export const VersionPage = () => {
         <LoadFailed
           subject="model"
           retrying={task.isFetching}
-          onRetry={() => void task.refetch()}
+          onRetry={() => {
+            retry();
+            void task.refetch();
+          }}
         />
       </ConsolePage>
     );

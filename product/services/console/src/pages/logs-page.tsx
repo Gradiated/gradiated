@@ -106,14 +106,19 @@ export const LogsPage = () => {
   const apiKeys = useQuery(
     apiKeysQuery(context.organizationId, context.workspaceId),
   );
+  const hasRequestedApiKey = Boolean(
+    requestedApiKeyId &&
+    apiKeys.data?.data.some((key) => key.id === requestedApiKeyId),
+  );
   const { resolving } = useSwitchToResourceWorkspace({
     resourceKey: requestedApiKeyId ? `api-key:${requestedApiKeyId}` : "",
     missing: Boolean(
       requestedApiKeyId &&
       apiKeyId === requestedApiKeyId &&
       apiKeys.isSuccess &&
-      !apiKeys.data.data.some((key) => key.id === requestedApiKeyId),
+      !hasRequestedApiKey,
     ),
+    found: hasRequestedApiKey,
     probe: async (candidateId, signal) => {
       const list = await listApiKeys(candidateId, signal);
 
@@ -128,13 +133,21 @@ export const LogsPage = () => {
       );
     },
   });
+  const waitingForApiKeyWorkspace =
+    resolving ||
+    Boolean(
+      requestedApiKeyId && apiKeyId === requestedApiKeyId && apiKeys.isPending,
+    );
+  const logsOptions = generationLogsQuery(
+    context.organizationId,
+    context.workspaceId,
+    generationLogParams(filters, range, cursor),
+  );
   const logs = useQuery({
-    ...generationLogsQuery(
-      context.organizationId,
-      context.workspaceId,
-      generationLogParams(filters, range, cursor),
-    ),
-    placeholderData: (previous) => previous,
+    ...logsOptions,
+    enabled: Boolean(logsOptions.enabled) && !waitingForApiKeyWorkspace,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[2] === context.workspaceId ? previous : undefined,
   });
   const nextCursor = logs.data?.next_cursor;
 
@@ -228,7 +241,7 @@ export const LogsPage = () => {
             <RefreshCw className={logs.isFetching ? "animate-spin" : ""} />
           </Button>
         </div>
-        {logs.isLoading || resolving ? (
+        {logs.isLoading || waitingForApiKeyWorkspace ? (
           <div className="grid min-h-80 place-items-center">
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
           </div>

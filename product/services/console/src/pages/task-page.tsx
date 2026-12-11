@@ -41,9 +41,10 @@ export const TaskPage = () => {
   const { taskId } = useParams({ from: "/tasks/$taskId" });
   const queryClient = useQueryClient();
   const query = useTask(taskId);
-  const { resolving } = useSwitchToResourceWorkspace({
+  const { resolving, retry } = useSwitchToResourceWorkspace({
     resourceKey: `task:${taskId}`,
     missing: isMissingResourceError(query.error),
+    found: Boolean(query.data),
     probe: (candidateId, signal) => getTask(candidateId, taskId, signal),
     onFound: (workspace, found) => {
       queryClient.setQueryData(
@@ -58,7 +59,16 @@ export const TaskPage = () => {
   if (query.error) {
     return (
       <ConsolePage page="tasks" title="Model">
-        <QueryState query={query} />
+        <QueryState
+          query={{
+            isPending: query.isPending,
+            error: query.error,
+            refetch: () => {
+              retry();
+              return query.refetch();
+            },
+          }}
+        />
       </ConsolePage>
     );
   }

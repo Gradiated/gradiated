@@ -8,6 +8,7 @@ import {
   candidateWorkspaces,
   deriveWorkspaceResolution,
   findResourceWorkspace,
+  isMissingGradResourceError,
   isMissingResourceError,
 } from "@/lib/resource-workspace";
 
@@ -59,6 +60,39 @@ describe("isMissingResourceError", () => {
     expect(isMissingResourceError(new Error("boom"))).toBe(false);
     expect(isMissingResourceError(null)).toBe(false);
     expect(isMissingResourceError(undefined)).toBe(false);
+  });
+  it("excludes route_not_found in isMissingGradResourceError", () => {
+    const missingRoute = new NotFoundError("Route not found", {
+      status: 404,
+      code: "route_not_found",
+      title: "Not Found",
+      detail: "Route not found",
+      type: "about:blank",
+      requestId: undefined,
+      method: "GET",
+      url: "https://grad.test/v1/trainers/tr_1",
+      headers: new Headers(),
+      body: null,
+      fieldErrors: [],
+      retryAfterMs: undefined,
+    });
+    const missingRun = new NotFoundError("Run not found", {
+      status: 404,
+      code: "run_not_found",
+      title: "Not Found",
+      detail: "Run not found",
+      type: "about:blank",
+      requestId: undefined,
+      method: "GET",
+      url: "https://grad.test/v1/runs/run_1",
+      headers: new Headers(),
+      body: null,
+      fieldErrors: [],
+      retryAfterMs: undefined,
+    });
+
+    expect(isMissingGradResourceError(missingRoute)).toBe(false);
+    expect(isMissingGradResourceError(missingRun)).toBe(true);
   });
 });
 
@@ -167,6 +201,20 @@ describe("deriveWorkspaceResolution", () => {
     expect(newResource.shouldResolve).toBe(true);
   });
 
+  it("skips resolution when the resource is already loaded in the current workspace", () => {
+    const result = deriveWorkspaceResolution({
+      scope: EMPTY_WORKSPACE_RESOLUTION_SCOPE,
+      attemptKey: "org-1:dataset:eval-set",
+      workspaceId: "ws-2",
+      workspaces: all,
+      missing: true,
+      found: true,
+    });
+
+    expect(result.shouldResolve).toBe(false);
+    expect(result.settled).toBe(true);
+  });
+
   it("skips resolution when there is only one workspace or the resource is not missing", () => {
     expect(
       deriveWorkspaceResolution({
@@ -229,6 +277,61 @@ describe("findResourceWorkspace", () => {
           signal.addEventListener("abort", () => {
             ws2Aborted = true;
             resolve(null);
+          });
+        }),
+    });
+
+    expect(match).toEqual({ workspace: ws1, data: "found" });
+    expect(ws2Aborted).toBe(true);
+  });
+
+  it("preserves candidate order even when a later workspace answers first", async () => {
+    const ws1 = workspace("ws-1", { is_default: true });
+    const ws2 = workspace("ws-2");
+    const ws3 = workspace("ws-3");
+    let ws3Aborted = false;
+
+    const match = await findResourceWorkspace({
+      workspaces: [ws1, ws2, ws3],
+      probe: (id, signal) =>
+        new Promise<string | null>((resolve) => {
+          if (id === "ws-1") {
+            setTimeout(() => resolve("from-default"), 25);
+            return;
+          }
+          if (id === "ws-2") {
+            setTimeout(() => resolve("from-secondary"), 5);
+            return;
+          }
+
+          signal.addEventListener("abort", () => {
+            ws3Aborted = true;
+            resolve(null);
+          });
+        }),
+    });
+
+    expect(match).toEqual({ workspace: ws1, data: "from-default" });
+    expect(ws3Aborted).toBe(true);
+  });
+
+  it("resolves immediately on a winning match without waiting for un-abortable sibling probes", async () => {
+    const ws1 = workspace("ws-1", { is_default: true });
+    const ws2 = workspace("ws-2");
+    let ws2Aborted = false;
+
+    const match = await findResourceWorkspace({
+      workspaces: [ws1, ws2],
+      probe: (id, signal) =>
+        new Promise<string | null>((resolve) => {
+          if (id === "ws-1") {
+            setTimeout(() => resolve("found"), 5);
+            return;
+          }
+
+          // Intentionally never resolves even after abort (e.g. un-abortable token fetch).
+          signal.addEventListener("abort", () => {
+            ws2Aborted = true;
           });
         }),
     });

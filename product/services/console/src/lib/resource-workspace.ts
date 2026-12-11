@@ -1,5 +1,6 @@
 import type { Workspace } from "@/api/queries";
 import { httpStatus } from "@/lib/errors";
+import { gradErrorCode } from "@/lib/grad/errors";
 
 export const WORKSPACE_PROBE_CONCURRENCY = 4;
 
@@ -23,6 +24,9 @@ export const EMPTY_WORKSPACE_RESOLUTION_SCOPE: WorkspaceResolutionScope = {
 export const isMissingResourceError = (error: unknown): boolean =>
   httpStatus(error) === 404;
 
+export const isMissingGradResourceError = (error: unknown): boolean =>
+  isMissingResourceError(error) && gradErrorCode(error) !== "route_not_found";
+
 export const candidateWorkspaces = (
   workspaces: readonly Workspace[],
   currentWorkspaceId: string,
@@ -44,23 +48,26 @@ export const deriveWorkspaceResolution = ({
   workspaceId,
   workspaces,
   missing,
+  found = false,
 }: {
   scope: WorkspaceResolutionScope;
   attemptKey: string;
   workspaceId: string;
   workspaces: readonly Workspace[];
   missing: boolean;
+  found?: boolean;
 }) => {
   const sameAttempt = attemptKey !== "" && scope.attemptKey === attemptKey;
   const initialWorkspaceId =
     sameAttempt && scope.initialWorkspaceId
       ? scope.initialWorkspaceId
       : workspaceId;
-  const settled = sameAttempt ? scope.settled : false;
+  const settled = (sameAttempt ? scope.settled : false) || found;
   const candidates = candidateWorkspaces(workspaces, workspaceId);
 
   const shouldResolve = Boolean(
     missing &&
+    !found &&
     attemptKey &&
     workspaceId &&
     workspaceId === initialWorkspaceId &&
@@ -71,7 +78,7 @@ export const deriveWorkspaceResolution = ({
   return { initialWorkspaceId, settled, candidates, shouldResolve };
 };
 
-export const findResourceWorkspace = async <T>({
+export const findResourceWorkspace = <T>({
   workspaces,
   probe,
   signal,
@@ -82,39 +89,80 @@ export const findResourceWorkspace = async <T>({
   signal?: AbortSignal;
   concurrency?: number;
 }): Promise<WorkspaceMatch<T> | null> => {
-  if (signal?.aborted || workspaces.length === 0) return null;
+  if (signal?.aborted || workspaces.length === 0) return Promise.resolve(null);
 
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener("abort", abort, { once: true });
+  return new Promise<WorkspaceMatch<T> | null>((resolve) => {
+    const controllers = workspaces.map(() => new AbortController());
+    const results: Array<
+      { status: "pending" | "miss" } | { status: "hit"; data: T }
+    > = workspaces.map(() => ({ status: "pending" }));
 
-  let nextIndex = 0;
-  let match: WorkspaceMatch<T> | null = null;
+    let nextIndex = 0;
+    let maxIndex = workspaces.length;
+    let finished = false;
 
-  const worker = async () => {
-    while (!controller.signal.aborted && nextIndex < workspaces.length) {
-      const workspace = workspaces[nextIndex++]!;
+    const abortFrom = (startIndex: number) => {
+      for (let i = startIndex; i < controllers.length; i += 1) {
+        controllers[i]!.abort();
+      }
+    };
 
-      try {
-        const data = await probe(workspace.id, controller.signal);
+    const finish = (match: WorkspaceMatch<T> | null) => {
+      if (finished) return;
 
-        if (data !== null && !controller.signal.aborted) {
-          match = { workspace, data };
-          controller.abort();
+      finished = true;
+      abortFrom(0);
+      signal?.removeEventListener("abort", onAbort);
+      resolve(match);
+    };
+
+    const onAbort = () => finish(null);
+    signal?.addEventListener("abort", onAbort, { once: true });
+
+    const settle = () => {
+      if (finished) return;
+
+      for (let i = 0; i < workspaces.length; i += 1) {
+        const entry = results[i]!;
+
+        if (entry.status === "pending") return;
+
+        if (entry.status === "hit") {
+          finish({ workspace: workspaces[i]!, data: entry.data });
           return;
         }
-      } catch {
-        // Missing or inaccessible in this workspace; continue checking others.
       }
-    }
-  };
 
-  try {
+      finish(null);
+    };
+
+    const worker = async () => {
+      while (!finished && nextIndex < maxIndex) {
+        const index = nextIndex++;
+        const workspace = workspaces[index]!;
+        const controller = controllers[index]!;
+
+        try {
+          const data = await probe(workspace.id, controller.signal);
+
+          if (data !== null && !controller.signal.aborted && !finished) {
+            results[index] = { status: "hit", data };
+            maxIndex = Math.min(maxIndex, index);
+            abortFrom(index + 1);
+          } else {
+            results[index] = { status: "miss" };
+          }
+        } catch {
+          results[index] = { status: "miss" };
+        }
+
+        settle();
+      }
+    };
+
     const workerCount = Math.min(Math.max(1, concurrency), workspaces.length);
-    await Promise.all(Array.from({ length: workerCount }, () => worker()));
-
-    return signal?.aborted ? null : match;
-  } finally {
-    signal?.removeEventListener("abort", abort);
-  }
+    for (let i = 0; i < workerCount; i += 1) {
+      void worker();
+    }
+  });
 };

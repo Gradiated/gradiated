@@ -851,12 +851,19 @@ export const useDataset = (
 
   // A version published elsewhere also changes the page's versions and imports.
   const version = dataset.data?.version;
-  const seen = useRef<{ name: string; version: number } | undefined>(undefined);
+  const seen = useRef<
+    { workspaceId: string; name: string; version: number } | undefined
+  >(undefined);
   useEffect(() => {
     if (!watch || version === undefined) return;
     const previous = seen.current;
-    seen.current = { name, version };
-    if (previous?.name !== name || version <= previous.version) return;
+    seen.current = { workspaceId, name, version };
+    if (
+      previous?.workspaceId !== workspaceId ||
+      previous.name !== name ||
+      version <= previous.version
+    )
+      return;
     void queryClient.invalidateQueries({
       queryKey: datasetKeys(workspaceId, name).versions,
     });

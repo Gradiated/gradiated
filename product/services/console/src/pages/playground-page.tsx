@@ -1,9 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
-import { MessagesSquare, RotateCcw } from "@/components/pixel-icons";
+import {
+  LoaderCircle,
+  MessagesSquare,
+  RotateCcw,
+} from "@/components/pixel-icons";
 import { useEffect, useMemo, useRef } from "react";
 
-import { getTask } from "@/api/tasks";
+import { getTask, listTaskVersions } from "@/api/tasks";
 import { ModelIcon } from "@/components/model-label";
 import { ChatComposer } from "@/components/playground/chat-composer";
 import { ChatMessage } from "@/components/playground/chat-message";
@@ -23,7 +27,8 @@ import { usePlaygroundModels } from "@/hooks/use-playground-models";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { useRouterCandidates } from "@/hooks/use-router-candidates";
-import { tasksKey } from "@/hooks/use-tasks";
+import { tasksKey, useTaskVersions } from "@/hooks/use-tasks";
+import { privateModelName } from "@/lib/model-name";
 import {
   decisionRequest,
   decisionSnippet,
@@ -68,28 +73,96 @@ export const PlaygroundPage = () => {
     organizationSlug &&
     search.model.startsWith(`${organizationSlug}/`) &&
     !hosted.data?.data.some((entry) => entry.id === search.model)
-      ? search.model.slice(organizationSlug.length + 1).split("/")[0]
+      ? search.model.slice(organizationSlug.length + 1).split("/")[0] ||
+        undefined
       : undefined);
+  const versionPrefix =
+    organizationSlug && requestedTask
+      ? `${privateModelName(organizationSlug, requestedTask)}/`
+      : "";
+  const requestedVersionName =
+    versionPrefix && search.model?.startsWith(versionPrefix)
+      ? search.model.slice(versionPrefix.length) || undefined
+      : undefined;
+  const currentTask = requestedTask
+    ? (tasks.data?.data ?? []).find((entry) => entry.name === requestedTask)
+    : undefined;
+  const currentVersions = useTaskVersions(
+    requestedVersionName && currentTask ? currentTask.name : "",
+  );
+  const checkingRequestedVersion = Boolean(
+    requestedVersionName && currentTask && currentVersions.isPending,
+  );
+  const hasRequestedModel = Boolean(
+    requestedTask &&
+    settled &&
+    currentTask &&
+    (requestedVersionName
+      ? currentVersions.data?.some(
+          (entry) =>
+            entry.name === requestedVersionName && entry.status === "available",
+        )
+      : currentTask.production_version_id !== null),
+  );
+  const requestedModelMissing = Boolean(
+    requestedTask &&
+    settled &&
+    (!currentTask ||
+      (requestedVersionName
+        ? currentVersions.isSuccess && !hasRequestedModel
+        : currentTask.production_version_id === null)),
+  );
   const { resolving } = useSwitchToResourceWorkspace({
-    resourceKey: requestedTask ? `playground-task:${requestedTask}` : "",
-    missing: Boolean(
-      requestedTask &&
-      settled &&
-      !(tasks.data?.data ?? []).some((entry) => entry.name === requestedTask),
-    ),
-    probe: (candidateId, signal) =>
-      requestedTask
-        ? getTask(candidateId, requestedTask, signal)
-        : Promise.resolve(null),
+    resourceKey: requestedTask
+      ? `playground-model:${search.model ?? requestedTask}`
+      : "",
+    missing: requestedModelMissing,
+    found: hasRequestedModel,
+    probe: async (candidateId, signal) => {
+      if (!requestedTask) return null;
+
+      const candidateTask = await getTask(candidateId, requestedTask, signal);
+
+      if (requestedVersionName) {
+        const candidateVersions = (
+          await listTaskVersions(candidateId, candidateTask.name, signal)
+        ).data;
+
+        return candidateVersions.some(
+          (entry) =>
+            entry.name === requestedVersionName && entry.status === "available",
+        )
+          ? { task: candidateTask, versions: candidateVersions }
+          : null;
+      }
+
+      return candidateTask.production_version_id !== null
+        ? { task: candidateTask, versions: null }
+        : null;
+    },
     onFound: (workspace, found) => {
       if (!requestedTask) return;
 
       queryClient.setQueryData(
         [...tasksKey(workspace.id), "task", requestedTask],
-        found,
+        found.task,
       );
+
+      if (found.versions) {
+        queryClient.setQueryData(
+          [...tasksKey(workspace.id), "versions", found.task.name],
+          found.versions,
+        );
+      }
     },
   });
+  const holdingRequestedModel = Boolean(
+    requestedTask &&
+    (resolving ||
+      hosted.isPending ||
+      tasks.isPending ||
+      checkingRequestedVersion),
+  );
   const canRequestAccess = selectedOrganization?.status === "active";
   const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
@@ -116,7 +189,7 @@ export const PlaygroundPage = () => {
   useEffect(() => {
     if (
       settled &&
-      !resolving &&
+      !holdingRequestedModel &&
       model?.available &&
       modelId &&
       modelId !== stored?.model
@@ -128,7 +201,7 @@ export const PlaygroundPage = () => {
     }
   }, [
     settled,
-    resolving,
+    holdingRequestedModel,
     model?.available,
     modelId,
     stored?.model,
@@ -245,6 +318,14 @@ export const PlaygroundPage = () => {
           onRetry={() => void hosted.refetch()}
           className="min-h-64 rounded-xl border bg-card"
         />
+      ) : holdingRequestedModel ? (
+        <div
+          role="status"
+          aria-label="Loading model"
+          className="grid min-h-[28rem] place-items-center rounded-xl border bg-card"
+        >
+          <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
+        </div>
       ) : (
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
           <section

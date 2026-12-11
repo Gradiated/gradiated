@@ -64,7 +64,7 @@ import {
   trainerMetricSeries,
 } from "@/lib/grad/trainers";
 import type { Snapshot, Trainer } from "@/lib/grad/types";
-import { isMissingResourceError } from "@/lib/resource-workspace";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 
 const back = <BackLink to="/training/runs">Runs</BackLink>;
@@ -76,9 +76,10 @@ export const TrainerPage = () => {
   });
   const queryClient = useQueryClient();
   const trainer = useTrainer(trainerId);
-  const { resolving } = useSwitchToResourceWorkspace({
+  const { resolving, retry } = useSwitchToResourceWorkspace({
     resourceKey: `trainer:${trainerId}`,
-    missing: isMissingResourceError(trainer.error),
+    missing: isMissingGradResourceError(trainer.error),
+    found: Boolean(trainer.data),
     probe: async (candidateId, signal) => {
       const session = gradSessionFor(queryClient, candidateId);
       if (!session) return null;
@@ -114,7 +115,10 @@ export const TrainerPage = () => {
         <LoadFailed
           subject="this interactive run"
           retrying={trainer.isFetching}
-          onRetry={() => void trainer.refetch()}
+          onRetry={() => {
+            retry();
+            void trainer.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>

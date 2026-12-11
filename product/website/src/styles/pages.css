@@ -2080,6 +2080,16 @@
   font-size: var(--text-note);
 }
 
+/* Beside the title, the read time takes its own line under the date, and
+   neither breaks. */
+.gr-storylist-meta > * {
+  white-space: nowrap;
+}
+
+.gr-storylist-read {
+  display: block;
+}
+
 /* The subheading role, like the prose H3s. At the card size with the
    heading's -4% tracking, the bold title was cramped and sat smaller than
    the standfirst under it. */
@@ -2188,6 +2198,15 @@ img.gr-model-thumb-mark {
   .gr-storylist-row[data-thumb] {
     grid-template-columns: calc(2.5 * var(--u)) minmax(0, 1fr);
     column-gap: var(--u);
+  }
+
+  /* Stacked above the title, the date and read time share a line. */
+  .gr-storylist-read {
+    display: inline;
+  }
+
+  .gr-storylist-read::before {
+    content: " · ";
   }
 
   .gr-storylist-row[data-thumb] > .gr-storylist-thumb {

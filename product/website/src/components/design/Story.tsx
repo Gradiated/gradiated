@@ -179,9 +179,11 @@ export const StoryList = ({ stories }: { stories: Story[] }): ReactElement => (
             ) : (
               story.date
             )}
-            {story.readingMinutes
-              ? ` · ${story.readingMinutes} min read`
-              : null}
+            {story.readingMinutes ? (
+              <span className="gr-storylist-read">
+                {story.readingMinutes} min read
+              </span>
+            ) : null}
           </span>
           <span className="gr-storylist-text">
             <span className="gr-storylist-title">{story.title}</span>

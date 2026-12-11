@@ -19,7 +19,12 @@ it("has a share image file for every listed page", () => {
 });
 
 it("finds a listed page even when its name is empty", () => {
-  expect(ogImageFor("/careers/")).toBe("/og/careers.jpg");
+  ogPages["/unnamed/"] = "";
+  try {
+    expect(ogImageFor("/unnamed/")).toBe("/og/unnamed.jpg");
+  } finally {
+    delete ogPages["/unnamed/"];
+  }
   expect(ogImageFor("/not-listed/")).toBeUndefined();
 });
 

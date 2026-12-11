@@ -13,7 +13,7 @@ const template =
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(
-  require.resolve("playwright", {
+  require.resolve("@playwright/test", {
     paths: [website, `${website}../services/console`],
   }),
 );

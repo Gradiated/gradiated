@@ -14,8 +14,13 @@ const outputRoot = join(websiteRoot, "dist");
 const serverRoot = join(outputRoot, "server");
 const serverEntry = join(serverRoot, "entry-server.js");
 
-const { docsGenerated, getNotFoundPage, getSeoPages, renderPage } =
-  await import(serverEntry);
+const {
+  docsGenerated,
+  getNotFoundPage,
+  getSeoPages,
+  renderPage,
+  twitterCardFor,
+} = await import(serverEntry);
 const generated = docsGenerated();
 
 const template = await readFile(join(outputRoot, "index.html"), "utf8");
@@ -32,7 +37,7 @@ const absoluteUrl = (path) => new URL(path, "https://gradiated.com").toString();
 const canonicalPath = (path) =>
   path === "/" ? "/" : `${path.replace(/\/+$/, "")}/`;
 
-const renderHead = ({ metadata, path, structuredData, title, twitterCard }) => {
+const renderHead = ({ metadata, path, structuredData, title }) => {
   const canonicalUrl = absoluteUrl(canonicalPath(path));
   const imageUrl = absoluteUrl(metadata.image);
   const graph = JSON.stringify({
@@ -50,7 +55,7 @@ const renderHead = ({ metadata, path, structuredData, title, twitterCard }) => {
     `<meta property="og:url" content="${canonicalUrl}" />`,
     `<meta property="og:image" content="${imageUrl}" />`,
     `<meta property="og:image:alt" content="${escapeHtml(`${metadata.title} - Gradiated`)}" />`,
-    `<meta name="twitter:card" content="${twitterCard}" />`,
+    `<meta name="twitter:card" content="${twitterCardFor(metadata.image)}" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(metadata.description)}" />`,
     `<meta name="twitter:image" content="${imageUrl}" />`,

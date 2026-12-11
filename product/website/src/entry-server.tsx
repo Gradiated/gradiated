@@ -21,13 +21,14 @@ export const renderPage = (pathname: string): string =>
     </StrictMode>,
   );
 
+export { twitterCardFor };
+
 export const getSeoPages = () =>
   getAllPagePaths().map((path) => ({
     metadata: getPageMetadata(path),
     path,
     structuredData: getStructuredData(path),
     title: formatPageTitle(getPageMetadata(path).title),
-    twitterCard: twitterCardFor(getPageMetadata(path).image),
   }));
 
 export const getNotFoundPage = () => ({

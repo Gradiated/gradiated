@@ -83,6 +83,7 @@ describe("current user route", () => {
           auto_join_domain: null,
           onboarding_completed: false,
           cyber_access: false,
+          completed_actions: {},
         },
       ],
     });

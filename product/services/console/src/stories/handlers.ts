@@ -1032,9 +1032,19 @@ export const oauthConsentHandlers = (currentUser: CurrentUser = user) => [
   ...handlersFor(currentUser),
 ];
 
-export const oauthDeviceHandlers = (currentUser: CurrentUser = user) => [
+export const oauthDeviceHandlers = (
+  currentUser: CurrentUser = {
+    ...user,
+    organizations: user.organizations.map((org) => ({
+      ...org,
+      completed_actions: { cli_login: createdAt, cli_deploy: createdAt },
+    })),
+  },
+  workspacesByOrg?: Record<string, components["schemas"]["Workspace"][]>,
+) => [
   http.get("/api/v1/me/oauth-device", () =>
     HttpResponse.json({
+      client_id: "grad-cli",
       client_name: "grad CLI",
       scopes: ["training", "offline_access"],
       resources: ["https://api.gradiated.com"],
@@ -1048,8 +1058,28 @@ export const oauthDeviceHandlers = (currentUser: CurrentUser = user) => [
       status: body.accept ? "approved" : "denied",
     });
   }),
+  ...(workspacesByOrg
+    ? [
+        http.get(
+          "/api/v1/organizations/:organizationId/workspaces",
+          ({ params }) =>
+            HttpResponse.json(
+              list(...(workspacesByOrg[String(params.organizationId)] ?? [])),
+            ),
+        ),
+      ]
+    : []),
   ...oauthConsentHandlers(currentUser),
 ];
+
+export const oauthSingleWorkspaceWorkspaces = {
+  [organizationId]: [workspace],
+};
+
+export const oauthIncompleteQuickstartUser: CurrentUser = {
+  ...user,
+  organizations: [{ ...organization, completed_actions: {} }],
+};
 
 // Two organizations, each with a workspace named Production.
 export const oauthOrganizationsUser: CurrentUser = {

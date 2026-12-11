@@ -905,6 +905,29 @@
   border: 1.5px solid var(--qs-line);
   border-radius: 50%;
   background: var(--background);
+  color: transparent;
+  transition:
+    background-color 180ms ease,
+    border-color 180ms ease,
+    color 180ms ease;
+}
+
+.qs-step[data-done] .qs-node {
+  border-color: #4cbd79;
+  background: #4cbd79;
+  color: #0a0a0a;
+}
+
+.qs-step[data-current] .qs-node {
+  border-color: var(--foreground);
+}
+
+.qs-step[data-current] .qs-node::after {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--foreground);
 }
 
 /* The line down to the next node. */
@@ -916,6 +939,31 @@
   left: calc(var(--qs-node) / 2 - 0.75px);
   width: 1.5px;
   background: var(--qs-line);
+  transition: background-color 180ms ease;
+}
+
+.qs-step[data-done]:not(:last-child)::before {
+  background: #4cbd79;
+}
+
+.qs-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, #4cbd79 16%, transparent);
+  color: #4cbd79;
+  font-family: var(--stage-code);
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+}
+
+.stage[data-theme="light"] .qs-step-badge {
+  background: color-mix(in srgb, #15803d 12%, transparent);
+  color: #15803d;
 }
 
 /* The card: lifted like the website's, not outlined. Dark keeps a hairline,

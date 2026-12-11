@@ -37,11 +37,17 @@ export const formatDeviceUserCode = (value: string): string => {
     : normalized;
 };
 
+export const GRAD_CLI_CLIENT_ID = "grad-cli";
+
 export const oauthPostAuthDestination = (
   scopes: readonly string[],
   trainingAvailable: boolean,
-): "/training/runs" | "/" =>
-  trainingAvailable && scopes.includes("training") ? "/training/runs" : "/";
+  quickstartCompleted = true,
+): "/quickstart" | "/training/runs" | "/" => {
+  if (!trainingAvailable || !scopes.includes("training")) return "/";
+
+  return quickstartCompleted ? "/training/runs" : "/quickstart";
+};
 
 // Organization names are not unique, so a shared name is told apart by its slug.
 export const organizationLabel = (

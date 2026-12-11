@@ -61,6 +61,7 @@ export const CLIENT_CREDENTIALS_SCOPES = [
   "billing:check",
   "billing:usage",
   "integrations:resolve",
+  "actions:record",
 ];
 // Service and delegated scopes (§4); never granted to a registered user client.
 export const MCP_SERVICE_CLIENT_ID = "service:mcp";
@@ -73,6 +74,7 @@ export const SERVICE_SCOPES = [
   "billing:usage",
   "billing:prices",
   "integrations:resolve",
+  "actions:record",
 ];
 export const ALL_SCOPES = [
   ...USER_SCOPES,

@@ -101,13 +101,18 @@ describe("OAuth device helpers", () => {
     expect(formatDeviceUserCode("bcd")).toBe("BCD");
   });
 
-  it("picks the post-auth console destination from requested scopes and training availability", () => {
-    expect(oauthPostAuthDestination(["training", "offline_access"], true)).toBe(
-      "/training/runs",
-    );
+  it("picks the post-auth console destination from requested scopes, training availability, and quickstart state", () => {
     expect(
-      oauthPostAuthDestination(["training", "offline_access"], false),
+      oauthPostAuthDestination(["training", "offline_access"], true, true),
+    ).toBe("/training/runs");
+    expect(
+      oauthPostAuthDestination(["training", "offline_access"], true, false),
+    ).toBe("/quickstart");
+    expect(
+      oauthPostAuthDestination(["training", "offline_access"], false, false),
     ).toBe("/");
-    expect(oauthPostAuthDestination(["mcp", "offline_access"], true)).toBe("/");
+    expect(
+      oauthPostAuthDestination(["mcp", "offline_access"], true, false),
+    ).toBe("/");
   });
 });

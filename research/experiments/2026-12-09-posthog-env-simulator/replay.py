@@ -18,7 +18,9 @@ from pathlib import Path
 
 from grad import Grad
 
-from train import DATASET, h, load
+from train import DATASET, h, islands, load
+
+MAX_SEQ, MAX_NEW = 32_768, 1024
 
 DEFAULT_MODELS = "base=base,sft=artifact:posthog-env-sim-qwen35-4b@2026-12-09-1"
 
@@ -42,29 +44,57 @@ def pick(evals: list[dict], n: int) -> list[dict]:
     return out
 
 
+def pick_runs(evals: list[dict], n: int) -> list[dict]:
+    """Whole held-out long runs: every window of n runs with 2-3 windows, one run per team, in window order."""
+    by = collections.defaultdict(list)
+    for c in evals:
+        by[c.get("source_run", c["task_run_id"])].append(c)
+    runs = [sorted(ws, key=lambda c: c["window"]) for ws in by.values() if 2 <= len(ws) <= 3 and sum(len(calls(c)) for c in ws) <= 40]
+    runs.sort(key=lambda ws: (-len({c["turns"][k]["label"] for c in ws for k in calls(c)}), h("runs", ws[0]["task_run_id"])))
+    out, teams = [], set()
+    for ws in runs:
+        if ws[0]["team"] not in teams:
+            out += ws
+            teams.add(ws[0]["team"])
+        if len(teams) == n:
+            break
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dataset", default=str(DATASET), help="build whose eval.jsonl holds the held-out traces/windows")
     ap.add_argument("--out", default=str(DATASET.parent / "probe" / "replay.json"))
     ap.add_argument("--convs", type=int, default=3)
+    ap.add_argument("--whole-runs", type=int, default=0, help="instead of --convs: every window of this many long runs")
     ap.add_argument("--models", default=DEFAULT_MODELS, help="name=weights,... with base, artifact:NAME@VER or checkpoint:ID")
     ap.add_argument("--max-cost", type=float, default=3.0)
     ap.add_argument("--temps", default="", help="name=temperature;... (default 0 = greedy), e.g. stream_t1=1.0")
     args = ap.parse_args()
     models = dict(m.split("=", 1) for m in args.models.split(","))
     temps = {n: 0.0 for n in models} | {k: float(v) for k, v in (x.split("=", 1) for x in args.temps.split(";") if "=" in x)}
-    convs = pick(load(Path(args.dataset) / "eval.jsonl"), args.convs)
+    evals = load(Path(args.dataset) / "eval.jsonl")
+    convs = pick_runs(evals, args.whole_runs) if args.whole_runs else pick(evals, args.convs)
     prompts = [(ci, k) for ci, c in enumerate(convs) for k in calls(c)]
     print(f"{len(convs)} sequences, {len(prompts)} calls: {collections.Counter(c['turns'][k]['label'] for ci, c in enumerate(convs) for k in calls(c))}", flush=True)
     client = Grad(api_key=os.environ.get("GRADIATED_API_KEY") or os.environ["AI_GATEWAY_GRADIATED_API_KEY"], timeout=120)
     mocks = {}
     with client.trainers.open_sampler(model="qwen/qwen3.5-4b", max_cost_usd=args.max_cost, name="posthog-env-sim-replay") as sampler:
         sampler.wait_ready(timeout_s=3600)
-        futs = {name: sampler.sample([{"messages": convs[ci]["messages"][: 2 + 2 * k]} for ci, k in prompts],
-                                     max_tokens=1024, temperature=temps[name], seed=7, thinking="off", weights=w)
+        # A prompt must leave room to generate: measure each sequence with the worker's own render (free)
+        rendered = []
+        for i in range(0, len(convs), 16):
+            rendered += sampler.render([{"messages": c["messages"], "train_on": "all_assistant", "thinking": "off"} for c in convs[i:i + 16]]).result().data
+        starts = [[a for a, _ in islands([float(x) for x in rd.weights])] for rd in rendered]
+        fits = {(ci, k) for ci, k in prompts if k < len(starts[ci]) and starts[ci][k] + 8 + MAX_NEW <= MAX_SEQ}
+        sample = [p for p in prompts if p in fits]
+        print(f"{len(prompts) - len(sample)} of {len(prompts)} calls skipped: prompt too long to sample", flush=True)
+        futs = {name: sampler.sample([{"messages": convs[ci]["messages"][: 2 + 2 * k]} for ci, k in sample],
+                                     max_tokens=MAX_NEW, temperature=temps[name], seed=7, thinking="off", weights=w)
                 for name, w in models.items()}
         for name, fut in futs.items():
-            mocks[name] = [(r.samples[0].text, r.samples[0].finish_reason) for r in fut.result().results]
+            got = dict(zip(sample, ((r.samples[0].text, r.samples[0].finish_reason) for r in fut.result().results)))
+            mocks[name] = [got.get(p, ("", "skipped")) for p in prompts]
         usage = dict(sampler.usage())
     out = {"usage": usage, "models": models, "temperatures": temps, "traces": []}
     for ci, c in enumerate(convs):
@@ -72,14 +102,16 @@ def main() -> None:
         for j, (cj, k) in enumerate(prompts):
             if cj != ci:
                 continue
-            t = {**c["turns"][k], "user": c["messages"][1 + 2 * k]["content"], "real": c["messages"][2 + 2 * k]["content"],
+            t = {**c["turns"][k], "skipped": (ci, k) not in fits, "user": c["messages"][1 + 2 * k]["content"], "real": c["messages"][2 + 2 * k]["content"],
                  "mocks": {name: mocks[name][j][0] for name in models}, "finish": {name: mocks[name][j][1] for name in models}}
             for name in ("sft", "base"):  # keys viz.py reads
                 if name in models:
                     t[name], t[f"{name}_finish"] = mocks[name][j]
             turns.append(t)
-        out["traces"].append({"task_run_id": c["task_run_id"], "window": c.get("window", 0),
-                              "carried_turns": len(c["turns"]) - len(calls(c)), "turns": turns})
+        carried = [{"k": t.get("k"), "label": t["label"], "user": c["messages"][1 + 2 * i]["content"], "real": c["messages"][2 + 2 * i]["content"]}
+                   for i, t in enumerate(c["turns"]) if t.get("reason") == "carried"]
+        out["traces"].append({"task_run_id": c["task_run_id"], "source_run": c.get("source_run", c["task_run_id"]),
+                              "window": c.get("window", 0), "carried_turns": len(carried), "carried": carried, "turns": turns})
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out))
     print(f"wrote {args.out}; usage {usage}")

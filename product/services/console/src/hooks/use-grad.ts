@@ -291,7 +291,11 @@ export const useTrainer = (id: string) => {
   });
 };
 
-export const useTrainerOps = (id: string, trainer?: Trainer) => {
+export const useTrainerOps = (
+  id: string,
+  trainer?: Trainer,
+  enabled = true,
+) => {
   const { workspaceId, session } = useGrad();
 
   return useInfiniteQuery({
@@ -304,7 +308,7 @@ export const useTrainerOps = (id: string, trainer?: Trainer) => {
       ),
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor ?? undefined,
-    enabled: Boolean(session && id),
+    enabled: enabled && Boolean(session && id),
     refetchInterval: () => {
       if (!trainer || isEndedTrainer(trainer)) return false;
       return isBusyTrainer(trainer) ? 3_000 : false;

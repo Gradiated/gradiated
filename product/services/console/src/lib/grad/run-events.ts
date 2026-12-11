@@ -81,16 +81,27 @@ const metricPoints = (events: readonly RunEvent[]) => {
   >();
 
   // A resumed attempt restarts from its checkpoint: the earlier attempt's
-  // steps from its first point on were rolled back, so they go.
+  // steps after it were rolled back, so they go.
+  const rollBack = (after: number) => {
+    for (const step of byStep.keys()) {
+      if (step > after) byStep.delete(step);
+    }
+  };
+
   let attempt = 0;
   for (const event of events) {
+    if (event.type === "attempt" && event.event === "started") {
+      if (event.attempt > attempt) {
+        rollBack(event.resumeStep ?? 0);
+        attempt = event.attempt;
+      }
+      continue;
+    }
     if (event.type !== "metric" || !event.metric) continue;
 
     const metric = event.metric;
     if (metric.attempt > attempt) {
-      for (const step of byStep.keys()) {
-        if (step >= metric.step) byStep.delete(step);
-      }
+      rollBack(metric.step - 1);
       attempt = metric.attempt;
     }
     byStep.set(metric.step, metric);

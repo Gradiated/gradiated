@@ -127,8 +127,8 @@ const TrainerDetail = ({
   trainer: Trainer;
   onRefresh: () => void;
 }) => {
-  const ops = useTrainerOps(trainer.id, trainer);
   const history = useTrainerOpHistory(trainer.id, trainer);
+  const ops = useTrainerOps(trainer.id, trainer, !history.data);
   useRefreshTrainerDetail(trainer);
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
   const close = useCloseTrainer(trainer.id);
@@ -260,7 +260,7 @@ const TrainerDetail = ({
         <TrainerMetricCharts
           trainer={trainer}
           ops={metricOps}
-          loading={history.isPending && !firstOps}
+          loading={history.isPending}
           failed={history.isError}
           retrying={history.isFetching}
           onRetry={() => void history.refetch()}

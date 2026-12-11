@@ -5,6 +5,7 @@ import {
   formatPageTitle,
   getPageMetadata,
   getStructuredData,
+  twitterCardFor,
 } from "../metadata";
 
 /* The document head, kept in step with the route on the client. The
@@ -97,11 +98,7 @@ export const usePageMetadata = (): void => {
         ? (metadata.updatedAt ?? metadata.publishedAt)
         : undefined,
     );
-    setMetaContent(
-      "name",
-      "twitter:card",
-      metadata.image.startsWith("/assets/") ? "summary_large_image" : "summary",
-    );
+    setMetaContent("name", "twitter:card", twitterCardFor(metadata.image));
     setMetaContent("name", "twitter:title", title);
     setMetaContent("name", "twitter:description", metadata.description);
     setMetaContent("name", "twitter:image", imageUrl);

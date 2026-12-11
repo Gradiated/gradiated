@@ -9,6 +9,7 @@ import {
   getAllPagePaths,
   getPageMetadata,
   getStructuredData,
+  twitterCardFor,
 } from "./metadata";
 
 export const renderPage = (pathname: string): string =>
@@ -26,6 +27,7 @@ export const getSeoPages = () =>
     path,
     structuredData: getStructuredData(path),
     title: formatPageTitle(getPageMetadata(path).title),
+    twitterCard: twitterCardFor(getPageMetadata(path).image),
   }));
 
 export const getNotFoundPage = () => ({

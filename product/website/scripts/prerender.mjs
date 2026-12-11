@@ -32,7 +32,7 @@ const absoluteUrl = (path) => new URL(path, "https://gradiated.com").toString();
 const canonicalPath = (path) =>
   path === "/" ? "/" : `${path.replace(/\/+$/, "")}/`;
 
-const renderHead = ({ metadata, path, structuredData, title }) => {
+const renderHead = ({ metadata, path, structuredData, title, twitterCard }) => {
   const canonicalUrl = absoluteUrl(canonicalPath(path));
   const imageUrl = absoluteUrl(metadata.image);
   const graph = JSON.stringify({
@@ -50,8 +50,7 @@ const renderHead = ({ metadata, path, structuredData, title }) => {
     `<meta property="og:url" content="${canonicalUrl}" />`,
     `<meta property="og:image" content="${imageUrl}" />`,
     `<meta property="og:image:alt" content="${escapeHtml(`${metadata.title} - Gradiated`)}" />`,
-    // The square brand mark is the only image made for a small card.
-    `<meta name="twitter:card" content="${metadata.image.includes("gradiated-mark") ? "summary" : "summary_large_image"}" />`,
+    `<meta name="twitter:card" content="${twitterCard}" />`,
     `<meta name="twitter:title" content="${escapeHtml(title)}" />`,
     `<meta name="twitter:description" content="${escapeHtml(metadata.description)}" />`,
     `<meta name="twitter:image" content="${imageUrl}" />`,

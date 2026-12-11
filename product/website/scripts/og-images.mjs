@@ -1,16 +1,20 @@
 // Renders a share image per page in src/og-pages.ts, and the homepage's, from
 // the OG template (scripts/og-template.png, 2400x1260, labelled "/INFERENCE").
 // Run from product/website: pnpm exec tsx scripts/og-images.mjs
+// Needs Playwright's Chromium, as installed for the console's tests.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
 import { ogImageFor, ogPages } from "../src/og-pages.ts";
 
-const template = process.argv[2] ?? "scripts/og-template.png";
+const website = fileURLToPath(new URL("..", import.meta.url));
+const template =
+  process.argv[2] ?? fileURLToPath(new URL("og-template.png", import.meta.url));
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(
   require.resolve("playwright", {
-    paths: [process.cwd(), `${process.cwd()}/..`],
+    paths: [website, `${website}../services/console`],
   }),
 );
 
@@ -38,15 +42,15 @@ const page = (name) => `<!doctype html>
 <div class="bg"></div><div class="clear"></div>
 ${name ? `<div class="label">/${escape(name)}</div>` : ""}`;
 
-mkdirSync("public/og", { recursive: true });
+mkdirSync(`${website}public/og`, { recursive: true });
 const browser = await chromium.launch();
 const tab = await browser.newPage({ viewport: { width: 2400, height: 1260 } });
 const images = [
   ...Object.entries(ogPages).map(([path, name]) => [
-    `public${ogImageFor(path)}`,
+    `${website}public${ogImageFor(path)}`,
     name,
   ]),
-  ["public/brand/og-home.jpg", null],
+  [`${website}public/brand/og-home.jpg`, null],
 ];
 for (const [out, name] of images) {
   await tab.setContent(page(name), { waitUntil: "networkidle" });

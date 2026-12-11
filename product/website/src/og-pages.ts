@@ -74,9 +74,9 @@ export const ogPages: Record<string, string> = {
   "/inference/": "Inference",
   "/library/": "Library",
   "/library/sand-to-thought/": "Sand to Thought",
-  "/library/sand-to-thought/fpga/": "Sand to Thought",
+  "/library/sand-to-thought/fpga/": "Sand to Thought: FPGA",
   "/library/sand-to-thought/how-to-get-an-answer-out-of-sand/":
-    "Sand to Thought",
+    "Sand to Thought: Answers from sand",
   "/models/": "Models",
   "/models/deepseek-v4-1-flash/": "DeepSeek V4.1 Flash",
   "/models/glm-5-3-flash/": "GLM-5.3 Flash",
@@ -122,6 +122,11 @@ export const ogArtPages = new Set([
 ]);
 
 export const ogImageFor = (path: string): string | undefined =>
-  ogPages[path] || ogArtPages.has(path)
+  Object.hasOwn(ogPages, path) || ogArtPages.has(path)
     ? `/og/${path === "/" ? "home" : path.slice(1, -1).replaceAll("/", "--")}.jpg`
     : undefined;
+
+/* The square brand mark is the only share image made for a small card. The
+   prerender and the client both use this, so they agree. */
+export const twitterCardFor = (image: string): string =>
+  image.includes("gradiated-mark") ? "summary" : "summary_large_image";

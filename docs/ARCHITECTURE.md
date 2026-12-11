@@ -54,7 +54,8 @@ rollout moves the public inference paths from the gateway to the proxy.
 
 | Component        | Runtime/deployment                                                                                          | Depends on                                                                                 | Owns or performs                                                                                                                                           | Must not do                                                                                                             |
 | ---------------- | ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `console`        | Static Vite/React deployment at `console.gradiated.com`                                                     | `api.gradiated.com`                                                                        | customer product UI and generated API client                                                                                                               | access datastores, hold server secrets, proxy inference                                                                 |
+| `console`        | Static Vite/React deployment at `console.gradiated.com`                                                     | `api.gradiated.com`                                                                        | customer product UI and generated API client                                                                                                               | access datastores, hold server secrets, proxy inference, host staff admin UI                                            |
+| `admin`          | Internal Vite/React SPA served from the `product` image behind Tailscale (`admin.gradiated.com`) + Dex Google SSO | `api.gradiated.com`, `console.gradiated.com`                                               | internal staff organization management, cyber access toggles, customer invitations and impersonation launch                                                | be publicly routable, access datastores directly, hold API/database secrets                                             |
 | `api`            | TypeScript/Node Kubernetes Deployment on EKS CPU nodes                                                      | RDS PostgreSQL; Valkey for serving-relevant mutations; ClickHouse for usage views; Stripe  | human sessions, organizations, workspaces, invitations, API keys, model catalog, billing operations, usage views and generated API/docs                    | serve inference, serve console assets, run asynchronous settlement loops, authenticate hot-path keys, own Rust behavior |
 | `worker`         | TypeScript/Node Kubernetes Deployment using the same image as `api`                                         | RDS PostgreSQL; Valkey; ClickHouse Cloud                                                   | periodic PostgreSQL-to-Valkey reconciliation/rebuild, `GenerationSettled` ingestion into ClickHouse and global-slot settlement into PostgreSQL             | expose a public/application API, write PostgreSQL per generation, retain prompts or completions                         |
 | `collector`      | Rust deployment on EKS CPU nodes                                                                            | S3; local spool; RDS PostgreSQL for task registration                                      | generation-content batches and manifests, idempotent task registration with background retry                                                               | wait for PostgreSQL before accepting traces                                                                             |
@@ -639,9 +640,17 @@ another boundary.
 
 ## Staff administration and customer setup
 
-Verified users with `users.is_staff = true` can open `/admin` in the console.
+The staff admin portal is a standalone application (`product/services/admin`),
+separate from the customer console. Production serves it at
+`https://admin.gradiated.com` through an internal-only ALB reachable exclusively
+over Tailscale (`tag:aws-router`, `autogroup:member -> 10.40.0.0/16:443`) and
+gated by `oauth2-proxy` with Dex Google SSO (`gradiated.com` hosted domain).
+Inside the app, staff authenticate to the API via Google SSO and require
+`users.is_staff = true` with a verified email. The customer console no longer
+includes `/admin` routes or staff portal navigation.
+
 The portal lists every customer organization, including suspended organizations,
-and links to organization details, users and invitations.
+and links to organization details, model access flags, users and invitations.
 Staff have effective admin access across customer organizations without needing
 membership rows. Customer authorization remains membership-based. The shared
 control-plane access predicates read the current database staff flag and verified
@@ -665,13 +674,15 @@ and an admin membership for its creator. Customer identities are created through
 verified sign-in; pending invitations reserve organization access before signup.
 The staff creator remains a visible member until another admin removes them.
 
-From an organization's users view, staff can impersonate a verified customer.
+From an organization's users view in the admin portal, staff can impersonate a verified customer.
 `POST /api/v1/admin/impersonations` starts a separate Better Auth session with a
-15-minute expiry and the staff actor and original session IDs attached. The
+15-minute expiry and the staff actor and original session IDs attached, then
+navigates to `console.gradiated.com/api-keys`. The
 original session is retained in a signed HttpOnly cookie using Better Auth's
 cookie helpers. The console clears its selected scope and reloads on identity
 changes, displays a viewing-as banner with the server-provided expiry countdown,
-and provides a return-to-staff action. The console automatically returns to the
+and provides a return-to-staff action that restores the staff session and returns
+to `/api-keys`. The console automatically returns to the
 staff session at expiry. Requests also enforce an absolute 15-minute limit from
 impersonation creation, so session refreshes cannot extend access. Identity
 switches and sign-out notify other console tabs through BroadcastChannel and an

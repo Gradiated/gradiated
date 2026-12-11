@@ -67,7 +67,7 @@ which every collaborator has through the `Restricted` group: it creates the
 profile if needed and opens an AWS sign-in when the session has expired. Rerun it when that secret changes; it keeps any
 variables only your `.env` has under a local-only section.
 
-`pnpm dev` first stops stale application listeners (3000–3004, 9003–9004,
+`pnpm dev` first stops stale application listeners (3000–3004, 3008, 9003–9004,
 8233, 9464–9465, and 30000), then launches mprocs. It leaves datastore ports alone. Prefer it over
 invoking `mprocs` directly so a process left behind by an earlier crash cannot
 block startup.
@@ -86,6 +86,7 @@ provider. Management requests still go to the API on 3001.
 | Service                      | Local endpoint                      |
 | ---------------------------- | ----------------------------------- |
 | Console                      | `http://localhost:3000`             |
+| Admin portal                 | `http://localhost:3008`             |
 | Management API               | `http://127.0.0.1:3001`             |
 | Gateway (internal inference) | `http://127.0.0.1:3002`             |
 | Proxy (client inference)     | `http://127.0.0.1:3003`             |

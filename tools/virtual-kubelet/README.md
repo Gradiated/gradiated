@@ -525,22 +525,27 @@ when all of these hold:
   launcher restart, which is when `gradiated_gpu_host_bundle_info` switched away
   from the digest. Graph the digests the operator saw on the host, counting a
   sample only while the operator pod that exported it had seen the host within
-  120 seconds, the `GpuHostTelemetryStale` threshold:
+  the last 60 seconds:
 
   ```promql
-  count by (sha256) (gradiated_gpu_host_bundle_info{instance_id="<id>"} and on(pod) time()-gradiated_gpu_host_last_seen_seconds{instance_id="<id>"} < 120)
+  count by (sha256) (gradiated_gpu_host_bundle_info{instance_id="<id>"} and on(pod) time()-gradiated_gpu_host_last_seen_seconds{instance_id="<id>"} < 60)
   ```
 
   It must show the host on that digest, and on no other, for hours up to the
-  switch, well past the 120-second trial. Gaps of a few minutes while operator
-  pods restart are normal, but not across the switch itself: a gap there can
-  hide a later trial of the same digest that was cut short, so leave it failed.
-  Each operator pod exports both metrics and keeps their last values whenever it
-  stops reporting, as when a rollout pass fails before it reports or around a
-  lease handoff. Pairing each digest with the same pod's last-seen time keeps
-  only samples from a recent sighting, so one old sighting can't look like hours
-  on the digest. A digest seen only briefly may be a bad bundle whose trial was
-  cut short; leave it failed.
+  switch, well past the 120-second trial. The operator looks at each host every
+  15 seconds, and through Prometheus a sighting normally looks at most about 45
+  seconds old, so a gap means it missed the host for a while. Gaps of a few
+  minutes while operator pods restart are normal, but not across the switch
+  itself: a gap there can hide a later trial of the same digest that was cut
+  short, so leave it failed. Even without a gap, a trial cut short between two
+  sightings can't show up here, and nothing on the host records trials, so that
+  much risk remains whenever you clear `failed`. Each operator pod exports both
+  metrics and keeps their last values whenever it stops reporting, as when a
+  rollout pass fails before it reports or around a lease handoff. Pairing each
+  digest with the same pod's last-seen time keeps only samples from a recent
+  sighting, so one old sighting can't look like hours on the digest. A digest
+  seen only briefly may be a bad bundle whose trial was cut short; leave it
+  failed.
 - The bundle directory, if it is still there, verifies. The agent doesn't
   download a digest whose directory already exists, so a corrupt one would fail
   again. The script runs the launcher's own `verified()` on it and refuses on

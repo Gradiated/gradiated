@@ -77,6 +77,9 @@ func TestRuntimesForKeepsARuntimeOffOtherGPUs(t *testing.T) {
 			t.Errorf("%s: runtimes = %s; want %s", product, got, want)
 		}
 	}
+	if got := runtimesFor(json.RawMessage("{"+h200+"}"), "L4"); len(got) != 0 {
+		t.Errorf("no runtime for this host = %s; want none", got)
+	}
 	for _, kept := range []json.RawMessage{nil, json.RawMessage(`[]`)} {
 		if got := runtimesFor(kept, "L4"); string(got) != string(kept) {
 			t.Errorf("runtimes = %s; want %s", got, kept)

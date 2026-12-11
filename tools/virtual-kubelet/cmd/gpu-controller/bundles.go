@@ -61,6 +61,8 @@ func targetBundle(ctx context.Context, objects dynamic.Interface, instanceID str
 // that lists gpu_products is staged only on those GPUs, so one model's bundles
 // don't take disk and download time on hosts that never run it. A runtime
 // without the list, or with one that can't be read, is staged on every host.
+// With no runtime left the host is not configured and keeps what it holds,
+// because its agent refuses an empty catalogue.
 func runtimesFor(catalogue json.RawMessage, gpuProduct string) json.RawMessage {
 	var runtimes map[string]json.RawMessage
 	if err := json.Unmarshal(catalogue, &runtimes); err != nil {
@@ -70,13 +72,15 @@ func runtimesFor(catalogue json.RawMessage, gpuProduct string) json.RawMessage {
 		var only struct {
 			GPUProducts []string `json:"gpu_products"`
 		}
-		if err := json.Unmarshal(profile, &only); err != nil {
-			log.Printf("runtime %s: %v", digest, err)
+		if json.Unmarshal(profile, &only) != nil {
 			continue
 		}
 		if len(only.GPUProducts) > 0 && !slices.Contains(only.GPUProducts, gpuProduct) {
 			delete(runtimes, digest)
 		}
+	}
+	if len(runtimes) == 0 {
+		return nil
 	}
 	filtered, err := json.Marshal(runtimes)
 	if err != nil {

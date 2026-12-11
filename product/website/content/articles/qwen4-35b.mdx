@@ -4,8 +4,8 @@ description: "The latest local agent model."
 author: Charley Carriero
 path: /library/qwen-4-35b/
 category: notes
-status: draft
-publishedAt: "2026-12-04"
+status: published
+publishedAt: "2026-12-14"
 image: /brand/library/qwen4-35b.jpg
 ---
 
@@ -66,7 +66,7 @@ Both [vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B) and [SGLang](https://doc
 
 The full precision model is in BF16 and both vLLM and SGLang default to one model replica per GPU. The official release also includes a quantized version of the model in FP8. There's no public analysis yet on how much quality FP8 loses.
 
-More interestingly, Alibaba officially recommends using 4-bit precision for the KV cache. It was trained to use a cache with this precision which is unique given most models use 8-bit precision for this cache. This helps a lot with long contexts and conversations.
+More interestingly, Alibaba officially recommends using 4-bit precision for the KV cache. It was trained to use a cache with this precision which is unique given most models use 8 or 16-bit precision for this cache. This helps a lot with long contexts and conversations.
 
 Both vLLM and SGLang choose to store the N-gram table off the GPU. The table itself is 41 GB in BF16. SGLang shares the difference in speed is very small according to their internal measurements: 204 tokens/second on chip, vs 200 tokens/second off-chip.
 

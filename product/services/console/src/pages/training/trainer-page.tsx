@@ -24,8 +24,6 @@ import {
   HeaderMeta,
   HeaderMetaItem,
   SectionCard,
-  Stat,
-  StatGrid,
 } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -42,7 +40,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   gradKeys,
   gradSessionFor,
-  useCheckpoint,
   useCloseTrainer,
   useRefreshTrainerDetail,
   useReleaseTrainerSnapshot,
@@ -54,13 +51,8 @@ import {
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
-import { formatCost, formatCount, formatTokens } from "@/lib/grad/format";
-import {
-  adapterLabel,
-  formatTtl,
-  isEndedTrainer,
-  trainerMetricSeries,
-} from "@/lib/grad/trainers";
+import { formatCost, formatCount } from "@/lib/grad/format";
+import { adapterLabel, formatTtl, isEndedTrainer } from "@/lib/grad/trainers";
 import type { Snapshot, Trainer } from "@/lib/grad/types";
 import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
@@ -161,23 +153,10 @@ const TrainerDetail = ({
     () => ops.data?.pages.flatMap((page) => page.data) ?? [],
     [ops.data],
   );
-  // The loss summary and charts read the whole history; until it loads,
+  // The charts read the whole history; until it loads,
   // the loaded table pages stand in.
   const metricOps = history.data?.ops ?? opRows;
   const snapshotRows = snapshots.data ?? [];
-  const loss = useMemo(
-    () =>
-      trainerMetricSeries(trainer, metricOps).find(
-        (series) => series.id === "loss",
-      ) ?? { format: String, points: [] },
-    [trainer, metricOps],
-  );
-  const lossFirst = loss.points.at(0);
-  const lossLatest = loss.points.at(-1);
-  const lastSaved = useCheckpoint(
-    trainer.lastCheckpoint ?? "",
-    Boolean(trainer.lastCheckpoint),
-  );
 
   return (
     <ConsolePage
@@ -277,51 +256,6 @@ const TrainerDetail = ({
         ) : null}
 
         <TrainerActivityBar trainer={trainer} ops={opRows} />
-
-        <StatGrid>
-          <Stat
-            label="Step"
-            value={
-              trainer.totalSteps
-                ? `${formatCount(trainer.step)} / ${formatCount(trainer.totalSteps)}`
-                : formatCount(trainer.step)
-            }
-            detail={
-              trainer.pendingOps > 0
-                ? `${formatCount(trainer.pendingOps)} ops pending`
-                : undefined
-            }
-          />
-          <Stat
-            label="Cost"
-            value={formatCost(trainer.usage.costUsd)}
-            detail={`${trainer.maxCostUsd > 0 ? `of ${formatCost(trainer.maxCostUsd)} cap · ` : ""}${formatTokens(trainer.usage.tokens)} tokens`}
-          />
-          <Stat
-            label="Loss"
-            value={lossLatest ? loss.format(lossLatest.y) : "—"}
-            detail={
-              lossFirst && lossLatest && lossFirst !== lossLatest
-                ? `from ${loss.format(lossFirst.y)} at step ${formatCount(lossFirst.x)}`
-                : lossLatest
-                  ? `step ${formatCount(lossLatest.x)}`
-                  : "After the first training step"
-            }
-          />
-          <Stat
-            label="Last saved"
-            value={
-              lastSaved.data ? `Step ${formatCount(lastSaved.data.step)}` : "—"
-            }
-            detail={
-              lastSaved.data ? (
-                <Timestamp value={lastSaved.data.createdAt} />
-              ) : trainer.lastCheckpoint ? undefined : (
-                "Nothing saved yet"
-              )
-            }
-          />
-        </StatGrid>
 
         <TrainerMetricCharts trainer={trainer} ops={metricOps} />
         {history.data?.capped ? (

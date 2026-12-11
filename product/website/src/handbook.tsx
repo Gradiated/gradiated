@@ -200,8 +200,8 @@ export const handbookPages: HandbookPageDefinition[] = [
   {
     slug: "content-marketing-goals",
     section: "Content",
-    title: "Content Marketing Goals",
-    pageTitle: "Goals",
+    title: "Direction and Goals",
+    pageTitle: "Direction and Goals",
     description: "Who Gradiated's content marketing is for, and what it aims to be.",
     Content: ContentMarketingGoalsContent,
   },

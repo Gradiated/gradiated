@@ -64,6 +64,61 @@ const slug = (text: string) =>
     .replace(/[^\w]+/g, "-")
     .replace(/^-|-$/g, "");
 
+export type ReadingHeadProps = {
+  author?: string;
+  authorHref?: string;
+  authorTitle?: string;
+  byline?: string;
+  bylineDateTime?: string;
+  lede?: string;
+  readingMinutes?: number;
+  title: string;
+};
+
+/* The date and reading time, title, lede and author: the top of a piece. */
+export const ReadingHead = ({
+  author,
+  authorHref,
+  authorTitle,
+  byline,
+  bylineDateTime,
+  lede,
+  readingMinutes,
+  title,
+}: ReadingHeadProps): ReactElement => (
+  <header className="gr-read-head">
+    {byline || readingMinutes ? (
+      <p className="gr-read-byline">
+        {byline ? (
+          bylineDateTime ? (
+            <time dateTime={bylineDateTime}>{byline}</time>
+          ) : (
+            byline
+          )
+        ) : null}
+        {byline && readingMinutes ? " · " : null}
+        {readingMinutes ? `${readingMinutes} min read` : null}
+      </p>
+    ) : null}
+    <h1 className="gr-read-title">{title}</h1>
+    {lede ? <p className="gr-read-lede">{lede}</p> : null}
+    {author ? (
+      <p className="gr-read-author">
+        {authorHref ? (
+          <a className="gr-read-author-name" href={authorHref}>
+            {author}
+          </a>
+        ) : (
+          <span className="gr-read-author-name">{author}</span>
+        )}
+        {authorTitle ? (
+          <span className="gr-label gr-read-author-title">{authorTitle}</span>
+        ) : null}
+      </p>
+    ) : null}
+  </header>
+);
+
 export const Reading = ({
   author,
   authorHref,
@@ -248,42 +303,16 @@ export const Reading = ({
         ) : null}
 
         <div className="gr-read-body">
-          <header className="gr-read-head">
-            {/* The reading time sits with the date, so the line above the
-                title says when and how long. A draft has no date yet, so
-                the time stands alone. */}
-            {byline || readingMinutes ? (
-              <p className="gr-read-byline">
-                {byline ? (
-                  bylineDateTime ? (
-                    <time dateTime={bylineDateTime}>{byline}</time>
-                  ) : (
-                    byline
-                  )
-                ) : null}
-                {byline && readingMinutes ? " · " : null}
-                {readingMinutes ? `${readingMinutes} min read` : null}
-              </p>
-            ) : null}
-            <h1 className="gr-read-title">{title}</h1>
-            {lede ? <p className="gr-read-lede">{lede}</p> : null}
-            {author ? (
-              <p className="gr-read-author">
-                {authorHref ? (
-                  <a className="gr-read-author-name" href={authorHref}>
-                    {author}
-                  </a>
-                ) : (
-                  <span className="gr-read-author-name">{author}</span>
-                )}
-                {authorTitle ? (
-                  <span className="gr-label gr-read-author-title">
-                    {authorTitle}
-                  </span>
-                ) : null}
-              </p>
-            ) : null}
-          </header>
+          <ReadingHead
+            author={author}
+            authorHref={authorHref}
+            authorTitle={authorTitle}
+            byline={byline}
+            bylineDateTime={bylineDateTime}
+            lede={lede}
+            readingMinutes={readingMinutes}
+            title={title}
+          />
           <div className="gr-prose" ref={proseRef}>
             {children}
           </div>

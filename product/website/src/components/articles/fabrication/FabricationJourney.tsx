@@ -11,7 +11,6 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
-import { ChipLayersArtwork } from "../../sand-library/ChipLayersArtwork";
 import { siliconColours } from "./materials";
 import { CleanRoom, WholeWafer } from "./FabricationLab";
 import { PatterningModel, patterningCamera } from "./PatterningModel";
@@ -94,11 +93,9 @@ const initialPresentation: Presentation = {
 };
 
 export const FabricationJourney = ({
-  author,
-  readingMinutes,
+  hero,
 }: {
-  author?: string;
-  readingMinutes?: number;
+  hero?: (intro?: ReactNode) => ReactNode;
 }) => {
   const host = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
@@ -485,20 +482,15 @@ export const FabricationJourney = ({
           ))}
         </SectionFab>
         <div className="fab-main">
-          <a
-            className="fab-cover"
-            href="#fab-introduction"
-            aria-label="Begin How do we print a transistor onto silicon?"
-          >
-            <ChipLayersArtwork />
-          </a>
-          <header className="fab-introduction" id="fab-introduction">
-            <ArticleOpening
-              readingMinutes={readingMinutes}
-              html={introduction}
-              author={author}
-            />
-          </header>
+          {/* #fab-introduction is the old cover's link target. Without a
+              hero (as in tests), the intro still shows. */}
+          <div id="fab-introduction">
+            {hero ? (
+              hero(<ArticleOpening className="gr-prose" html={introduction} />)
+            ) : (
+              <ArticleOpening className="gr-prose" html={introduction} />
+            )}
+          </div>
 
           <div className="fab-body">
             <aside

@@ -20,6 +20,7 @@ on:
       - ".github/actions/relevant/**"
       - ".cargo/config.toml"
       - "product/scripts/**"
+      - "product/services/admin/**"
       - "product/services/api/**"
       - "product/services/console/**"
       - "product/services/gateway/**"
@@ -388,13 +389,14 @@ jobs:
           fi
           deadline=$((SECONDS + 1200))
           while (( SECONDS < deadline )); do
+            admin_image="$(kubectl --request-timeout=20s -n admin get deployment admin -o jsonpath='{.spec.template.spec.containers[?(@.name=="admin")].image}' 2>/dev/null || true)"
             api_image="$(kubectl --request-timeout=20s -n gradiated get deployment api -o jsonpath='{.spec.template.spec.containers[?(@.name=="api")].image}' 2>/dev/null || true)"
             worker_image="$(kubectl --request-timeout=20s -n gradiated get deployment worker -o jsonpath='{.spec.template.spec.containers[?(@.name=="worker")].image}' 2>/dev/null || true)"
             gateway_image_actual="$(kubectl --request-timeout=20s -n gradiated get deployment gateway -o jsonpath='{.spec.template.spec.containers[?(@.name=="gateway")].image}' 2>/dev/null || true)"
             proxy_image_actual="$(kubectl --request-timeout=20s -n gradiated get deployment proxy -o jsonpath='{.spec.template.spec.containers[?(@.name=="proxy")].image}' 2>/dev/null || true)"
             collector_image_actual="$(kubectl --request-timeout=20s -n gradiated get deployment collector -o jsonpath='{.spec.template.spec.containers[?(@.name=="collector")].image}' 2>/dev/null || true)"
             source_revision="$(kubectl --request-timeout=20s -n gradiated get configmap gradiated-release -o jsonpath='{.data.sourceRevision}' 2>/dev/null || true)"
-            if [[ "${api_image}" == "${product_image}" && "${worker_image}" == "${product_image}" && "${gateway_image_actual}" == "${gateway_image}" && "${proxy_image_actual}" == "${proxy_image}" && "${collector_image_actual}" == "${collector_image}" && "${source_revision}" == "${SOURCE_SHA}" ]]; then
+            if [[ "${admin_image}" == "${product_image}" && "${api_image}" == "${product_image}" && "${worker_image}" == "${product_image}" && "${gateway_image_actual}" == "${gateway_image}" && "${proxy_image_actual}" == "${proxy_image}" && "${collector_image_actual}" == "${collector_image}" && "${source_revision}" == "${SOURCE_SHA}" ]]; then
               break
             fi
             sleep 10
@@ -403,6 +405,7 @@ jobs:
             echo "Argo did not apply the expected release within 20 minutes." >&2
             exit 1
           fi
+          kubectl --request-timeout=20s -n admin rollout status deployment/admin --timeout=10m
           kubectl --request-timeout=20s -n gradiated rollout status deployment/worker --timeout=10m
           kubectl --request-timeout=20s -n gradiated rollout status deployment/collector --timeout=10m
           node tools/deployment/wait-rollouts.mjs

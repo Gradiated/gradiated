@@ -4,6 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { estimateReadingMinutes } from "../src/reading-time";
 import { buildArticleRegistry } from "../src/article-metadata";
 import { ArticleOpening } from "../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
+import { JourneyHero } from "../src/components/design/JourneyHero";
 import { StoryCard, StoryList } from "../src/components/design/Story";
 
 it("rounds up at 200 words per minute with a one minute minimum", () => {
@@ -74,16 +75,28 @@ it("omits HTML code and scripts from journey prose", () => {
   ).toBe(1);
 });
 
-it("shows the estimate beside the escaped journey author", () => {
+it("leaves a journey's title and byline to its hero", () => {
   const markup = renderToStaticMarkup(
     createElement(ArticleOpening, {
-      author: "Aidan & colleagues",
-      readingMinutes: 72,
-      html: "<header><h1>Journey</h1></header>",
+      html: "<header><h1>Journey</h1><p>Opening.</p></header>",
     }),
   );
 
-  expect(markup).toContain(
-    '<p class="sand-article-byline">Aidan &amp; colleagues · 72 min read</p>',
+  expect(markup).not.toContain("<h1>");
+  expect(markup).toContain("<p>Opening.</p>");
+});
+
+it("shows the date, estimate and author in a journey's hero", () => {
+  const markup = renderToStaticMarkup(
+    createElement(JourneyHero, {
+      author: "Aidan & colleagues",
+      byline: "Dec 2, 2026",
+      readingMinutes: 72,
+      title: "Journey",
+    }),
   );
+
+  expect(markup).toContain("Dec 2, 2026 · 72 min read");
+  expect(markup).toContain("Aidan &amp; colleagues");
+  expect(markup).toContain('<hr class="gr-journey-rule"/>');
 });

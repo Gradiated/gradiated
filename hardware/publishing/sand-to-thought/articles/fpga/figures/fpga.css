@@ -44,22 +44,6 @@
   overflow: hidden;
   border-radius: var(--radius);
 }
-.fpga-introduction {
-  padding: 3rem 0 2.5rem;
-}
-.fpga-introduction h1 {
-  font: 650 var(--text-hero)/var(--leading-hero) var(--font-title);
-  letter-spacing: var(--tracking-hero);
-  max-width: 1000px;
-  margin: 0;
-  text-wrap: balance;
-}
-.fpga-introduction p {
-  font-size: var(--text-lede);
-  line-height: 1.65;
-  color: var(--fpga-prose);
-  margin: 1.2rem 0 0;
-}
 .fpga-opening-figures {
   display: grid;
   grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
@@ -533,9 +517,6 @@
   .fpga-layout,
   .fpga-article .fpga-columns {
     display: block;
-  }
-  .fpga-introduction {
-    padding: 2rem 0 1.5rem;
   }
   .fpga-cover {
     height: clamp(210px, 50vw, 320px);

@@ -6,17 +6,14 @@ import {
   Info,
   LoaderCircle,
 } from "@/components/pixel-icons";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
-import {
-  TrainerActivityBar,
-  TrainerMetricCharts,
-} from "@/components/training/trainer-charts";
+import { TrainerMetricCharts } from "@/components/training/trainer-charts";
 import { TrainerSnapshotsCard } from "@/components/training/trainer-views";
 import {
   BackLink,
@@ -45,7 +42,6 @@ import {
   useReleaseTrainerSnapshot,
   useTrainer,
   useTrainerOpHistory,
-  useTrainerOps,
   useTrainerSnapshots,
   TRAINER_OP_HISTORY_MAX,
 } from "@/hooks/use-grad";
@@ -131,7 +127,6 @@ const TrainerDetail = ({
   trainer: Trainer;
   onRefresh: () => void;
 }) => {
-  const ops = useTrainerOps(trainer.id, trainer);
   const history = useTrainerOpHistory(trainer.id, trainer);
   useRefreshTrainerDetail(trainer);
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
@@ -149,13 +144,7 @@ const TrainerDetail = ({
   const committed = trainer.usage.costUsd + trainer.reservedCostUsd;
   const sq = trainer.sampleQueue ?? { queued: 0, running: 0 };
   const totalQueued = trainer.pendingOps + sq.queued;
-  const opRows = useMemo(
-    () => ops.data?.pages.flatMap((page) => page.data) ?? [],
-    [ops.data],
-  );
-  // The charts read the whole history; until it loads,
-  // the loaded table pages stand in.
-  const metricOps = history.data?.ops ?? opRows;
+  const metricOps = history.data?.ops ?? [];
   const snapshotRows = snapshots.data ?? [];
 
   return (
@@ -165,6 +154,13 @@ const TrainerDetail = ({
       badge={
         <>
           <TrainerStatusBadge status={trainer.status} />
+          {trainer.status === "queued" ? (
+            <div className="flex items-start gap-2.5 rounded-xl border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+              <Info className="mt-0.5 size-4 shrink-0" />
+              <p>{trainer.queueMessage ?? "Waiting for a GPU."}</p>
+            </div>
+          ) : null}
+
           {trainer.closing && !ended ? (
             <Badge variant="outline" className="text-amber-700">
               Closing
@@ -181,6 +177,13 @@ const TrainerDetail = ({
               className="text-foreground"
               iconClassName="size-3.5"
             />
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Step">
+            <span className="text-foreground tabular-nums">
+              {trainer.totalSteps
+                ? `${formatCount(trainer.step)} / ${formatCount(trainer.totalSteps)}`
+                : formatCount(trainer.step)}
+            </span>
           </HeaderMetaItem>
           <HeaderMetaItem label="Created">
             <span className="text-foreground">
@@ -254,8 +257,6 @@ const TrainerDetail = ({
             </p>
           </div>
         ) : null}
-
-        <TrainerActivityBar trainer={trainer} ops={opRows} />
 
         <TrainerMetricCharts trainer={trainer} ops={metricOps} />
         {history.data?.capped ? (

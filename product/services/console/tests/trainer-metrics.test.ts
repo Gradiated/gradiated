@@ -2,20 +2,12 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  TrainerActivityBar,
-  TrainerMetricCharts,
-} from "@/components/training/trainer-charts";
+import { TrainerMetricCharts } from "@/components/training/trainer-charts";
 import { formatSci } from "@/lib/grad/format";
-import {
-  smoothValues,
-  trainerActivity,
-  trainerMetricSeries,
-} from "@/lib/grad/trainers";
+import { smoothValues, trainerMetricSeries } from "@/lib/grad/trainers";
 import {
   pausedTrainer,
   readyTrainer,
-  sampleTrainer,
   trainerHistoryOps,
   trainerOps,
 } from "@/stories/grad-fixtures";
@@ -109,44 +101,7 @@ describe("smoothValues", () => {
   });
 });
 
-describe("trainerActivity", () => {
-  it("prefers sampling when the sample queue has work", () => {
-    expect(trainerActivity(readyTrainer).label).toBe(
-      "Sampling · 2 running, 3 queued",
-    );
-  });
-
-  it("reports training with step progress when only train ops are pending", () => {
-    const activity = trainerActivity({
-      ...readyTrainer,
-      sampleQueue: { queued: 0, running: 0 },
-    });
-
-    expect(activity.label).toBe("Training · step 48 / 200");
-    expect(activity.detail).toBe("2 train ops queued");
-  });
-
-  it("marks paused and closed sessions as not live", () => {
-    expect(trainerActivity(pausedTrainer)).toMatchObject({
-      label: "Paused",
-      live: false,
-    });
-    expect(trainerActivity(sampleTrainer)).toMatchObject({
-      label: "Closed",
-      live: false,
-    });
-  });
-});
-
 describe("trainer chart views", () => {
-  it("renders the activity bar", () => {
-    const html = renderToStaticMarkup(
-      createElement(TrainerActivityBar, { trainer: readyTrainer, ops: allOps }),
-    );
-
-    expect(html).toContain("Sampling · 2 running, 3 queued");
-  });
-
   it("renders a card per metric with its latest value", () => {
     const html = renderToStaticMarkup(
       createElement(TrainerMetricCharts, {

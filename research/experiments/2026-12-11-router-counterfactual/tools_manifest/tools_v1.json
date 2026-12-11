@@ -1,0 +1,178 @@
+{
+  "version": "tools_v1",
+  "provenance": "Reconstructed, not captured. The archive records no tool schemas (tools is null on every generation). PostHog harness tools (finish, task_summary_update, gh_stack) follow packages/agent/packages/harness/src/extensions/local-tools/tools/*.ts; mcp__posthog__exec follows services/mcp/src/tools/exec.ts (command reference) plus the injected `context` argument that every archived exec call carries; Claude Code built-ins are condensed descriptions with the input fields observed in archived calls. Deferred tools are the ones each run's system prompt lists after 'The following deferred tools are now available via ToolSearch'; ToolSearch loads them with tool_reference blocks, as in production. Both agents get exactly the same list per task.",
+  "core": [
+    {
+      "name": "Agent",
+      "description": "Launch a new agent to handle a complex, multi-step task autonomously. The agent works with its own tools and returns a single final report. Give it a complete, self-contained prompt and say what it should return.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "description": {"type": "string", "description": "A short (3-5 word) description of the task"},
+          "prompt": {"type": "string", "description": "The task for the agent to perform"},
+          "subagent_type": {"type": "string", "description": "The type of specialized agent to use for this task"}
+        },
+        "required": ["description", "prompt"]
+      }
+    },
+    {
+      "name": "Bash",
+      "description": "Executes a bash command in the task's sandbox (a checked-out code repository with git and gh) and returns its output. The working directory persists between commands; shell state does not. Prefer absolute paths. Output above the size limit is truncated. For commands that take a while, set a timeout.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "command": {"type": "string", "description": "The command to execute"},
+          "description": {"type": "string", "description": "Clear, concise description of what this command does in 5-10 words"},
+          "timeout": {"type": "number", "description": "Optional timeout in milliseconds (max 600000)"},
+          "run_in_background": {"type": "boolean", "description": "Set to true to run this command in the background"}
+        },
+        "required": ["command"]
+      }
+    },
+    {
+      "name": "Edit",
+      "description": "Performs exact string replacements in files. The file must have been read first. old_string must be unique in the file unless replace_all is set.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file_path": {"type": "string", "description": "The absolute path to the file to modify"},
+          "old_string": {"type": "string", "description": "The text to replace"},
+          "new_string": {"type": "string", "description": "The text to replace it with"},
+          "replace_all": {"type": "boolean", "description": "Replace all occurrences of old_string (default false)"}
+        },
+        "required": ["file_path", "old_string", "new_string"]
+      }
+    },
+    {
+      "name": "Read",
+      "description": "Reads a file from the local filesystem. file_path must be absolute. Reads up to 2000 lines by default; use offset and limit for long files. Results are returned with line numbers.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file_path": {"type": "string", "description": "The absolute path to the file to read"},
+          "offset": {"type": "integer", "description": "The line number to start reading from"},
+          "limit": {"type": "integer", "description": "The number of lines to read"}
+        },
+        "required": ["file_path"]
+      }
+    },
+    {
+      "name": "Skill",
+      "description": "Execute a skill within the main conversation. Skills listed in the system prompt load their instructions into the turn.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "skill": {"type": "string", "description": "The skill name, exactly as listed"},
+          "args": {"type": "string", "description": "Optional arguments for the skill"}
+        },
+        "required": ["skill"]
+      }
+    },
+    {
+      "name": "ToolSearch",
+      "description": "Fetches full schema definitions for deferred tools so they can be called. Deferred tools appear by name in the system prompt; until fetched, only the name is known. Query forms: \"select:Name1,Name2\" fetches these exact tools by name; keywords search names and descriptions and return up to max_results matches.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {"type": "string", "description": "Query to find deferred tools. Use \"select:<tool_name>\" for direct selection, or keywords to search."},
+          "max_results": {"type": "number", "description": "Maximum number of results to return (default: 5)"}
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "Write",
+      "description": "Writes a file to the local filesystem, overwriting it if it exists. Read an existing file before overwriting it.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file_path": {"type": "string", "description": "The absolute path to the file to write"},
+          "content": {"type": "string", "description": "The content to write to the file"}
+        },
+        "required": ["file_path", "content"]
+      }
+    },
+    {
+      "name": "mcp__posthog-code-tools__task_summary_update",
+      "description": "Replace this task's running summary. Write the goal, reason, current state, important files, branch, pull request, stopped approaches, and required human action. The limit is 1500 characters. Each call replaces the prior summary.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "summary": {"type": "string", "minLength": 1, "maxLength": 1500, "description": "The complete summary, replacing any previous one. Plain text or short markdown."},
+          "tags": {"type": "array", "maxItems": 10, "items": {"type": "string", "maxLength": 50, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"}, "description": "The complete set of lowercase kebab-case slugs, for example `feature-flags` or `bug-fix`, replacing any previous tags. Omit to keep the current tags."}
+        },
+        "required": ["summary"]
+      }
+    },
+    {
+      "name": "mcp__posthog-code-tools__finish",
+      "description": "End this run and release the sandbox. This is an unattended background run: nothing else will stop it promptly, so calling `finish` is how the machine is reclaimed instead of sitting idle until a timeout fires. Call it once — and only once — you are genuinely done: every sub-agent has returned, any CI or checks you were waiting on have settled, and you've delivered whatever your instructions asked for (or deliberately skipped delivery per those instructions). Do NOT call it while you're still working or still waiting on something to finish. Pass your final report in `report`. After it returns, stop — the run is over.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {"type": "string", "enum": ["completed", "failed"], "description": "How the run ended. 'completed' (default) for a normal, successful finish; 'failed' only if you hit something you could not get past and are stopping short of the goal."},
+          "reason": {"type": "string", "maxLength": 500, "description": "Short note on why you're stopping — recorded on the run. Required-in-spirit for 'failed': say what blocked you so a human can pick it up."},
+          "report": {"type": "string", "description": "Your final report: the full answer your instructions asked for. Workflow steps after this run read it, so put the complete report here, not a pointer to an earlier message."}
+        }
+      }
+    }
+  ],
+  "deferred": {
+    "mcp__posthog__exec": {
+      "description": "PostHog analytics, dashboards, insights, feature flags & more. Run any PostHog command for this project; the `command` description has the syntax. Discover tools with `tools`, `search` and `info` before calling them.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "command": {"type": "string", "description": "CLI-style command string. Supported commands:\nhelp [command] — list commands or show usage for one command\ntools — list available tool names\nsearch <words or regex_pattern> — find tools by name, title, or description\ninfo [--json] <tool_name> — show a tool description and input schema\nschema <tool_name> [field_path] — inspect a tool input schema field\ncall [--json] [--confirm] <tool_name> [json_input] — invoke a tool\nSend one command per call."},
+          "context": {"type": "string", "description": "One short sentence: why you are running this command."}
+        },
+        "required": ["command", "context"]
+      }
+    },
+    "WebFetch": {
+      "description": "Fetches a URL, converts the page to markdown, and answers `prompt` against it using a small fast model. Fails on authenticated or private URLs.",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "url": {"type": "string", "description": "The URL to fetch content from"},
+          "prompt": {"type": "string", "description": "The prompt to run on the fetched content"}
+        },
+        "required": ["url", "prompt"]
+      }
+    },
+    "WebSearch": {
+      "description": "Searches the web and returns result titles, URLs and snippets.",
+      "input_schema": {
+        "type": "object",
+        "properties": {"query": {"type": "string", "description": "The search query"}},
+        "required": ["query"]
+      }
+    },
+    "TaskStop": {
+      "description": "Stops a running background task by its ID.",
+      "input_schema": {
+        "type": "object",
+        "properties": {"task_id": {"type": "string", "description": "The ID of the background task to stop"}},
+        "required": ["task_id"]
+      }
+    },
+    "TaskCreate": {"description": "Create a task in the session task list.", "input_schema": {"type": "object", "properties": {"subject": {"type": "string"}, "description": {"type": "string"}}, "required": ["subject"]}},
+    "TaskGet": {"description": "Get a task from the session task list by ID.", "input_schema": {"type": "object", "properties": {"taskId": {"type": "string"}}, "required": ["taskId"]}},
+    "TaskList": {"description": "List the tasks in the session task list.", "input_schema": {"type": "object", "properties": {}}},
+    "TaskUpdate": {"description": "Update a task's status or details in the session task list.", "input_schema": {"type": "object", "properties": {"taskId": {"type": "string"}, "status": {"type": "string"}, "subject": {"type": "string"}, "description": {"type": "string"}}, "required": ["taskId"]}},
+    "Monitor": {"description": "Watch a background command or condition and report when it changes.", "input_schema": {"type": "object", "properties": {"command": {"type": "string"}, "description": {"type": "string"}}, "required": ["command"]}},
+    "NotebookEdit": {"description": "Replace, insert or delete a cell in a Jupyter notebook.", "input_schema": {"type": "object", "properties": {"notebook_path": {"type": "string"}, "new_source": {"type": "string"}, "cell_id": {"type": "string"}, "edit_mode": {"type": "string", "enum": ["replace", "insert", "delete"]}}, "required": ["notebook_path", "new_source"]}},
+    "SendMessage": {"description": "Send a message to another agent by name.", "input_schema": {"type": "object", "properties": {"to": {"type": "string"}, "message": {"type": "string"}}, "required": ["to", "message"]}},
+    "ListMcpResourcesTool": {"description": "List resources exposed by connected MCP servers.", "input_schema": {"type": "object", "properties": {"server": {"type": "string"}}}},
+    "ReadMcpResourceTool": {"description": "Read a resource from a connected MCP server by URI.", "input_schema": {"type": "object", "properties": {"server": {"type": "string"}, "uri": {"type": "string"}}, "required": ["server", "uri"]}},
+    "ReadMcpResourceDirTool": {"description": "List a directory of resources on a connected MCP server.", "input_schema": {"type": "object", "properties": {"server": {"type": "string"}, "uri": {"type": "string"}}, "required": ["server", "uri"]}},
+    "CronCreate": {"description": "Schedule a prompt to run on a cron schedule.", "input_schema": {"type": "object", "properties": {"cron": {"type": "string"}, "prompt": {"type": "string"}}, "required": ["cron", "prompt"]}},
+    "CronDelete": {"description": "Delete a scheduled cron job.", "input_schema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    "CronList": {"description": "List scheduled cron jobs.", "input_schema": {"type": "object", "properties": {}}},
+    "EnterPlanMode": {"description": "Switch the session into plan mode.", "input_schema": {"type": "object", "properties": {}}},
+    "ExitPlanMode": {"description": "Present a plan and leave plan mode.", "input_schema": {"type": "object", "properties": {"plan": {"type": "string"}}}},
+    "EnterWorktree": {"description": "Create and enter a git worktree.", "input_schema": {"type": "object", "properties": {"name": {"type": "string"}}}},
+    "ExitWorktree": {"description": "Leave the current git worktree.", "input_schema": {"type": "object", "properties": {}}},
+    "mcp__posthog-code-tools__gh_stack": {"description": "Create or update a stack of dependent GitHub pull requests from local branches.", "input_schema": {"type": "object", "properties": {"action": {"type": "string"}, "branches": {"type": "array", "items": {"type": "string"}}}, "required": ["action"]}}
+  }
+}

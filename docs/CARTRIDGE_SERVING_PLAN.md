@@ -20,7 +20,7 @@ The safetensors header metadata holds `format` = `gradiated.cartridge/1`,
 followed the slots in training (default `"\n\n"`).
 
 `K` may be any size from 1 up to, but not including, the base model's maximum
-context length; anything larger is rejected. `hidden_size` must equal the
+context length. `hidden_size` must equal the
 base model's embedding width, and every value must be finite.
 
 ## Contract
@@ -38,10 +38,8 @@ needed. Code that reads LoRA-only fields such as `rank` narrows on `format`.
 ## Upload and publish
 
 Cartridges are grad artifacts. `grad artifacts upload PATH --base MODEL --format
-cartridge` registers the bundle in grad's bucket, and grad's import worker checks
-it: the safetensors header (names, dtypes, shapes and the metadata above), that
-`K` is below the base model's maximum context length, and that every value is
-finite. Publishing is a separate step: `grad deploy REF` (or `POST
+cartridge` registers the bundle in grad's bucket, and grad validates it on import.
+Publishing is a separate step: `grad deploy REF` (or `POST
 /api/v1/workspaces/{ws}/tasks/{task}/versions` with the artifact) creates an
 `unavailable` version that reads the bundle in place; promotion qualifies it.
 

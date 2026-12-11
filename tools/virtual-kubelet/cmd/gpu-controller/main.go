@@ -399,7 +399,12 @@ func nodeLabels(h host) map[string]string {
 	return labels
 }
 
+// runHost drives h's virtual node until ctx ends or a controller fails. It
+// returns only once everything it started has ended, so the next runHost for
+// the same host never overlaps it.
 func runHost(ctx context.Context, client kubernetes.Interface, namespace string, h host, fence *hostFence) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	name := "gpu-" + h.InstanceID
 	resources := v1.ResourceList{v1.ResourceCPU: *resource.NewQuantity(h.CPU, resource.DecimalSI), v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)), v1.ResourcePods: resource.MustParse("16"), "nvidia.com/gpu": *resource.NewQuantity(h.GPUCount, resource.DecimalSI)}
 	labels := nodeLabels(h)
@@ -436,29 +441,34 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err != nil {
 		return err
 	}
+	var running sync.WaitGroup
+	defer func() {
+		cancel()
+		running.Wait()
+		factory.Shutdown()
+		resourcesFactory.Shutdown()
+	}()
 	factory.Start(ctx.Done())
 	resourcesFactory.Start(ctx.Done())
-	go reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	running.Add(3)
 	go func() {
+		defer running.Done()
+		reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	}()
+	go func() {
+		defer running.Done()
 		if err := pc.Run(ctx, 2); err != nil && ctx.Err() == nil {
 			log.Printf("pod controller %s failed: %v", name, err)
 		}
 	}()
 	go func() {
+		defer running.Done()
 		if err := nc.Run(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("node controller %s failed: %v", name, err)
 		}
 	}()
 	select {
 	case <-ctx.Done():
-		// Another worker may drive this node next, so let this one finish.
-		for _, ended := range []<-chan struct{}{pc.Done(), nc.Done()} {
-			select {
-			case <-ended:
-			case <-time.After(15 * time.Second):
-				log.Printf("%s is still stopping", name)
-			}
-		}
 		return nil
 	case <-pc.Done():
 		return pc.Err()

@@ -1,11 +1,11 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log"
-	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -132,6 +132,14 @@ type hostWorker struct {
 	done     chan struct{}
 }
 
+// sameHost compares what a GpuHost sets on a host, so equivalent spellings,
+// such as an absent and an empty extraTaints, are not a change.
+func sameHost(a, b host) bool {
+	first, _ := json.Marshal(a)
+	second, _ := json.Marshal(b)
+	return bytes.Equal(first, second)
+}
+
 // sync makes the running workers match hosts. A changed or returning host
 // starts only once its previous worker has ended, so two never drive one node;
 // until then a later sync starts it.
@@ -151,7 +159,7 @@ func (f *hostFleet) sync(ctx context.Context, hosts []host) {
 		default:
 		}
 		h, present := wanted[id]
-		if !worker.stopping && (!present || !reflect.DeepEqual(h, worker.host)) {
+		if !worker.stopping && (!present || !sameHost(h, worker.host)) {
 			if !present {
 				log.Printf("host %s left the GpuHost fleet", id)
 			} else {

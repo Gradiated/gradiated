@@ -107,8 +107,9 @@ The controller reads its hosts only from the `GpuHost` objects, when it becomes
 leader; an invalid object is skipped and the operator marks it Degraded. If the
 objects cannot be listed, the leader gives up the lease so another replica tries.
 The leader then follows them: adding, removing or editing a `GpuHost` starts,
-stops or restarts only that host's virtual node, within about ten seconds, and
-leaves every other host's heartbeats alone. Serving processes on the hosts keep
+stops or restarts only that host's virtual node and leaves every other host's
+heartbeats alone. An edited host's node restarts once its previous worker has
+finished, usually within a minute. Serving processes on the hosts keep
 running. Each node
 carries `gradiated.com/provider` from the `GpuHost` (`runpod` or `aws`) and
 `gradiated.com/fault-domain`, the host's RunPod machine ID or EC2 availability
@@ -121,7 +122,7 @@ All production serving replicas and training Jobs use Kubernetes. Existing
 RunPod containers retain a suspended legacy main process only to preserve their
 reservation; it has no jobs or cluster access. New hosts use the GPU base image.
 
-Use Go 1.26.11, matching the compiler pinned in CI and the controller builder
+Use Go 1.26.12, matching the compiler pinned in CI and the controller builder
 image. Run the local adapter checks with:
 
 ```sh

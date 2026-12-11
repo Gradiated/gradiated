@@ -298,6 +298,15 @@ func TestAChangedHostWaitsForItsPreviousWorker(t *testing.T) {
 	record.expect(t, first, 2, 1)
 }
 
+func TestEquivalentGpuHostsAreTheSameHost(t *testing.T) {
+	if !sameHost(host{InstanceID: first}, host{InstanceID: first, ExtraTaints: hostTaints{}}) {
+		t.Fatal("an empty extraTaints must not restart a host")
+	}
+	if sameHost(host{InstanceID: first, GPUCount: 1}, host{InstanceID: first, GPUCount: 2}) {
+		t.Fatal("a different inventory must restart a host")
+	}
+}
+
 func TestAnEmptyFleetStartsHostsWhenTheyAppear(t *testing.T) {
 	client, record := fleetClient(), &fleetRun{}
 	followFleet(t, client, record)

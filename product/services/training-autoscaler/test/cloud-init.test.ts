@@ -26,7 +26,7 @@ test("renderCloudInit configures HF_XET_HIGH_PERFORMANCE and read-only HF_ENDPOI
   expect(userData).not.toMatch(/HF_TOKEN_PATH/);
 });
 
-test("renderCloudInit persists Triton, vLLM, FlashInfer, and Inductor kernel caches on /var/cache/grad-models across GRAD_MAX_JOBS=1 restarts", () => {
+test("renderCloudInit persists TRITON_CACHE_DIR on /var/cache/grad-models across GRAD_MAX_JOBS=1 restarts", () => {
   const userData = renderCloudInit({
     workerId: "grad-worker-h200-burst-abc12345",
     tailscaleAuthKey: "tskey-auth-test",
@@ -47,24 +47,7 @@ test("renderCloudInit persists Triton, vLLM, FlashInfer, and Inductor kernel cac
   expect(userData).toMatch(
     /-e TRITON_CACHE_DIR=\/var\/cache\/grad-models\/triton/,
   );
-  expect(userData).toMatch(
-    /-e VLLM_CACHE_ROOT=\/var\/cache\/grad-models\/vllm/,
-  );
-  expect(userData).toMatch(
-    /-e FLASHINFER_WORKSPACE_BASE=\/var\/cache\/grad-models\/flashinfer/,
-  );
-  expect(userData).toMatch(
-    /-e TORCHINDUCTOR_CACHE_DIR=\/var\/cache\/grad-models\/inductor/,
-  );
-  expect(userData).toMatch(/chmod -R a\+rwX \/var\/cache\/grad-models/);
-  expect(userData).not.toMatch(/\/var\/cache\/grad-models\/inductor \|\| true/);
-
-  // Kernel cache subdirs must be created after the NVMe empty-dir mount check
-  // so mounting NVMe onto /var/cache/grad-models is not skipped.
-  const mountCheckIdx = userData.indexOf("ls -A /var/cache/grad-models");
-  const subdirCreateIdx = userData.indexOf(
-    "install -d -m 0755 /var/cache/grad-models/triton",
-  );
-  expect(mountCheckIdx).toBeGreaterThan(-1);
-  expect(subdirCreateIdx).toBeGreaterThan(mountCheckIdx);
+  // Keep customer-adjacent TorchInductor/vLLM caches scoped to per-job containers.
+  expect(userData).not.toMatch(/TORCHINDUCTOR_CACHE_DIR/);
+  expect(userData).not.toMatch(/VLLM_CACHE_ROOT/);
 });

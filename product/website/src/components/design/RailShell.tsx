@@ -555,9 +555,7 @@ const SectionReveal = ({ section }: { section: Section }): ReactElement => (
   </>
 );
 
-/* Matches the rail's exit in railshell.css. */
-/* Leave before the slide ends: the page keeps playing it while the console
-   loads, so the wait overlaps the motion instead of following it. */
+/* Just after the rail's exit in railshell.css (0.4s) has finished. */
 const LEAVE_MS = 420;
 const GIVE_BACK_MS = 15000;
 

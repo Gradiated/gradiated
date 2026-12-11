@@ -1487,30 +1487,19 @@
 /* -- leaving for the console's sign-in ---------------------------------------
    The content plane slides off to the right, uncovering the empty ink layer
    beneath, while everything in the rail drifts out to the left. */
-/* A colour, so the rail's ink can blend rather than jump. */
-@property --rail-ink {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #18181b;
-}
-
-@property --rail-panel {
-  syntax: "<color>";
-  inherits: true;
-  initial-value: #18181b;
-}
-
 /* As the plane slides, every ink surface deepens to the sign-in's own
    ground (the console stage's #0a0a0a), so the console opens on the colour
-   the slide ended on. */
-.gr-rail-root[data-signing-in] {
-  animation: rail-ink-deepen 0.55s cubic-bezier(0.5, 0, 0.15, 1) forwards;
+   the slide ended on. All of it ends by the time the page leaves (LEAVE_MS
+   in RailShell.tsx). */
+.gr-rail-root[data-signing-in]::before,
+.gr-rail-root[data-signing-in]
+  :is(.gr-rail-base, .gr-rail-rail, .gr-rail-strip, .gr-rail-menu) {
+  animation: rail-ink-deepen 0.4s cubic-bezier(0.5, 0, 0.15, 1) forwards;
 }
 
 @keyframes rail-ink-deepen {
   to {
-    --rail-ink: #0a0a0a;
-    --rail-panel: #0a0a0a;
+    background-color: #0a0a0a;
   }
 }
 
@@ -1524,7 +1513,7 @@
 
 .gr-rail-root[data-signing-in] .gr-rail-sheet {
   box-shadow: -32px 0 64px rgb(0 0 0 / 0.35);
-  animation: rail-plane-out 0.55s cubic-bezier(0.5, 0, 0.15, 1) forwards;
+  animation: rail-plane-out 0.4s cubic-bezier(0.5, 0, 0.15, 1) forwards;
 }
 
 .gr-rail-root[data-signing-in]

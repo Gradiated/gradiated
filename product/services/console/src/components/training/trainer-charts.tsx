@@ -1,4 +1,4 @@
-import { Code } from "@/components/pixel-icons";
+import { Code, RefreshCw } from "@/components/pixel-icons";
 import { useMemo, useState } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
@@ -6,6 +6,7 @@ import { CodeSnippet } from "@/components/code-snippet";
 import { SectionCard } from "@/components/training/training-ui";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -24,13 +25,10 @@ import { formatCount } from "@/lib/grad/format";
 import {
   formatComputeMs,
   smoothValues,
-  trainerActivity,
   trainerMetricSeries,
-  type TrainerActivityTone,
   type TrainerMetricSeries,
 } from "@/lib/grad/trainers";
 import type { Trainer, TrainerOp } from "@/lib/grad/types";
-import { cn } from "@/lib/utils";
 
 const SERIES_COLORS = [
   "#4cbd79",
@@ -40,68 +38,9 @@ const SERIES_COLORS = [
   "var(--foreground)",
 ] as const;
 
-const TONE_CLASS: Record<TrainerActivityTone, string> = {
-  neutral: "border-border bg-muted/40",
-  red: "border-destructive/30 bg-destructive/5",
-  amber: "border-amber-500/30 bg-amber-500/10",
-  blue: "border-sky-500/30 bg-sky-500/5",
-  green: "border-emerald-500/30 bg-emerald-500/5",
-};
-
-const DOT_CLASS: Record<TrainerActivityTone, string> = {
-  neutral: "bg-muted-foreground",
-  red: "bg-destructive",
-  amber: "bg-amber-500",
-  blue: "bg-sky-500",
-  green: "bg-emerald-500",
-};
-
-export const TrainerActivityBar = ({
-  trainer,
-  ops,
-}: {
-  trainer: Trainer;
-  ops: readonly TrainerOp[];
-}) => {
-  const activity = trainerActivity(trainer, ops);
-  return (
-    <div
-      role="status"
-      aria-label="Interactive run activity"
-      className={cn(
-        "flex flex-wrap items-center justify-between gap-x-6 gap-y-3 rounded-xl border px-4 py-3",
-        TONE_CLASS[activity.tone],
-      )}
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <span className="relative flex size-2.5 shrink-0">
-          {activity.live ? (
-            <span
-              className={cn(
-                "absolute inline-flex size-full animate-ping rounded-full opacity-60",
-                DOT_CLASS[activity.tone],
-              )}
-            />
-          ) : null}
-          <span
-            className={cn(
-              "relative inline-flex size-2.5 rounded-full",
-              DOT_CLASS[activity.tone],
-            )}
-          />
-        </span>
-        <span className="text-sm font-medium">{activity.label}</span>
-        <span className="truncate text-sm text-muted-foreground">
-          {activity.detail}
-        </span>
-      </div>
-    </div>
-  );
-};
-
 const stepTick = (value: number) => value.toLocaleString("en-US");
 
-const MetricChart = ({
+export const MetricChart = ({
   series,
   color,
 }: {
@@ -193,9 +132,17 @@ const MetricChart = ({
 export const TrainerMetricCharts = ({
   trainer,
   ops,
+  loading = false,
+  failed = false,
+  retrying = false,
+  onRetry,
 }: {
   trainer: Trainer;
   ops: readonly TrainerOp[];
+  loading?: boolean;
+  failed?: boolean;
+  retrying?: boolean;
+  onRetry?: () => void;
 }) => {
   const series = useMemo(
     () => trainerMetricSeries(trainer, ops),
@@ -213,6 +160,25 @@ export const TrainerMetricCharts = ({
           })}
       actions={<LogMetricsDialog trainerId={trainer.id} />}
     >
+      {failed ? (
+        <div
+          role="alert"
+          className="mb-4 flex items-center justify-between gap-3 text-sm text-muted-foreground"
+        >
+          <span>Could not load this run&apos;s training ops.</span>
+          {onRetry ? (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={retrying}
+              onClick={onRetry}
+            >
+              <RefreshCw className={retrying ? "animate-spin" : ""} />
+              Retry
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
       {series.length ? (
         <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
           {series.map((s, i) => (
@@ -223,7 +189,9 @@ export const TrainerMetricCharts = ({
             />
           ))}
         </div>
-      ) : (
+      ) : loading ? (
+        <Skeleton className="h-[140px] w-full" />
+      ) : failed ? null : (
         <div className="grid h-[140px] place-items-center text-sm text-muted-foreground">
           No completed training ops yet.
         </div>

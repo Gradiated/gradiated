@@ -78,10 +78,7 @@ import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
 import { ImportsTable, syncOutcome } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
-import {
-  TrainerOpsTable,
-  TrainerSnapshotsCard,
-} from "@/components/training/trainer-views";
+import { TrainerSnapshotsCard } from "@/components/training/trainer-views";
 import {
   datasetKeys,
   datasetImportsKey,
@@ -114,7 +111,6 @@ import { recordStats, recordToTraceView } from "@/lib/grad/records";
 import {
   mergePaginatedUnifiedRuns,
   mergeUnifiedRuns,
-  parseRunsSearch,
 } from "@/lib/grad/runs-unified";
 import {
   defaultIntegrationName,
@@ -137,7 +133,6 @@ import {
   formatSecs,
   isBusyTrainer,
   isEndedTrainer,
-  opOutcome,
   parseCustomTtl,
   trainerStatusNote,
   validateMetadataJson,
@@ -160,7 +155,6 @@ import {
   readyTrainer,
   runningRun,
   sampleTrainer,
-  trainerOps,
   trainers,
   trainerSnapshots,
 } from "@/stories/grad-fixtures";
@@ -246,7 +240,7 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
     };
 
     expect(readRedirect("/training/trainers")).toMatchObject({
-      options: { to: "/training/runs", search: { kind: "interactive" } },
+      options: { to: "/training/runs" },
     });
     expect(readRedirect("/training/settings")).toMatchObject({
       options: { to: "/settings/workspace/integrations" },
@@ -258,20 +252,10 @@ describe("sidebar navigation, unified settings/usage, and redirects", () => {
 });
 
 describe("unified runs filtering, sorting, and Paused copy", () => {
-  it("validates ?kind query param", () => {
-    expect(parseRunsSearch({})).toEqual({});
-    expect(parseRunsSearch({ kind: "managed" })).toEqual({ kind: "managed" });
-    expect(parseRunsSearch({ kind: "interactive" })).toEqual({
-      kind: "interactive",
-    });
-    expect(parseRunsSearch({ kind: "invalid" })).toEqual({});
-  });
-
   it("merges managed and interactive runs chronologically, sample sessions included", () => {
     const allDefault = mergeUnifiedRuns({
       runs: [completedRun, runningRun],
       trainers,
-      kind: "all",
     });
 
     expect(allDefault.some((item) => item.id === sampleTrainer.id)).toBe(true);
@@ -285,24 +269,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         Date.parse(allDefault[i]!.createdAt),
       );
     }
-
-    const managedOnly = mergeUnifiedRuns({
-      runs: [completedRun, runningRun],
-      trainers,
-      kind: "managed",
-    });
-    expect(managedOnly.every((item) => item.kind === "managed")).toBe(true);
-
-    const interactiveOnly = mergeUnifiedRuns({
-      runs: [completedRun, runningRun],
-      trainers,
-      kind: "interactive",
-    });
-    expect(interactiveOnly.map((item) => item.id)).toEqual([
-      sampleTrainer.id,
-      readyTrainer.id,
-      pausedTrainer.id,
-    ]);
   });
 
   it("renders Paused badge and tooltip for parked status without stale Parked copy", () => {
@@ -346,7 +312,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
     const beforeAdvance = mergePaginatedUnifiedRuns({
       runs: page1Runs,
       trainers: allTrainers,
-      kind: "all",
       runsHasNextPage: true,
       trainersHasNextPage: false,
     });
@@ -370,7 +335,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         runAt("run_030", "2026-11-26T05:00:00Z"),
       ],
       trainers: allTrainers,
-      kind: "all",
       runsHasNextPage: false,
       trainersHasNextPage: false,
     });
@@ -409,7 +373,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
         trainerAt("trn_095", "2026-11-26T11:30:00Z"),
         trainerAt("trn_050", "2026-11-26T07:00:00Z"),
       ],
-      kind: "all",
       runsHasNextPage: true,
       trainersHasNextPage: true,
     });
@@ -426,7 +389,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
   it("surfaces partial feed failures instead of misleading empty state in All view", () => {
     const managedFailedEmpty = renderToStaticMarkup(
       createElement(RunsFeedContent, {
-        kind: "all",
         items: [],
         loading: false,
         managedFailed: true,
@@ -444,7 +406,6 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
 
     const interactiveFailedEmpty = renderToStaticMarkup(
       createElement(RunsFeedContent, {
-        kind: "all",
         items: [],
         loading: false,
         managedFailed: false,
@@ -490,7 +451,7 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
 });
 
 describe("interactive run detail helpers and views", () => {
-  it("computes trainer utilization, status helpers, TTL/metadata validation, and op outcomes", () => {
+  it("computes trainer utilization, status helpers and TTL/metadata validation", () => {
     expect(busyFraction(readyTrainer.utilization)).toBeCloseTo(
       (412.5 + 228) / 780,
     );
@@ -506,30 +467,9 @@ describe("interactive run detail helpers and views", () => {
     expect(parseCustomTtl("100").ok).toBe(false);
     expect(validateMetadataJson('{"tag":"best"}').ok).toBe(true);
     expect(validateMetadataJson("[1,2]").ok).toBe(false);
-
-    expect(opOutcome(trainerOps[0]!)).toContain(
-      "checkpoint ckpt_0123456789abcdef01234567",
-    );
-    expect(opOutcome(trainerOps[1]!)).toContain("loss 0.412");
-
-    const renderOp: TrainerOp = {
-      ...trainerOps[0]!,
-      type: "render",
-      result: {
-        type: "render",
-        data: [
-          {
-            tokens: { dtype: "int32", b64: "" },
-            weights: { dtype: "float32", b64: "" },
-            truncated: false,
-          },
-        ],
-      },
-    };
-    expect(opOutcome(renderOp)).toBe("1 rendered datum");
   });
 
-  it("renders TrainerSnapshotsCard and TrainerOpsTable with actions", () => {
+  it("renders TrainerSnapshotsCard with actions", () => {
     const snapshotsHtml = renderToStaticMarkup(
       createElement(TrainerSnapshotsCard, {
         trainer: readyTrainer,
@@ -539,16 +479,6 @@ describe("interactive run detail helpers and views", () => {
     );
     expect(snapshotsHtml).toContain("@118");
     expect(snapshotsHtml).toContain("Release");
-
-    const opsHtml = renderToStaticMarkup(
-      createElement(TrainerOpsTable, {
-        ops: trainerOps,
-        loading: false,
-      }),
-    );
-    expect(opsHtml).toContain("save_state");
-    expect(opsHtml).not.toContain("Edit TTL");
-    expect(opsHtml).toContain("forward_backward");
   });
 
   it("formats timestamps, cron schedules, model labels, trajectory viewer, and CLI snippets", () => {

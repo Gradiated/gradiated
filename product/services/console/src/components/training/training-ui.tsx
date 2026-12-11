@@ -196,3 +196,22 @@ export const QuickstartButton = () => (
     <Link to="/quickstart">Start the quickstart</Link>
   </Button>
 );
+
+export const HeaderMeta = ({ children }: { children: ReactNode }) => (
+  <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">
+    {children}
+  </span>
+);
+
+export const HeaderMetaItem = ({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactNode;
+}) => (
+  <span className="inline-flex items-center gap-1.5 px-4 leading-4 first:pl-0 last:pr-0">
+    <span>{label}</span>
+    {children}
+  </span>
+);

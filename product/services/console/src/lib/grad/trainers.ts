@@ -4,7 +4,6 @@ import {
   formatCount,
   formatDateTime,
   formatSci,
-  formatTokens,
 } from "@/lib/grad/format";
 import { TRAINER_PAUSED_TOOLTIP } from "@/lib/grad/labels";
 import type { Trainer, TrainerOp } from "@/lib/grad/types";
@@ -80,67 +79,6 @@ export const formatComputeMs = (ms: number | null | undefined): string => {
 
 export const adapterLabel = (t: Pick<Trainer, "adapter">): string =>
   `LoRA r${t.adapter.rank} α${t.adapter.alpha}`;
-
-const formatNum = (value: number | null | undefined, digits = 4): string => {
-  if (value === null || value === undefined || !Number.isFinite(value))
-    return "—";
-  if (value !== 0 && Math.abs(value) < 1e-3) return value.toExponential(2);
-  return Number(value.toFixed(digits)).toString();
-};
-
-const formatPct = (value: number): string =>
-  `${(value * 100).toFixed(1).replace(/\.0$/, "")}%`;
-
-/** One-line summary of a trainer op's outcome: its error or headline result. */
-export const opOutcome = (op: TrainerOp): string => {
-  if (op.error) return `${op.error.code}: ${op.error.message}`;
-  const r = op.result;
-  if (!r) {
-    return op.status === "done" && op.resultUrl
-      ? "Large result (fetch with SDK)"
-      : "—";
-  }
-
-  switch (r.type) {
-    case "forward_backward": {
-      const parts = [
-        `loss ${formatNum(r.loss)}`,
-        `${formatTokens(r.metrics.trainedTokens)} trained tokens`,
-      ];
-      if (r.metrics.klSampleTrain !== undefined) {
-        parts.push(`kl ${formatNum(r.metrics.klSampleTrain, 3)}`);
-      }
-      if (r.metrics.entropy !== undefined) {
-        parts.push(`entropy ${formatNum(r.metrics.entropy, 3)}`);
-      }
-      if (r.metrics.clipFraction !== undefined) {
-        parts.push(`clip ${formatPct(r.metrics.clipFraction)}`);
-      }
-      return parts.join(" · ");
-    }
-    case "forward":
-      return r.loss === null
-        ? `${formatCount(r.logprobs.length)} log-prob rows`
-        : `loss ${formatNum(r.loss)} · ${formatCount(r.logprobs.length)} rows`;
-    case "optim_step":
-      return `step ${formatCount(r.step)} · grad norm ${formatNum(r.gradNorm, 3)}`;
-    case "sample": {
-      const samples = r.results.reduce((n, row) => n + row.samples.length, 0);
-      const sampled = op.usage.sampledTokens;
-      return sampled !== undefined && sampled > 0
-        ? `${formatCount(samples)} sample${samples === 1 ? "" : "s"} · ${formatTokens(sampled)} sampled tokens`
-        : `${formatCount(samples)} sample${samples === 1 ? "" : "s"}`;
-    }
-    case "save_state":
-      return `checkpoint ${r.checkpoint.id} (step ${formatCount(r.checkpoint.step)})`;
-    case "export":
-      return `artifact ${r.artifact.id}`;
-    case "render":
-      return `${formatCount(r.data.length)} rendered datum${r.data.length === 1 ? "" : "s"}`;
-    case "snapshot":
-      return `snapshot @${formatCount(r.snapshot.seq)} (step ${formatCount(r.snapshot.step)})`;
-  }
-};
 
 /** Subtitle beneath the trainer status badge in unified run lists. */
 export const trainerStatusNote = (
@@ -229,131 +167,6 @@ export const parseCustomTtl = (
     };
   }
   return { ok: true, seconds: n };
-};
-
-export type TrainerActivityTone =
-  "neutral" | "red" | "amber" | "blue" | "green";
-
-export interface TrainerActivity {
-  label: string;
-  detail: string;
-  tone: TrainerActivityTone;
-  live: boolean;
-}
-
-export const trainerActivity = (
-  t: Pick<
-    Trainer,
-    | "status"
-    | "step"
-    | "totalSteps"
-    | "pendingOps"
-    | "sampleQueue"
-    | "closing"
-    | "queueMessage"
-    | "error"
-    | "model"
-  >,
-  ops: readonly TrainerOp[] = [],
-): TrainerActivity => {
-  const stepLabel = t.totalSteps
-    ? `step ${formatCount(t.step)} / ${formatCount(t.totalSteps)}`
-    : `step ${formatCount(t.step)}`;
-
-  if (t.status === "closed") {
-    return {
-      label: "Closed",
-      detail: `Final state saved at ${stepLabel}; GPU released`,
-      tone: "neutral",
-      live: false,
-    };
-  }
-  if (t.status === "failed") {
-    return {
-      label: "Failed",
-      detail: t.error ?? `Failed at ${stepLabel}`,
-      tone: "red",
-      live: false,
-    };
-  }
-  if (t.status === "parked") {
-    return {
-      label: "Paused",
-      detail: `${TRAINER_PAUSED_TOOLTIP} · ${stepLabel}`,
-      tone: "amber",
-      live: false,
-    };
-  }
-  if (t.status === "queued") {
-    return {
-      label: "Queued",
-      detail: t.queueMessage ?? "Waiting for a GPU worker",
-      tone: "amber",
-      live: true,
-    };
-  }
-  if (t.status === "loading") {
-    return {
-      label: "Loading model",
-      detail: `Loading ${t.model} and the LoRA weights`,
-      tone: "blue",
-      live: true,
-    };
-  }
-  if (t.closing) {
-    return {
-      label: "Closing",
-      detail: "Draining submitted ops and saving the final state",
-      tone: "amber",
-      live: true,
-    };
-  }
-
-  const countOps = (status: TrainerOp["status"]) =>
-    ops.filter((o) => o.type === "sample" && o.status === status).length;
-  const running = Math.max(t.sampleQueue?.running ?? 0, countOps("running"));
-  const queued = Math.max(t.sampleQueue?.queued ?? 0, countOps("queued"));
-  const pendingTrain =
-    t.pendingOps > 0
-      ? ` · ${formatCount(t.pendingOps)} train op${t.pendingOps === 1 ? "" : "s"} pending`
-      : "";
-
-  if (running > 0 || queued > 0) {
-    return {
-      label: `Sampling · ${formatCount(running)} running, ${formatCount(queued)} queued`,
-      detail: `${stepLabel}${pendingTrain}`,
-      tone: "blue",
-      live: true,
-    };
-  }
-
-  const activeTrainOp = ops.find(
-    (o) =>
-      o.status === "running" &&
-      (o.type === "forward_backward" ||
-        o.type === "optim_step" ||
-        o.type === "forward"),
-  );
-
-  if (activeTrainOp || t.pendingOps > 0 || t.step > 0) {
-    return {
-      label: `Training · ${stepLabel}`,
-      detail: activeTrainOp
-        ? `Running ${activeTrainOp.type}${pendingTrain}`
-        : t.pendingOps > 0
-          ? `${formatCount(t.pendingOps)} train op${t.pendingOps === 1 ? "" : "s"} queued`
-          : "On a GPU, ready for the next op",
-      tone: "blue",
-      live: true,
-    };
-  }
-
-  return {
-    label: "Ready",
-    detail: "On a GPU, waiting for the first op",
-    tone: "green",
-    live: true,
-  };
 };
 
 export interface TrainerMetricSeries {

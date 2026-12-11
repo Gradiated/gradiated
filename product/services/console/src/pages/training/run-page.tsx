@@ -13,16 +13,16 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
-import {
-  ArtifactCard,
-  isDeployableArtifact,
-} from "@/components/training/artifact-card";
 import { CheckpointsTable } from "@/components/training/checkpoints-table";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { DeployDialog } from "@/components/training/deploy-dialog";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { ModelRunView } from "@/components/training/model-run-view";
-import { EvalChart, LossChart } from "@/components/training/run-charts";
+import {
+  EvalChart,
+  LossChart,
+  StepCharts,
+} from "@/components/training/run-charts";
 import {
   DeployRunDialog,
   DownloadRunArtifactDialog,
@@ -33,6 +33,8 @@ import { RunStatusBadge } from "@/components/training/status-badge";
 import {
   BackLink,
   DetailList,
+  HeaderMeta,
+  HeaderMetaItem,
   SectionCard,
   Stat,
   StatGrid,
@@ -64,7 +66,12 @@ import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
-import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
+import {
+  canResumeRun,
+  DEPLOYABLE_FORMATS,
+  isTerminalRun,
+  RECIPE_LABEL,
+} from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
@@ -145,13 +152,6 @@ const LiveIndicator = ({
     </span>
   ) : null;
 
-const Meta = ({ label, children }: { label: string; children: ReactNode }) => (
-  <span className="inline-flex items-center gap-1.5 px-4 leading-4 first:pl-0 last:pr-0">
-    <span>{label}</span>
-    {children}
-  </span>
-);
-
 const RunDetail = ({ run }: { run: Run }) => {
   const { selectedOrganization } = useProductContext();
   const stream = useRunEvents(run.id);
@@ -224,15 +224,15 @@ const RunDetail = ({ run }: { run: Run }) => {
       badge={<RunStatusBadge status={run.status} />}
       back={back}
       description={
-        <span className="flex flex-wrap items-center gap-y-1.5 divide-x divide-border">
-          <Meta label="Base model">
+        <HeaderMeta>
+          <HeaderMetaItem label="Base model">
             <ModelLabel
               id={runModelId(run)}
               className="text-foreground"
               iconClassName="size-3.5"
             />
-          </Meta>
-          <Meta label="Dataset">
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Dataset">
             <Link
               to="/training/datasets/$datasetName"
               params={{ datasetName: run.datasetName }}
@@ -240,13 +240,13 @@ const RunDetail = ({ run }: { run: Run }) => {
             >
               {run.datasetName} v{run.datasetVersion}
             </Link>
-          </Meta>
-          <Meta label="Created">
+          </HeaderMetaItem>
+          <HeaderMetaItem label="Created">
             <span className="text-foreground">
               <Timestamp value={run.createdAt} relative="always" />
             </span>
-          </Meta>
-        </span>
+          </HeaderMetaItem>
+        </HeaderMeta>
       }
       actions={
         <div className="flex flex-wrap items-center justify-end gap-2">
@@ -286,7 +286,9 @@ const RunDetail = ({ run }: { run: Run }) => {
                   )}
                   Download
                 </Button>
-                {canDeploy && isDeployableArtifact(artifact.data) ? (
+                {canDeploy &&
+                artifact.data.format &&
+                DEPLOYABLE_FORMATS.has(artifact.data.format) ? (
                   <Button onClick={() => setDialog("deploy")}>
                     <Rocket />
                     Deploy
@@ -336,6 +338,28 @@ const RunDetail = ({ run }: { run: Run }) => {
     >
       <div className="space-y-5">
         {shape && run.status === "completed" ? null : <RunProgress run={run} />}
+        {run.artifactId && artifact.isError ? (
+          <div
+            role="alert"
+            className="flex items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3 text-sm text-muted-foreground"
+          >
+            <span>
+              Could not load this run&apos;s artifact, so Download and Deploy
+              are unavailable.
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={artifact.isFetching}
+              onClick={() => void artifact.refetch()}
+            >
+              <RefreshCw
+                className={artifact.isFetching ? "animate-spin" : ""}
+              />
+              Retry
+            </Button>
+          </div>
+        ) : null}
         {resume.data?.resumed === false &&
         resume.data.run.attempt === run.attempt &&
         run.status === "cancelled" &&
@@ -410,6 +434,7 @@ const RunDetail = ({ run }: { run: Run }) => {
               <LossChart events={stream.events} />
               <EvalChart events={stream.events} />
             </div>
+            <StepCharts events={stream.events} />
 
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
               <div className="min-w-0 space-y-5">
@@ -417,12 +442,6 @@ const RunDetail = ({ run }: { run: Run }) => {
                   kind={run.recipeKind}
                   report={run.evalReport}
                   checkpointEvals={run.checkpointEvals}
-                />
-                <ArtifactCard
-                  artifact={artifact.data}
-                  loading={Boolean(run.artifactId) && artifact.isPending}
-                  failed={Boolean(run.artifactId) && artifact.isError}
-                  canDeploy={canDeploy}
                 />
                 <CheckpointsTable
                   checkpoints={checkpoints.data ?? []}

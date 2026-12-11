@@ -1,4 +1,4 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import {
   AlertTriangle,
   FlaskConical,
@@ -38,8 +38,6 @@ import { RECIPE_LABEL } from "@/lib/grad/labels";
 import { runModelId } from "@/lib/grad/run-report";
 import {
   mergePaginatedUnifiedRuns,
-  parseRunsSearch,
-  type RunsKindFilter,
   type UnifiedRunItem,
 } from "@/lib/grad/runs-unified";
 import { cn } from "@/lib/utils";
@@ -60,11 +58,6 @@ export const RunsPage = () => {
 
 const RunsPageBody = () => {
   const navigate = useNavigate();
-  /* Every run, managed and interactive, with the Type column telling them
-     apart. There's no filter control, but links that ask for one kind
-     (such as /training/trainers, for interactive runs) still get it. */
-  const kind: RunsKindFilter =
-    parseRunsSearch(useSearch({ strict: false })).kind ?? "all";
   const [newRunOpen, setNewRunOpen] = useState(false);
 
   const runs = useRuns();
@@ -84,19 +77,16 @@ const RunsPageBody = () => {
       mergePaginatedUnifiedRuns({
         runs: managedRows,
         trainers: trainerRows,
-        kind,
         runsHasNextPage: Boolean(runs.hasNextPage),
         trainersHasNextPage: Boolean(trainers.hasNextPage),
       }),
-    [managedRows, trainerRows, kind, runs.hasNextPage, trainers.hasNextPage],
+    [managedRows, trainerRows, runs.hasNextPage, trainers.hasNextPage],
   );
   const { items, heldBackCount, advanceFeeds } = merged;
 
-  const loading =
-    (kind !== "interactive" && runs.isPending) ||
-    (kind !== "managed" && trainers.isPending);
-  const managedFailed = kind !== "interactive" && runs.isError;
-  const interactiveFailed = kind !== "managed" && trainers.isError;
+  const loading = runs.isPending || trainers.isPending;
+  const managedFailed = runs.isError;
+  const interactiveFailed = trainers.isError;
   const hasMore =
     advanceFeeds.runs || advanceFeeds.trainers || heldBackCount > 0;
   const loadingMore = runs.isFetchingNextPage || trainers.isFetchingNextPage;
@@ -114,27 +104,11 @@ const RunsPageBody = () => {
     <ConsolePage
       page="training"
       title="Runs"
-      description={
-        kind === "all" ? (
-          "Every training run in this workspace, managed and interactive, with the newest first."
-        ) : (
-          <>
-            Only {kind} runs in this workspace, with the newest first.{" "}
-            <Link
-              className="underline underline-offset-4"
-              to="/training/runs"
-              search={{}}
-            >
-              Show every run
-            </Link>
-          </>
-        )
-      }
+      description="Every training run in this workspace, managed and interactive, with the newest first."
       actions={<NewRunButton onClick={() => setNewRunOpen(true)} />}
     >
       <div className="space-y-4">
         <RunsFeedContent
-          kind={kind}
           items={items}
           loading={loading}
           managedFailed={managedFailed}
@@ -161,7 +135,6 @@ const RunsPageBody = () => {
 };
 
 export interface RunsFeedContentProps {
-  kind: RunsKindFilter;
   items: readonly UnifiedRunItem[];
   loading: boolean;
   managedFailed: boolean;
@@ -211,7 +184,6 @@ export const RunsPartialFailureBanner = ({
 );
 
 export const RunsFeedContent = ({
-  kind,
   items,
   loading,
   managedFailed,
@@ -224,10 +196,7 @@ export const RunsFeedContent = ({
   onLoadMore,
   onNewRun,
 }: RunsFeedContentProps) => {
-  const allFailed =
-    (kind === "all" && managedFailed && interactiveFailed) ||
-    (kind === "managed" && managedFailed) ||
-    (kind === "interactive" && interactiveFailed);
+  const allFailed = managedFailed && interactiveFailed;
   const partialFailed = !allFailed && (managedFailed || interactiveFailed);
 
   const retryFailed = () => {
@@ -238,13 +207,7 @@ export const RunsFeedContent = ({
   if (allFailed) {
     return (
       <LoadFailed
-        subject={
-          kind === "managed"
-            ? "managed runs"
-            : kind === "interactive"
-              ? "interactive runs"
-              : "training runs"
-        }
+        subject="training runs"
         retrying={retrying}
         onRetry={retryFailed}
         className="rounded-xl border bg-card"
@@ -279,29 +242,13 @@ export const RunsFeedContent = ({
     return (
       <EmptyState
         icon={<FlaskConical />}
-        title={
-          kind === "interactive"
-            ? "No interactive runs yet"
-            : kind === "managed"
-              ? "No managed runs yet"
-              : "No runs yet"
-        }
-        description={
-          kind === "interactive"
-            ? "Start an interactive training loop with client.trainers.create(...) in the Python SDK."
-            : "Launch a managed run with grad runs create or open an interactive loop with the Python SDK."
-        }
+        title="No runs yet"
+        description="Launch a managed run with grad runs create or open an interactive loop with the Python SDK."
         action={
-          kind === "interactive" ? (
-            onNewRun ? (
-              <NewRunButton onClick={onNewRun} />
-            ) : undefined
-          ) : (
-            <div className="flex flex-wrap justify-center gap-2">
-              <QuickstartButton />
-              {onNewRun ? <NewRunButton onClick={onNewRun} /> : null}
-            </div>
-          )
+          <div className="flex flex-wrap justify-center gap-2">
+            <QuickstartButton />
+            {onNewRun ? <NewRunButton onClick={onNewRun} /> : null}
+          </div>
         }
       />
     );

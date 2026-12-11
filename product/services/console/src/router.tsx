@@ -14,7 +14,6 @@ import { BillingPage } from "@/pages/billing-page";
 import { parseLoginSearch } from "@/lib/login-search";
 import { parseOnboardingSearch } from "@/lib/engineer-onboarding";
 import { parseNewRunSearch } from "@/lib/grad/paper-repro";
-import { parseRunsSearch } from "@/lib/grad/runs-unified";
 import { LoginPage } from "@/pages/login-page";
 import { OnboardingPage } from "@/pages/onboarding-page";
 
@@ -214,7 +213,6 @@ const quickstartRoute = createRoute({
 const trainingRunsRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/runs",
-  validateSearch: parseRunsSearch,
   component: lazyRouteComponent(
     () => import("@/pages/training/runs-page"),
     "RunsPage",
@@ -244,10 +242,7 @@ const trainingTrainersRedirectRoute = createRoute({
   getParentRoute: () => trainingRoute,
   path: "/training/trainers",
   beforeLoad: () => {
-    throw redirect({
-      to: "/training/runs",
-      search: { kind: "interactive" },
-    });
+    throw redirect({ to: "/training/runs" });
   },
 });
 

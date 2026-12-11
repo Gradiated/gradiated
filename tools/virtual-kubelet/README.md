@@ -527,9 +527,13 @@ when all of these hold:
 - The bundle directory, if it is still there, verifies. The agent doesn't
   download a digest whose directory already exists, so a corrupt one would fail
   again. The script runs the launcher's own `verified()` on it and refuses on
-  `False`: the directory needs replacing, and model workers may still run code
-  from it. A missing directory is fine, because the launcher's cleanup can
-  remove unused bundles and the agent downloads a missing digest again.
+  `False`. A missing directory is fine, because the launcher's cleanup can
+  remove unused bundles and the agent downloads a missing digest again. So to
+  replace a corrupt directory, first check that no process runs code from it:
+  `grep -l "/var/lib/gradiated-kubelet/[h]ost/<digest>/" /proc/[0-9]*/cmdline`
+  must print nothing, or drain those workers first. Then move it aside with
+  `mv /var/lib/gradiated-kubelet/host/<digest> /var/lib/gradiated-kubelet/host/<digest>.corrupt`
+  and run the script again.
 - No bundle update is in flight: `trial` in `status.json` is empty and there is
   no `pending` request. A launcher stopped mid-trial rolls that trial back on
   its next start and marks it `failed`.
@@ -540,21 +544,26 @@ don't do the steps by hand. The script stops `gradiated-host` so it can't
 restart the launcher, stops the launcher cleanly so its next start doesn't roll
 back again, and clears `failed` and `error` with the launcher's own `write()`.
 It refuses to start unless `launcher_pid` is the running `supervise.py` (its
-start time matches `launcher_birth`) and its parent is `gradiated-host`. It
-holds a lock of its own so two runs can't overlap, and checks for a `pending`
-request under `config.lock`, which the agent holds to write one, before it
-stops the launcher. If a step fails or the session drops, it stops without
-clearing `failed` and resumes `gradiated-host`. A detached watchdog resumes
-`gradiated-host` after 90 seconds even if the script is killed outright; send
-it `kill -CONT` by hand if both fail. While `gradiated-host` is stopped it
-supervises nothing (launcher, control bridge, Tailscale), so this takes seconds,
-not minutes. The script waits for the launcher process to exit, which leaves it
-a zombie until `gradiated-host` resumes. Only then does it check that the
+start time matches `launcher_birth`) and its parent is `gradiated-host`, and
+checks that again once `gradiated-host` is stopped. It holds a lock of its own
+so two runs can't overlap. It checks for a `pending` request under
+`config.lock`, which the agent holds to write one, and keeps holding it while
+the launcher stops. The launcher also takes `config.lock` once a second, so the
+script lets go after 20 seconds rather than wait on a launcher that is waiting
+on it. If a step fails or the session drops, it stops without clearing `failed`
+and resumes `gradiated-host`. A detached watchdog, which the script waits to
+start before stopping anything, resumes `gradiated-host` after 120 seconds even
+if the script is killed outright. The script doesn't write after 90 seconds, so
+the watchdog never resumes `gradiated-host` under a write. Send `kill -CONT` by
+hand if both fail. While `gradiated-host` is stopped it supervises nothing
+(launcher, control bridge, Tailscale), so this usually takes seconds and at most
+about a minute. The script waits for the launcher process to exit, which leaves
+it a zombie until `gradiated-host` resumes. Only then does it check that the
 launcher's last write left `running` and `trial` empty and `failed` and `error`
 unchanged. `running` alone isn't proof, because it is already empty while the
-host runs the recovery agent. If the launcher couldn't save that last write,
-the script stops, and the launcher's next start rolls back whatever it was
-running.
+host runs the recovery agent. If the launcher left either set, or couldn't save
+that last write, the script stops, and the launcher's next start rolls back
+whatever it was running.
 
 ```sh
 bash -s <pinned-digest> <<'EOF'
@@ -594,32 +603,44 @@ host=$(proc 2)
 [ "$host" != 1 ] && tr '\0' ' ' < "/proc/$host/cmdline" | grep -q 'gradiated-host start' ||
   abort "launcher $launcher's parent is not gradiated-host"
 [ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] || abort "a bundle update is in flight"
-setsid sh -c 'sleep 90; kill -CONT "$1"' watchdog "$host" < /dev/null > /dev/null 2>&1 &
-watchdog=$!
-trap 'kill -CONT "$host"; kill "$watchdog" 2> /dev/null || true' EXIT
+ready=$(mktemp -d)
+setsid sh -c 'echo $$ > "$2/pid"; sleep 120; kill -CONT "$1"' watchdog "$host" "$ready" \
+  < /dev/null > /dev/null 2>&1 9>&- &
+for _ in $(seq 50); do [ -s "$ready/pid" ] && break; sleep 0.1; done
+watchdog=$(cat "$ready/pid" 2> /dev/null || true)
+rm -rf "$ready"
+[ -n "$watchdog" ] || abort "the watchdog did not start"
+start=$SECONDS
+trap 'kill -CONT "$host"; kill -- "-$watchdog" 2> /dev/null || true' EXIT
 trap 'exit 1' HUP INT TERM PIPE
 kill -STOP "$host"
+! exited && [ "$(field launcher_pid)" = "$launcher" ] && [ "$(proc 20)" = "$birth" ] &&
+  [ "$(proc 2)" = "$host" ] || abort "the launcher changed before gradiated-host stopped"
 exec 8< "${host_dir%/*}/config.lock"
 flock -w 10 8 || abort "config.lock stayed busy"
 [ ! -e "$host_dir/pending" ] && [ -z "$(field trial)" ] || abort "a bundle update is in flight"
 kill -TERM "$launcher"
+for _ in $(seq 20); do exited && break; sleep 1; done
 exec 8<&-
-for _ in $(seq 30); do exited && break; sleep 1; done
+for _ in $(seq 25); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
 [ -z "$(field running)" ] && [ -z "$(field trial)" ] ||
   abort "launcher did not save a clean stop, so its next start rolls back what it ran"
-python3 -I -B - "$status" "$digest" "$unclean" <<'PY'
+[ $((SECONDS - start)) -lt 90 ] || abort "too close to the watchdog to write"
+timeout -s KILL 15 python3 -I -B - "$status" "$digest" "$unclean" "$launcher" <<'PY' ||
 import sys
 from pathlib import Path
 sys.path.insert(0, '/opt/gradiated/kubelet')
 import supervise
-path, digest, unclean = Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+path, digest, unclean, launcher = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4]
 state = supervise.read(path)
-if state.get('failed') != digest or state.get('error') != unclean:
-    sys.exit('failed or error changed while the launcher stopped; failed left as is')
+if (state.get('failed') != digest or state.get('error') != unclean or
+        str(state.get('launcher_pid')) != launcher):
+    sys.exit('status.json changed while the launcher stopped')
 state.update({'failed': '', 'error': ''})
 supervise.write(path, state)
 PY
+  abort "status.json was not cleared"
 echo "failed cleared; gradiated-host restarts the launcher within seconds"
 EOF
 ```

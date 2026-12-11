@@ -40,10 +40,16 @@ const tailscalePeerName = (rawUrl: string): string | null => {
  *   and before every container launch.
  * - Token and claim deadline are stored on persistent disk (/var/lib/grad,
  *   mode 0400, UID 10001) so a VM reboot does not break grad-trainer.service.
- * - Base model weights are cached on local NVMe/SSD (/var/cache/grad-models)
- *   and downloaded on-demand from HF/S3 if missing; never baked into the image.
- * - Job scratch lives in /var/tmp/grad-scratch and is wiped after every job
- *   via GRAD_MAX_JOBS=1 + --rm container + wrapper EXIT trap.
+ * - Base model weights and Triton's compiled GPU kernel cache (fla-core
+ *   Gated DeltaNet kernels for Qwen3.5+) are cached on local NVMe/SSD
+ *   (/var/cache/grad-models) and populated on-demand if missing; never baked
+ *   with customer data. grad-trainer executes only Gradiated's pinned trainer
+ *   code on catalog models (never untrusted tenant code). Persisting
+ *   TRITON_CACHE_DIR here avoids ~2 min cold fla-core kernel recompilation on
+ *   every GRAD_MAX_JOBS=1 container restart for Qwen3.5+.
+ * - Customer job scratch (datasets, checkpoints, temp files) lives in
+ *   /var/tmp/grad-scratch and is wiped after every job via GRAD_MAX_JOBS=1 +
+ *   --rm container + wrapper EXIT trap.
  */
 export const renderCloudInit = (input: CloudInitInput): string => {
   const kinds = input.workerKinds.join(",");
@@ -148,7 +154,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "systemctl enable --now docker",
     'if [ "$NEED_DOCKER_RESTART" = "1" ]; then systemctl restart docker; fi',
     "",
-    "# 5. Prepare local NVMe/SSD base-model cache (preserve pre-warmed weights if present)",
+    "# 5. Prepare local NVMe/SSD base-model and Triton kernel cache (preserve pre-warmed weights if present)",
     "install -d -m 0755 /var/cache/grad-models",
     'if [ -z "$(ls -A /var/cache/grad-models 2>/dev/null)" ]; then',
     '  NVME_DEV=$(lsblk -dpno NAME,TYPE,MOUNTPOINT | awk \'$2=="disk" && $3=="" && $1 ~ /nvme/ {print $1; exit}\' || true)',
@@ -199,6 +205,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "  -e GRAD_MAX_JOBS=1 \\",
     "  -e GRAD_WORKDIR=/var/tmp/grad-scratch \\",
     "  -e HF_HOME=/var/cache/grad-models \\",
+    "  -e TRITON_CACHE_DIR=/var/cache/grad-models/triton \\",
     "  -e TMPDIR=/var/tmp/grad-scratch \\",
     '  "${HF_ARGS[@]}" \\',
     ...(input.modelsMirror

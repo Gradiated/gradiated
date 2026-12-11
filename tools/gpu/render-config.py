@@ -611,11 +611,9 @@ def render(retire=()):
     pins = json.loads((GPU / 'pins.json').read_text())
     validate_pins(pins)
     validate_bundles(runtimes, pins['hostBundle']['baseId'])
-    # Controllers now read hosts from GpuHost objects. The list stays for the
-    # controller image running before the release that reads them; removing it
-    # in the same change would crash that controller before its successor starts.
-    encoded = json.dumps({'namespace': 'gpu-inference', 'hosts': hosts, 'runtimes': runtimes},
-                         separators=(',', ':'))
+    # The controller reads its hosts from GpuHost objects, so adding or removing
+    # one must not roll it; only a new runtime catalogue does.
+    encoded = json.dumps({'namespace': 'gpu-inference', 'runtimes': runtimes}, separators=(',', ':'))
     controller[0]['data']['hosts.json'] = encoded + '\n'
     controller[1]['spec']['template']['metadata']['annotations']['gradiated.com/host-inventory'] = hashlib.sha256(encoded.encode()).hexdigest()
     rbac = list(yaml.safe_load_all((GPU / 'rbac.yaml').read_text()))

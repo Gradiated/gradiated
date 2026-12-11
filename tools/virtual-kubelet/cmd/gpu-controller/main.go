@@ -400,8 +400,8 @@ func nodeLabels(h host) map[string]string {
 }
 
 // runHost drives h's virtual node until ctx ends or a controller fails. It
-// returns only once everything it started has ended, so the next runHost for
-// the same host never overlaps it.
+// returns only once its controllers and informers have ended, so the next
+// runHost for the same host never overlaps it.
 func runHost(ctx context.Context, client kubernetes.Interface, namespace string, h host, fence *hostFence) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
@@ -480,53 +480,37 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 // driveHost claims h for this leader and runs its virtual node until ctx ends.
 // lost is called once another controller holds the lease.
 func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, registry *hostRegistry, lost func()) {
-	var fence *hostFence
-	for ctx.Err() == nil {
-		if fence == nil {
-			epoch, err := claimHost(ctx, client, namespace, identity, lease, term, h)
-			if err != nil {
-				if ctx.Err() != nil {
-					// The host left the fleet or the lease ended mid-claim.
-					return
-				}
-				if errors.Is(err, errLeadershipChanged) {
-					lost()
-					return
-				}
-				log.Printf("host %s claim failed: %v", h.InstanceID, err)
-				select {
-				case <-ctx.Done():
-					return
-				case <-time.After(5 * time.Second):
-					continue
-				}
-			}
-			fence = leaderFence(client, namespace, identity, lease, term, h, epoch, func() {
-				// claimHostBelow also reports a lost lease when ctx ends, as
-				// when this host leaves the fleet.
-				if ctx.Err() == nil {
-					lost()
-				}
-			})
+	pause := func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
 		}
-		p := &provider{host: h, fence: fence, client: client.CoreV1()}
-		registry.register(p)
-		hostContext, stopHost := context.WithCancel(ctx)
-		err := runHost(hostContext, client, namespace, h, fence)
-		stopHost()
+	}
+	var fence *hostFence
+	for fence == nil {
+		epoch, err := claimHost(ctx, client, namespace, identity, lease, term, h)
 		if ctx.Err() != nil {
-			registry.unregister(p)
+			return
+		}
+		if errors.Is(err, errLeadershipChanged) {
+			lost()
 			return
 		}
 		if err != nil {
+			log.Printf("host %s claim failed: %v", h.InstanceID, err)
+			pause()
+			continue
+		}
+		fence = leaderFence(client, namespace, identity, lease, term, h, epoch, lost)
+	}
+	p := &provider{host: h, fence: fence, client: client.CoreV1()}
+	registry.register(p)
+	defer registry.unregister(p)
+	for ctx.Err() == nil {
+		if err := runHost(ctx, client, namespace, h, fence); err != nil {
 			log.Printf("host %s controller failed: %v", h.InstanceID, err)
 		}
-		select {
-		case <-ctx.Done():
-			registry.unregister(p)
-			return
-		case <-time.After(5 * time.Second):
-		}
+		pause()
 	}
 }
 

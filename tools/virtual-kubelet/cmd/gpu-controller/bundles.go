@@ -81,6 +81,13 @@ func (h *hostRegistry) unregister(p *provider) {
 	}
 }
 
+// holds reports whether p still drives its host.
+func (h *hostRegistry) holds(p *provider) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.providers[p.host.InstanceID] == p
+}
+
 func (h *hostRegistry) snapshot() []*provider {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -110,7 +117,7 @@ func configureHosts(ctx context.Context, objects dynamic.Interface, registry *ho
 	defer ticker.Stop()
 	for {
 		for _, p := range registry.snapshot() {
-			if len(p.host.Runtimes) == 0 {
+			if len(p.host.Runtimes) == 0 || !registry.holds(p) {
 				continue
 			}
 			request, cancel := context.WithTimeout(ctx, 30*time.Second)

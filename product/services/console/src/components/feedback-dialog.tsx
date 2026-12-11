@@ -23,6 +23,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { errorMessage } from "@/lib/errors";
 import {
   FEEDBACK_EMAIL,
+  FEEDBACK_UNCONFIRMED,
   feedbackMailto,
   MAX_FEEDBACK_LENGTH,
   sendFeedback,
@@ -60,7 +61,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     const close = () => {
       if (sending) return;
 
-      form.clearErrors();
+      form.reset();
       hide();
     };
 
@@ -68,8 +69,14 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
       try {
         await sendFeedback(message, user);
       } catch (error) {
-        console.error("feedback_failed", errorMessage(error, "unknown"));
-        form.setError("root", { message: "Your feedback was not sent." });
+        const reason = errorMessage(error, "unknown");
+        console.error("feedback_failed", reason);
+        form.setError("root", {
+          message:
+            reason === FEEDBACK_UNCONFIRMED
+              ? "We could not confirm your feedback was sent. It may still arrive. To be sure, email"
+              : "Your feedback was not sent. Try again, or email",
+        });
         return false;
       }
 
@@ -125,7 +132,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
             </Field>
             {form.formState.errors.root?.message ? (
               <FieldError>
-                {form.formState.errors.root.message} Try again, or email{" "}
+                {form.formState.errors.root.message}{" "}
                 <a
                   className="underline"
                   href={`mailto:${FEEDBACK_EMAIL}`}

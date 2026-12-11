@@ -4,6 +4,8 @@ import { posthog, posthogKey } from "./posthog";
 
 export const FEEDBACK_EMAIL = "team@gradiated.com";
 export const MAX_FEEDBACK_LENGTH = 5000;
+// The request cannot be cancelled, so a timed-out send may still arrive.
+export const FEEDBACK_UNCONFIRMED = "timeout";
 
 const LOAD_TIMEOUT_MS = 5000;
 const LOAD_POLL_MS = 200;
@@ -47,6 +49,19 @@ const unavailableReason = async () => {
   }
 };
 
+const withTimeout = <Result>(work: () => Promise<Result>) =>
+  new Promise<Result>((resolve, reject) => {
+    const timer = setTimeout(
+      () => reject(new Error(FEEDBACK_UNCONFIRMED)),
+      SEND_TIMEOUT_MS,
+    );
+
+    void Promise.resolve()
+      .then(work)
+      .then(resolve, reject)
+      .finally(() => clearTimeout(timer));
+  });
+
 export const sendFeedback = async (
   message: string,
   user: { name: string; email: string },
@@ -56,20 +71,14 @@ export const sendFeedback = async (
   const reason = await unavailableReason();
   if (reason) throw new Error(reason);
 
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error("timeout")), SEND_TIMEOUT_MS);
-  });
-
   // Each submission opens its own ticket instead of extending the last one.
-  const sent = await Promise.race([
+  const sent = await withTimeout(() =>
     posthog.conversations.sendMessage(
       message,
       { name: user.name, email: user.email },
       true,
     ),
-    timeout,
-  ]).finally(() => clearTimeout(timer));
+  );
 
   if (!sent) throw new Error("not_loaded");
 

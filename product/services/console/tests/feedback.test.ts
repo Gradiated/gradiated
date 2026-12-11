@@ -98,6 +98,17 @@ describe("sendFeedback", () => {
     await failed;
   });
 
+  it("leaves no pending timeout when the SDK throws", async () => {
+    vi.useFakeTimers();
+    conversations.sendMessage.mockImplementation(() => {
+      throw new Error("broken");
+    });
+    const { sendFeedback } = await load("phc_test");
+
+    await expect(sendFeedback("Hello", USER)).rejects.toThrow("broken");
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
   it("fails when the SDK drops the message", async () => {
     conversations.sendMessage.mockResolvedValue(null);
     const { sendFeedback } = await load("phc_test");

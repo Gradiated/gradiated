@@ -58,12 +58,6 @@ jobs:
         with:
           go-version-file: tools/virtual-kubelet/go.mod
           cache-dependency-path: tools/virtual-kubelet/go.sum
-      - name: Check the builder image uses the go.mod Go version
-        working-directory: tools/virtual-kubelet
-        run: |
-          version=$(awk '$1 == "go" { print $2 }' go.mod)
-          [ -n "$version" ] && grep -qF "FROM golang:$version-" Dockerfile ||
-            { echo "Dockerfile's golang image doesn't match go $version in go.mod" >&2; exit 1; }
       - run: go test -race ./... && go vet ./...
         working-directory: tools/virtual-kubelet
       - name: Check reachable Go vulnerabilities
@@ -84,7 +78,16 @@ jobs:
       - run: python3 product/inference/gpu/download_runtime_test.py
       - run: python3 -m unittest discover -s product/inference/host/tests -p 'test_*.py'
       - run: test -z "$(gofmt -l tools/virtual-kubelet/cmd/gpu-controller/*.go)"
-      - run: docker build tools/virtual-kubelet
+      - run: docker build -t gpu-controller:ci tools/virtual-kubelet
+      - name: Check the image builds with the Go that CI tests with
+        run: |
+          container=$(docker create gpu-controller:ci)
+          docker cp "$container:/gpu-controller" "$RUNNER_TEMP/gpu-controller"
+          docker rm "$container" > /dev/null
+          built=$(go version "$RUNNER_TEMP/gpu-controller" | awk '{ print $2 }')
+          tested=$(go env GOVERSION)
+          [ "$built" = "$tested" ] ||
+            { echo "The image builds with $built but CI tests with $tested" >&2; exit 1; }
 
   image:
     name: GPU base image

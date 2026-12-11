@@ -126,8 +126,8 @@ Use Go 1.26.12: `go.mod` requires it, and CI reads the version from there.
 with `GOTOOLCHAIN=auto`, which downloads 1.26.12 itself. Some Go installs
 default to `GOTOOLCHAIN=local`; if `go env GOTOOLCHAIN` prints `local`, export
 `GOTOOLCHAIN=auto`. When you bump the version, change `go.mod` and the builder
-image in the `Dockerfile` together; CI fails if they differ. Run the local
-adapter checks with:
+image in the `Dockerfile` together; CI fails if the image builds with a
+different Go than it tests with. Run the local adapter checks with:
 
 ```sh
 cd tools/virtual-kubelet

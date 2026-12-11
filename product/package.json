@@ -35,7 +35,7 @@
     "smoke:capture": "tsx scripts/smoke-capture-local.mts"
   },
   "devDependencies": {
-    "@types/node": "^20.17.0",
+    "@types/node": "^26.6.11",
     "@types/pg": "^8.15.0",
     "@typesafe-ai/sdk": "0.6.0",
     "drizzle-kit": "0.31.10",

@@ -12,7 +12,7 @@ const entities = {
 };
 
 /* Loads a Sand to Thought script (`script.md?sand-article`) as its rendered
-   page and its contents. `complete` renders every scene, past the
+   page and its contents. `complete` serves every scene, past the
    publication's cut-off, as development and previews do. Shared by the site
    and its tests. */
 const sandArticlePlugin = ({ complete }) => ({
@@ -33,13 +33,19 @@ const sandArticlePlugin = ({ complete }) => ({
     const source = readFileSync(file, "utf8");
     const scenes = JSON.parse(readFileSync(manifest, "utf8"));
     const template = "<!--{{TITLE}}-->{{ARTICLE}}";
-    const html = renderPost(
-      source,
-      template,
-      scenes,
-      complete ? undefined : JSON.parse(readFileSync(publicationFile, "utf8")),
-      readReferences(file),
-    );
+    const sources = readReferences(file);
+    // Every scene renders first, published or not, so an error anywhere in
+    // the script fails the build; a published build then keeps its excerpt.
+    const everything = renderPost(source, template, scenes, undefined, sources);
+    const html = complete
+      ? everything
+      : renderPost(
+          source,
+          template,
+          scenes,
+          JSON.parse(readFileSync(publicationFile, "utf8")),
+          sources,
+        );
     const contents = Array.from(
       html.matchAll(/<section[^>]* id="([^"]+)">\s*<h2>([\s\S]*?)<\/h2>/g),
       ([, id, heading]) => ({

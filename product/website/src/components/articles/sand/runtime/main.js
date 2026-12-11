@@ -502,17 +502,18 @@ export const mountSandScenes = (host) => {
           const contents = Array.from(section.children);
           const first = contents[0].getBoundingClientRect();
           const last = contents[contents.length - 1].getBoundingClientRect();
+          const box = section.getBoundingClientRect();
           return {
             start: first.top + scrollY,
             end: last.bottom + scrollY,
+            center: box.top + scrollY + box.height / 2,
           };
         });
       };
       const update = () => {
-        const progress = SAND_PROGRESS.progressAt(
-          bounds,
-          scrollY + innerHeight * line,
-        );
+        const y = scrollY + innerHeight * line;
+        const progress = SAND_PROGRESS.progressAt(bounds, y);
+        state.active = SAND_PROGRESS.activeAt(bounds, y);
         if (reduced) state.progress = progress;
         else scrub(progress);
       };
@@ -609,7 +610,7 @@ export const mountSandScenes = (host) => {
 
     suspendedLoops.clear();
 
-    const idx = Math.round(p);
+    const idx = state.active ?? Math.round(p);
     if (idx !== activeIdx) {
       sections.forEach((s, i) => s.classList.toggle("is-active", i === idx));
       activeIdx = idx;

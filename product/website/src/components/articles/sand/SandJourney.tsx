@@ -105,8 +105,11 @@ export const SandJourney = ({
         </SectionFab>
         <div className="sand-main">
           <div id="sand-introduction">
-            {hero?.(
-              <ArticleOpening className="gr-prose" html={introduction} />,
+            {/* Without a hero (as in tests), the intro still shows. */}
+            {hero ? (
+              hero(<ArticleOpening className="gr-prose" html={introduction} />)
+            ) : (
+              <ArticleOpening className="gr-prose" html={introduction} />
             )}
           </div>
           <div className="post">

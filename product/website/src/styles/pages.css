@@ -6642,9 +6642,20 @@ a.gr-read-author-name:focus-visible {
   position: relative;
 }
 
+/* Drawn inside the cover, above its artwork: the side column clips anything
+   outside the cover, and the artwork would paint over an inset outline. */
 .gr-journey-hero .gr-read-cover:focus-visible {
-  outline: 2px solid var(--color-text);
-  outline-offset: 4px;
+  outline: none;
+}
+
+.gr-journey-hero .gr-read-cover:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border: 2px solid var(--color-text);
+  border-radius: inherit;
+  pointer-events: none;
 }
 
 /* Stacked, the intro follows the title, poster and author. */

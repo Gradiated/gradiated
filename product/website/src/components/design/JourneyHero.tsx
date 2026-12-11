@@ -18,8 +18,14 @@ export const JourneyHero = ({
   illustrationLabel?: string;
   intro?: ReactNode;
 }): ReactElement => (
+  // The title block comes first so keyboard focus meets the byline before
+  // the (focusable) cover; on desktop the grid places each column.
   <div className="gr-journey-hero">
     <div className="gr-read-grid">
+      <div className="gr-read-body">
+        <ReadingHead {...head} />
+        {intro ? <div className="gr-journey-intro">{intro}</div> : null}
+      </div>
       <aside className="gr-read-side">
         {art ? (
           <span
@@ -39,10 +45,6 @@ export const JourneyHero = ({
           </span>
         )}
       </aside>
-      <div className="gr-read-body">
-        <ReadingHead {...head} />
-        {intro ? <div className="gr-journey-intro">{intro}</div> : null}
-      </div>
     </div>
     <hr className="gr-journey-rule" />
   </div>

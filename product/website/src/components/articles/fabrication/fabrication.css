@@ -92,10 +92,6 @@
 .fab-main {
   min-width: 0;
 }
-/* The rail's "Introduction" lands with room above the hero. */
-#fab-introduction {
-  scroll-margin-top: calc(var(--nav-h) + var(--u));
-}
 .fab-kicker {
   display: flex;
   flex-direction: column;

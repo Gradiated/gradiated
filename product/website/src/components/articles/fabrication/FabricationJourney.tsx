@@ -482,10 +482,11 @@ export const FabricationJourney = ({
           ))}
         </SectionFab>
         <div className="fab-main">
-          {hero?.(
-            <div id="fab-introduction">
-              <ArticleOpening className="gr-prose" html={introduction} />
-            </div>,
+          {/* Without a hero (as in tests), the intro still shows. */}
+          {hero ? (
+            hero(<ArticleOpening className="gr-prose" html={introduction} />)
+          ) : (
+            <ArticleOpening className="gr-prose" html={introduction} />
           )}
 
           <div className="fab-body">

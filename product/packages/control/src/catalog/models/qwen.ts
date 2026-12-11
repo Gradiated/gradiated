@@ -39,7 +39,7 @@ const qwenModel = ({
       released_at,
       hugging_face_id: id,
       quantization: "bf16",
-      tokenizer: "Qwen3",
+      tokenizer: "Qwen",
       input_modalities: [
         {
           type: "text",
@@ -101,8 +101,8 @@ const qwenModel = ({
     },
   }) satisfies CatalogModelInput;
 
-// Qwen3.5 publishes no generation_config.json, so the runtime's sampling
-// defaults apply.
+// Qwen3.5 publishes no generation_config.json, so these are SGLang's own
+// sampling defaults.
 const qwen35Model = (
   id: string,
   description: string,

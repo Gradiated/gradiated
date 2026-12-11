@@ -67,8 +67,4 @@ export const legacyModels = [
   createDeepseekV41FlashModelConfiguration(),
 ];
 
-export {
-  createQwenSftModelConfiguration,
-  retiredTrainingOnlyModels,
-  trainingOnlyModels,
-} from "./training.js";
+export { retiredTrainingOnlyModels, trainingOnlyModels } from "./training.js";

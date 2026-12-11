@@ -60,9 +60,6 @@ export const createTrainingModelConfiguration = (
   );
 };
 
-export const createQwenSftModelConfiguration = () =>
-  createTrainingModelConfiguration(TRAINING_RECIPE.model);
-
 export const trainingOnlyModels = () =>
   TRAINING_ONLY_MODELS.map((model) =>
     createTrainingModelConfiguration(model.id),

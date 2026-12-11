@@ -57,6 +57,12 @@ def test_cache_key_ignores_intent_fields_but_not_writes():
     c = H.cache_key("t", "mcp__posthog__exec", {"command": "call execute-sql {}"}, ["wrote something"])
     d = H.cache_key("u", "mcp__posthog__exec", {"command": "call execute-sql {}"}, [])
     assert a == b and a != c and a != d
+    # the smoke's Opus and Sonnet spelled the same scratchpad search differently
+    e = H.cache_key("t", "mcp__posthog__exec", {"command": 'call scout-scratchpad-search {"query":"BUC-3984"}'}, [])
+    f = H.cache_key("t", "mcp__posthog__exec", {"command": 'call scout-scratchpad-search {"query": "BUC-3984"}', "context": "x"}, [])
+    g = H.cache_key("t", "Bash", {"command": "grep -rn foo  src | head -5"}, [])
+    h = H.cache_key("t", "Bash", {"command": " grep -rn foo src | head -5 "}, [])
+    assert e == f and g == h
 
 
 def test_extract_json_ported_behaviour():

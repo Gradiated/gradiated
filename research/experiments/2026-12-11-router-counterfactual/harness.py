@@ -169,9 +169,29 @@ def read_only(name: str, inp: dict) -> bool:
     return False
 
 
+EXEC_CALL_JSON = re.compile(r"^(call(?:\s+--\S+)*\s+\S+)\s+(\{.*\})\s*$", re.S)
+
+
+def normalize_command(name: str, cmd: str) -> str:
+    """Spelling-insensitive form of a command: an exec call's JSON payload re-serialised canonically,
+    then runs of whitespace collapsed, so `{"query":"x"}` and `{"query": "x"}` are one call."""
+    cmd = cmd.strip()
+    if name == "mcp__posthog__exec":
+        m = EXEC_CALL_JSON.match(cmd)
+        if m:
+            try:
+                cmd = m.group(1) + " " + canon(json.loads(m.group(2)))
+            except json.JSONDecodeError:
+                pass
+    return re.sub(r"\s+", " ", cmd)
+
+
 def cache_key(task_id: str, name: str, inp: dict, mutations: list[str]) -> str:
-    """Same tool, same arguments (minus free-text intent fields), same writes so far -> same answer."""
+    """Same tool, same arguments (minus free-text intent fields, spelling-normalised), same writes so far
+    -> same answer."""
     args = {k: v for k, v in inp.items() if k not in VOLATILE_ARGS} if isinstance(inp, dict) else inp
+    if isinstance(args, dict) and isinstance(args.get("command"), str):
+        args = dict(args, command=normalize_command(name, args["command"]))
     return sha(canon([task_id, name, args, sha(canon(mutations))]), 24)
 
 

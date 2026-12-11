@@ -39,6 +39,7 @@ def set_infra_root(infra_root):
 # spec.provider.name, and the field naming the host at that provider.
 PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId', 'nebius': 'nebiusInstanceId'}
 INDEPENDENT_MANAGEMENT_KEY = 'fleet.gradiated.com/independent-management-key'
+ELASTIC_HOST_KEYS = 'gpu-elastic-host-keys'
 
 
 # Field bounds are checked against the GpuHost CRD schema by
@@ -113,7 +114,7 @@ RESERVED = 'gradiated.com/reserved'
 PROMETHEUS = 'http://observability-kube-prometh-prometheus.observability.svc:9090'
 REPLICA_RULES = KUBE / 'workloads/observability/model-replica-rules.yaml'
 NAME = re.compile(r'[a-z](?:[a-z0-9-]*[a-z0-9])?')
-POOL_FIELDS = {'runtime', 'gpu', 'gpu_count', 'provider', 'reservation', 'spread', 'slots', 'max_replicas', 'mode', 'replicas',
+POOL_FIELDS = {'runtime', 'gpu', 'gpu_count', 'provider', 'reservation', 'elastic', 'spread', 'slots', 'max_replicas', 'mode', 'replicas',
                'utilization', 'hold_minutes',
                'progress_deadline_seconds', 'max_surge', 'max_unavailable', 'rolling_update', 'pause_before_promotion', 'labels', 'annotations'}
 SERVING_ANNOTATIONS = {'gradiated.com/model-id', 'gradiated.com/release',
@@ -192,13 +193,26 @@ def plan(models, runtimes, hosts):
             hold = pool.get('hold_minutes', HOLD_MINUTES)
             if not count(hold, 10) or hold > 120:
                 raise ValueError(f'Pool {name} hold_minutes must be an integer from 10 to 120')
-            if 'reservation' in pool and not reserved.get(pool['reservation']):
+            # An elastic pool runs on machines the serving autoscaler rents, from any
+            # provider. They are not in hosts.yaml; their reservation is the pool's.
+            elastic = pool.get('elastic', False)
+            if type(elastic) is not bool:
+                raise ValueError(f'Pool {name} elastic must be a boolean')
+            if elastic and ('reservation' not in pool or 'provider' in pool):
+                raise ValueError(f'Elastic pool {name} needs a reservation and takes no provider')
+            if elastic and (not NAME.fullmatch(str(pool['reservation'])) or pool['reservation'] in reserved):
+                raise ValueError(f'Elastic pool {name} needs a DNS label reservation no host in hosts.yaml has')
+            # Its pods choose hosts by GPU type, so an open host of that type would take them.
+            if elastic and any(host.get('gpu_product') == pool.get('gpu') and not any(
+                    taint['key'] == RESERVED for taint in host.get('extra_taints', [])) for host in hosts):
+                raise ValueError(f'Elastic pool {name} would also run on an unreserved {pool["gpu"]} host in hosts.yaml')
+            if not elastic and 'reservation' in pool and not reserved.get(pool['reservation']):
                 raise ValueError(f'Pool {name} needs a host in hosts.yaml reserved for {pool["reservation"]!r}')
             # The hosts a pool runs on: RunPod unless it names another provider.
             provider = pool.get('provider', 'runpod')
             if provider not in PROVIDERS:
                 raise ValueError(f'Pool {name} provider must be one of {sorted(PROVIDERS)}')
-            if 'reservation' in pool and any(providers[host] != provider for host in reserved[pool['reservation']]):
+            if not elastic and 'reservation' in pool and any(providers[host] != provider for host in reserved[pool['reservation']]):
                 raise ValueError(f'Pool {name} runs on {provider} hosts, but a host reserved for '
                                  f'{pool["reservation"]!r} is not one')
             pools[name] = {**pool, 'model': model_id, 'mode': mode, 'slots': slots, 'floor': floor,
@@ -267,13 +281,17 @@ def rollout(name, pool, runtimes):
         # revisions become stable at once; once max_replicas is raised the worker
         # still routes only pods that pass their own SDK qualification.
         steps = []
-    selector = {'gradiated.com/provider': pool.get('provider', 'runpod'), 'nvidia.com/gpu.product': pool['gpu']}
+    elastic = pool.get('elastic', False)
+    selector = {} if elastic else {'gradiated.com/provider': pool.get('provider', 'runpod')}
+    selector['nvidia.com/gpu.product'] = pool['gpu']
     if 'gpu_count' in pool:
         if not count(pool['gpu_count'], 1):
             raise ValueError('gpu_count must be a positive integer')
         selector['nvidia.com/gpu.count'] = str(pool['gpu_count'])
     tolerations = [{'key': 'gradiated.com/gpu', 'operator': 'Equal', 'value': 'true', 'effect': 'NoSchedule'}]
     affinity = {}
+    if elastic:
+        tolerations.append({'key': RESERVED, 'operator': 'Equal', 'value': pool['reservation'], 'effect': 'NoSchedule'})
     if pool['hosts']:
         # A reservation both admits the pool to its hosts and keeps it on them.
         tolerations.append({'key': RESERVED, 'operator': 'Equal', 'value': pool['reservation'], 'effect': 'NoSchedule'})
@@ -585,9 +603,10 @@ def pinned_copies(pins):
 
 def management_key_volume(credentials):
     shared = credentials[1]['spec']['target']['name']
-    if len(credentials) == 2:
-        return {'name': 'keys', 'secret': {'secretName': shared, 'defaultMode': 288}}
-    sources = [{'secret': {'name': shared}}]
+    # First, so a fixed host's key always wins over one the serving autoscaler
+    # wrote: every elastic host's key is in this Secret, so a new machine never
+    # changes a pod template.
+    sources = [{'secret': {'name': ELASTIC_HOST_KEYS, 'optional': True}}, {'secret': {'name': shared}}]
     sources.extend({'secret': {'name': resource['spec']['target']['name'], 'optional': True}}
                    for resource in credentials[2:])
     return {'name': 'keys', 'projected': {'defaultMode': 288, 'sources': sources}}

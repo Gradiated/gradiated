@@ -245,7 +245,7 @@ traffic in proportion to their slots.
 }
 ```
 
-A pool may set `runtime`, `gpu`, `gpu_count`, `reservation`, `spread`
+A pool may set `runtime`, `gpu`, `gpu_count`, `reservation`, `elastic`, `spread`
 (`required` or `preferred` one replica per host), `slots`, `max_replicas`,
 `mode`, `replicas`, `progress_deadline_seconds`, `max_surge`, `max_unavailable`,
 `rolling_update`, `labels` and `annotations`. The renderer rejects anything
@@ -348,6 +348,10 @@ so adding a host to a reservation is a `hosts.yaml` change. Kimi K3.1 Pro
 reserves both eight-B300 hosts as `kimi-k31`; every other host is shared. A
 tensor-parallel replica needs all its GPUs on one host; `gpu_count` selects
 hosts by size.
+
+A pool with `"elastic": true` runs instead on machines the serving autoscaler
+rents, which are not in `hosts.yaml`. It names the reservation those machines
+carry, which no listed host may have, and takes no `provider`.
 
 Training runs opportunistically on shared capacity. Training Jobs use the
 `gpu-training` PriorityClass, below the default priority of model pods, so a

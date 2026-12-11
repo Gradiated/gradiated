@@ -1,15 +1,21 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
+import { Check } from "@/components/pixel-icons";
+import { gradKeys, useDatasets, useRuns } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useSession } from "@/hooks/use-session";
+import { tasksKey, useTasks } from "@/hooks/use-tasks";
 import { organizationToRevisit } from "@/lib/onboarding";
+import { queryKeys } from "@/lib/query-keys";
 import {
   PLATFORMS,
   QUICKSTART_DOWNLOAD_COMMAND,
   QUICKSTART_MODEL_NAME,
   QUICKSTART_STEPS,
   commandFor,
+  completedQuickstartSteps,
   detectPlatform,
   type Platform,
   type QuickstartStep,
@@ -19,12 +25,64 @@ import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Split } from "@/onboarding/split";
 import { Stage, WEBSITE_URL } from "@/onboarding/stage";
 
+const QUICKSTART_REFRESH_MS = 15_000;
+
 export const QuickstartPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user } = useSession();
-  const { organizationId } = useProductContext();
+  const { organizationId, workspaceId, selectedOrganization } =
+    useProductContext();
+  const datasets = useDatasets();
+  const runs = useRuns();
+  const tasks = useTasks();
   const [platform, setPlatform] = useState<Platform>(detectPlatform);
   const [finish, setFinish] = useState<"deploy" | "download">("deploy");
+
+  const completed = completedQuickstartSteps({
+    completedActions: selectedOrganization?.completed_actions,
+    hasDatasets: datasets.data?.pages.some((page) => page.data.length > 0),
+    hasRuns: runs.data?.pages.some((page) =>
+      page.data.some((run) => run.status === "completed"),
+    ),
+    hasDeployedModels: tasks.data?.data.some(
+      (task) => task.production_version_id !== null,
+    ),
+  });
+  const finishCompleted = completed.has("finish");
+  const nextStepId = QUICKSTART_STEPS.find(
+    (step) => !completed.has(step.id),
+  )?.id;
+
+  useEffect(() => {
+    if (finishCompleted) return;
+
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+
+      if (workspaceId) {
+        void queryClient.invalidateQueries({
+          queryKey: gradKeys.datasets(workspaceId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: gradKeys.runs(workspaceId),
+        });
+        void queryClient.invalidateQueries({ queryKey: tasksKey(workspaceId) });
+      }
+    };
+
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = window.setInterval(refresh, QUICKSTART_REFRESH_MS);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(interval);
+    };
+  }, [finishCompleted, queryClient, workspaceId]);
 
   const body = (step: QuickstartStep) => {
     if (step.id !== "finish")
@@ -142,7 +200,12 @@ export const QuickstartPage = () => {
 
           <ol className="qs-steps">
             {QUICKSTART_STEPS.map((step) => (
-              <StepCard key={step.id} step={step}>
+              <StepCard
+                current={step.id === nextStepId}
+                done={completed.has(step.id)}
+                key={step.id}
+                step={step}
+              >
                 {body(step)}
               </StepCard>
             ))}
@@ -185,17 +248,29 @@ const StepText = ({ text }: { text: string }) =>
 
 const StepCard = ({
   step,
+  done,
+  current,
   children,
 }: {
   step: QuickstartStep;
+  done: boolean;
+  current: boolean;
   children: ReactNode;
 }) => (
-  <li className="qs-step" id={`step-${step.id}`}>
-    <span aria-hidden className="qs-node" />
+  <li
+    className="qs-step"
+    data-current={current ? "" : undefined}
+    data-done={done ? "" : undefined}
+    id={`step-${step.id}`}
+  >
+    <span aria-hidden className="qs-node">
+      {done ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
+    </span>
     <div className="qs-card">
       <div className="qs-step-open">
         <div className="qs-step-head">
           <h3 className="qs-step-title">{step.title}</h3>
+          {done ? <span className="qs-step-badge">Completed</span> : null}
         </div>
         <StepText text={step.description} />
         {children}

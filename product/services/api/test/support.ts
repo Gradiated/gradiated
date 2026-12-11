@@ -110,6 +110,7 @@ export const organizationSummary: UserOrganization = {
   autoJoinDomain: null,
   onboardingCompleted: false,
   cyberAccess: false,
+  completedActions: {},
 };
 
 export const createdOrganization: CreatedOrganization = {
@@ -251,7 +252,14 @@ export const createTestApp = ({
           (async () => ({ pending: false, autoTopUpFailure: null })),
       },
       members: service("members"),
-      organizations: service("organizations"),
+      organizations: {
+        ...service("organizations"),
+        recordAction:
+          services.organizations?.recordAction ?? (async () => undefined),
+        recordActionForWorkspace:
+          services.organizations?.recordActionForWorkspace ??
+          (async () => undefined),
+      },
       integrations: service("integrations"),
       usage: service("usage"),
       traces: service("traces"),

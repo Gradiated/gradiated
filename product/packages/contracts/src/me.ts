@@ -31,6 +31,30 @@ export const OrganizationSlugInputSchema = z
     "Use 2 to 39 lowercase letters, numbers or hyphens, starting and ending with a letter or number.",
   );
 
+export const ORGANIZATION_ACTIONS = [
+  "cli_login",
+  "cli_datasets_import",
+  "cli_train_plan",
+  "cli_train",
+  "cli_deploy",
+  "cli_artifacts_download",
+] as const;
+
+export const OrganizationActionSchema = z
+  .enum(ORGANIZATION_ACTIONS)
+  .openapi("OrganizationAction");
+export type OrganizationAction = z.infer<typeof OrganizationActionSchema>;
+
+export const OrganizationCompletedActionsSchema = z
+  .record(z.string().min(1).max(64), TimestampSchema)
+  .describe(
+    "ISO-8601 timestamps when the organization first completed tracked actions.",
+  )
+  .openapi("OrganizationCompletedActions");
+export type OrganizationCompletedActions = z.infer<
+  typeof OrganizationCompletedActionsSchema
+>;
+
 export const CurrentOrganizationSchema = z
   .object({
     id: UuidSchema,
@@ -48,6 +72,9 @@ export const CurrentOrganizationSchema = z
     cyber_access: z
       .boolean()
       .describe("Whether the organization is approved to call cyber models."),
+    completed_actions: OrganizationCompletedActionsSchema.optional().describe(
+      "Timestamps when the organization first completed tracked actions.",
+    ),
   })
   .openapi("CurrentOrganization");
 

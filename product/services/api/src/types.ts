@@ -96,6 +96,8 @@ export interface ApiServices {
     | "claimOnboardingSubmission"
     | "releaseOnboardingSubmission"
     | "resetOnboardingSubmission"
+    | "recordAction"
+    | "recordActionForWorkspace"
   >;
   integrations: IntegrationService;
   members: MemberService;

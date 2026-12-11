@@ -12,9 +12,15 @@ import { createHfProxyHandler } from "./hf-proxy.js";
 import { createMetrics } from "./metrics.js";
 import {
   createNebiusClient,
+  type BurstVm,
   type NebiusServiceAccountCredentials,
 } from "./nebius.js";
-import { createReconciler } from "./reconcile.js";
+import { createReconciler, type GpuPlatformTier } from "./reconcile.js";
+import {
+  createRunPodClient,
+  RUNPOD_H100_GPU_ID,
+  RUNPOD_H200_GPU_ID,
+} from "./runpod.js";
 
 const csv = (fallback: string) =>
   z
@@ -51,6 +57,9 @@ const envSchema = z.object({
   GRAD_TRAINER_IMAGE: z.string().min(1),
   GRAD_MODELS_MIRROR: z.string().optional(),
   HF_TOKEN_FILE: z.string().optional(),
+  RUNPOD_API_KEY_FILE: z.string().optional(),
+  RUNPOD_ALLOWED_DC_PREFIXES: csv("US-,EU-,EUR-"),
+  RUNPOD_CONTAINER_DISK_GIB: z.coerce.number().int().min(50).default(300),
   STANDING_WORKERS: z.coerce.number().int().min(0).default(1),
   MAX_BURST_WORKERS: z.coerce.number().int().min(0).max(1000).default(512),
   MAX_LAUNCHES_PER_TICK: z.coerce.number().int().min(1).max(32).default(8),
@@ -159,6 +168,37 @@ const tailscale = createTailscaleClient({
   },
 });
 
+const runpodKeyPath = config.RUNPOD_API_KEY_FILE?.trim();
+const runpod = runpodKeyPath
+  ? createRunPodClient({
+      apiKey: async () => (await readFile(runpodKeyPath, "utf8")).trim(),
+      allowedDcPrefixes: config.RUNPOD_ALLOWED_DC_PREFIXES,
+    })
+  : undefined;
+
+const listAllBurstVms = async (): Promise<{
+  vms: BurstVm[];
+  failedRegions: string[];
+}> => {
+  const nebiusRes = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
+  const vms: BurstVm[] = [...nebiusRes.vms];
+  const failedRegions = [...nebiusRes.failedRegions];
+  if (runpod) {
+    try {
+      const rpPods = await runpod.listBurstPods();
+      vms.push(...rpPods);
+    } catch (error) {
+      failedRegions.push("runpod");
+      log({
+        level: "warn",
+        event: "runpod_list_failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+    }
+  }
+  return { vms, failedRegions };
+};
+
 const metrics = createMetrics();
 const maxVmAgeMs = config.MAX_VM_AGE_HOURS * 60 * 60 * 1000;
 
@@ -169,7 +209,7 @@ const bootstrap = createBootstrapStore({
   gpuMemoryGb: config.GPU_MEMORY_GB,
   maxVmAgeMs,
   verifyInstance: async (workerId, leaseId) => {
-    const { vms } = await nebius.listBurstInstances(config.NEBIUS_REGIONS);
+    const { vms } = await listAllBurstVms();
     const match = vms.find(
       (vm) =>
         vm.name === workerId &&
@@ -182,15 +222,45 @@ const bootstrap = createBootstrapStore({
 });
 
 const fallbackPlatform = config.NEBIUS_FALLBACK_PLATFORM?.trim();
-const fallbackPlatforms = fallbackPlatform
-  ? [
-      {
-        platform: fallbackPlatform,
-        preset: config.NEBIUS_FALLBACK_PRESET,
-        gpuMemoryGb: config.FALLBACK_GPU_MEMORY_GB,
-      },
-    ]
-  : [];
+// Ordered tiers: H200 first across Nebius -> RunPod, then H100 across Nebius -> RunPod.
+const tiers: GpuPlatformTier[] = [
+  {
+    provider: "nebius",
+    platform: config.NEBIUS_PLATFORM,
+    preset: config.NEBIUS_PRESET,
+    gpuMemoryGb: config.GPU_MEMORY_GB,
+  },
+  ...(runpod
+    ? [
+        {
+          provider: "runpod" as const,
+          platform: RUNPOD_H200_GPU_ID,
+          preset: "1gpu",
+          gpuMemoryGb: 141,
+        },
+      ]
+    : []),
+  ...(fallbackPlatform
+    ? [
+        {
+          provider: "nebius" as const,
+          platform: fallbackPlatform,
+          preset: config.NEBIUS_FALLBACK_PRESET,
+          gpuMemoryGb: config.FALLBACK_GPU_MEMORY_GB,
+        },
+      ]
+    : []),
+  ...(runpod
+    ? [
+        {
+          provider: "runpod" as const,
+          platform: RUNPOD_H100_GPU_ID,
+          preset: "1gpu",
+          gpuMemoryGb: 80,
+        },
+      ]
+    : []),
+];
 
 const reconciler = createReconciler(
   {
@@ -204,8 +274,9 @@ const reconciler = createReconciler(
     platform: config.NEBIUS_PLATFORM,
     preset: config.NEBIUS_PRESET,
     gpuMemoryGb: config.GPU_MEMORY_GB,
-    fallbackPlatforms,
+    tiers,
     diskGib: config.DISK_GIB,
+    runpodContainerDiskGib: config.RUNPOD_CONTAINER_DISK_GIB,
     imageFamily: config.NEBIUS_IMAGE_FAMILY,
     imageIds,
     bootstrapUrl: config.AUTOSCALER_BOOTSTRAP_URL.replace(/\/$/, ""),
@@ -217,6 +288,7 @@ const reconciler = createReconciler(
   },
   {
     nebius,
+    runpod,
     grad,
     tailscale,
     bootstrap,
@@ -327,14 +399,12 @@ let inFlightTick: Promise<void> | undefined;
 const runTick = async () => {
   try {
     const demand = await prometheus.queryDemand();
-    const { vms, failedRegions } = await nebius.listBurstInstances(
-      config.NEBIUS_REGIONS,
-    );
+    const { vms, failedRegions } = await listAllBurstVms();
     if (failedRegions.length > 0) {
       metrics.recordError("list_partial");
       log({
         level: "warn",
-        event: "nebius_list_partial_failure",
+        event: "list_partial_failure",
         failed_regions: failedRegions,
       });
     }

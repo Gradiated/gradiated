@@ -128,6 +128,7 @@ export const OAuthDeviceQuerySchema = z.object({
 
 export const OAuthDeviceInfoSchema = z
   .object({
+    client_id: z.string(),
     client_name: z.string(),
     scopes: z.array(z.string()),
     resources: z.array(z.string()),

@@ -1,0 +1,67 @@
+{
+  "riemann-clay": {
+    "authors": ["Clay Mathematics Institute"],
+    "title": "Riemann Hypothesis",
+    "url": "https://www.claymath.org/millennium/Riemann-Hypothesis/#:~:text=all%20the%20%E2%80%98non%2Dobvious%E2%80%99%20zeros"
+  },
+  "riemann-proof": {
+    "authors": ["Levent Alpöge"],
+    "title": "Remark on the Riemann Hypothesis",
+    "year": 2026,
+    "url": "https://alpo.ge/remark.pdf#page=1"
+  },
+  "riemann-verification": {
+    "authors": ["Lean FRO", "Mathlib Initiative"],
+    "title": "Lean verification of the Riemann Hypothesis",
+    "year": 2026,
+    "url": "https://leanprover-community.github.io/blog/posts/riemann-hypothesis/"
+  },
+  "epoch-price": {
+    "authors": ["Luke Emberson", "David Roodman"],
+    "title": "The plunging price of thought",
+    "publication": "Epoch AI, Overview and historical comparison chart",
+    "year": 2026,
+    "url": "https://epoch.ai/publications/the-plunging-price-of-thought#overview"
+  },
+  "price-of-progress": {
+    "authors": ["Hans Gundlach", "Jayson Lynch", "Matthias Mertens", "Neil Thompson"],
+    "title": "The Price of Progress: Price-Performance and the Future of AI",
+    "publication": "Figure 1",
+    "year": 2026,
+    "url": "https://arxiv.org/html/2511.23455v2#S2.F1"
+  },
+  "stanford-model-size": {
+    "authors": ["Stanford Institute for Human-Centered Artificial Intelligence"],
+    "title": "Artificial Intelligence Index Report 2025",
+    "publication": "Chapter 2, Figure 2.1.38",
+    "year": 2025,
+    "url": "https://hai.stanford.edu/assets/files/hai_ai-index-report-2025_chapter2_final.pdf#page=18"
+  },
+  "violetto": {
+    "authors": ["Paradigma"],
+    "title": "Limite 1B – Violetto: Technical Report",
+    "publication": "Table 7",
+    "year": 2026,
+    "url": "https://arxiv.org/html/2611.21646#S5.T7"
+  },
+  "aime-scores": {
+    "authors": ["Mathematical Association of America"],
+    "title": "AIME I – 2026: Score Distribution",
+    "year": 2026,
+    "url": "https://maa.edvistas.com/eduview/report.aspx?mode=6&r610=&view=1561"
+  },
+  "orca-batching": {
+    "authors": ["Gyeong-In Yu", "Joo Seong Jeong", "Geon-Woo Kim", "Soojeong Kim", "Byung-Gon Chun"],
+    "title": "Orca: A Distributed Serving System for Transformer-Based Generative Models",
+    "publication": "OSDI, §2 and Figure 2",
+    "year": 2022,
+    "url": "https://www.usenix.org/system/files/osdi22-yu.pdf#page=5"
+  },
+  "immersion-cooling": {
+    "authors": ["Pulkit A. Misra", "Ioannis Manousakis", "Esha Choukse", "Majid Jalili", "Íñigo Goiri", "Ashish Raniwala", "Brijesh Warrier", "Husam Alissa", "Bharath Ramakrishnan", "Phillip Tuma", "Christian Belady", "Marcus Fontoura", "Ricardo Bianchini"],
+    "title": "Overclocking in Immersion-Cooled Datacenters",
+    "publication": "IEEE Micro, Figure 1",
+    "year": 2022,
+    "url": "https://www.microsoft.com/en-us/research/uploads/prod/2022/12/Overclocking_in_Immersion-Cooled_Datacenters.pdf#page=2"
+  }
+}

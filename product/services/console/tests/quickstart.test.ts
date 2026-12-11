@@ -6,6 +6,8 @@ import {
   QUICKSTART_DOWNLOAD_COMMAND,
   QUICKSTART_MODEL_NAME,
   QUICKSTART_STEPS,
+  completedQuickstartSteps,
+  isQuickstartCompleted,
 } from "@/lib/quickstart";
 
 describe("quickstart commands", () => {
@@ -64,5 +66,56 @@ describe("quickstart commands", () => {
     expect(QUICKSTART_DOWNLOAD_COMMAND).toContain(
       `${QUICKSTART_MODEL_NAME}@latest`,
     );
+  });
+});
+
+describe("quickstart progress", () => {
+  const ts = "2026-09-01T12:00:00.000Z";
+
+  it("treats deploy or artifact download as completing the quickstart", () => {
+    expect(isQuickstartCompleted(undefined)).toBe(false);
+    expect(isQuickstartCompleted({})).toBe(false);
+    expect(isQuickstartCompleted({ cli_login: ts, cli_train: ts })).toBe(false);
+    expect(isQuickstartCompleted({ cli_deploy: ts })).toBe(true);
+    expect(isQuickstartCompleted({ cli_artifacts_download: ts })).toBe(true);
+  });
+
+  it("infers earlier prerequisite steps from recorded actions and workspace state", () => {
+    expect([...completedQuickstartSteps({})]).toEqual([]);
+
+    expect([
+      ...completedQuickstartSteps({ completedActions: { cli_login: ts } }),
+    ]).toEqual(["install", "login"]);
+
+    expect([
+      ...completedQuickstartSteps({
+        completedActions: { cli_datasets_import: ts },
+      }),
+    ]).toEqual(["install", "login", "import"]);
+
+    expect([
+      ...completedQuickstartSteps({
+        completedActions: { cli_train: ts },
+      }),
+    ]).toEqual(["install", "login", "import", "plan", "train"]);
+
+    expect([
+      ...completedQuickstartSteps({
+        completedActions: { cli_deploy: ts },
+      }),
+    ]).toEqual(["install", "login", "import", "plan", "train", "finish"]);
+
+    expect([
+      ...completedQuickstartSteps({ hasDatasets: true, hasRuns: false }),
+    ]).toEqual(["install", "login", "import"]);
+
+    expect([...completedQuickstartSteps({ hasDeployedModels: true })]).toEqual([
+      "install",
+      "login",
+      "import",
+      "plan",
+      "train",
+      "finish",
+    ]);
   });
 });

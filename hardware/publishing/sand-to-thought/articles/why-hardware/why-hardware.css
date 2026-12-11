@@ -1,0 +1,224 @@
+.why-hardware {
+  padding: calc(2.5 * var(--u)) var(--u) 4rem;
+}
+
+.why-hardware-article {
+  max-width: var(--module-w);
+  margin-inline: auto;
+}
+
+.why-hardware-cover {
+  display: block;
+  position: relative;
+  width: 100%;
+  height: clamp(230px, 27vw, 340px);
+  overflow: hidden;
+  border: 0;
+  border-radius: var(--radius);
+  background: #101010;
+  padding: 0;
+  cursor: pointer;
+}
+
+.why-hardware-cover:focus-visible {
+  outline: 2px solid var(--color-interactive);
+  outline-offset: 4px;
+}
+
+.why-hardware-introduction {
+  padding: 3rem 0 2.5rem;
+}
+
+.why-hardware-introduction h1 {
+  max-width: 1000px;
+  margin: 0;
+  font: 650 var(--text-hero)/var(--leading-hero) var(--font-title);
+  letter-spacing: var(--tracking-hero);
+  text-wrap: balance;
+}
+
+.why-hardware-introduction h1 + p {
+  margin: 0.65rem 0 0;
+  font-size: clamp(var(--text-lede), 2.1vw, var(--text-lede-display));
+  font-weight: 500;
+  line-height: var(--leading-lede);
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
+.why-hardware-introduction .why-hardware-byline {
+  margin: 0.65rem 0 1.5rem;
+  font-size: var(--text-note);
+  line-height: 1.4;
+  color: var(--color-text-muted);
+}
+
+.why-hardware-journey {
+  --stage-top: max(calc(var(--nav-h) + 10px), 16svh);
+  --stage-height: clamp(215px, 58svh, 460px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  align-items: start;
+  gap: clamp(1rem, 4vw, 4rem);
+}
+
+.why-hardware-stage {
+  position: sticky;
+  top: var(--stage-top);
+  height: var(--stage-height);
+  margin: 0;
+  overflow: hidden;
+  z-index: 1;
+  background: var(--color-substrate);
+  color: var(--color-text);
+}
+
+.why-hardware-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.why-hardware-chart-source {
+  position: absolute;
+  inset: 0 6px auto auto;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-inline: 2px;
+  color: var(--color-text-muted);
+  font: 500 12px/1.2 var(--font-body);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  opacity: 0;
+}
+
+.why-hardware-chart-source:hover {
+  color: var(--color-text);
+}
+
+.why-hardware-chart-source:focus-visible {
+  outline: 2px solid var(--color-interactive);
+  outline-offset: -2px;
+}
+
+.why-hardware-stage-caption {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.why-hardware-body {
+  padding-block-end: max(0px, calc(var(--stage-top) + var(--stage-height) - 53svh));
+}
+
+.why-hardware-body > section {
+  min-height: max(18rem, 54svh);
+  display: flow-root;
+  padding-block-end: 2.5rem;
+  scroll-margin-top: calc(var(--nav-h) + 1.2rem);
+}
+
+.why-hardware-body > #specialization-of-models {
+  min-height: max(24rem, 78svh);
+}
+
+.why-hardware-body > #specialization-of-models > p:first-of-type {
+  margin-block-start: clamp(2.5rem, 10svh, 5.5rem);
+}
+
+.why-hardware-body > #stack-chip {
+  min-height: max(32rem, 95svh);
+}
+
+.why-hardware-body > #stack-data-centres,
+.why-hardware-body > #stack-power {
+  min-height: max(23rem, 64svh);
+}
+
+.why-hardware-body > #rocket-assembly {
+  min-height: max(22rem, 68svh);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.gr-root .why-hardware-body > section:first-child > h2:first-child {
+  margin-block-start: 0;
+}
+
+.why-hardware-end {
+  width: min(100%, max(40%, 18rem));
+  margin-inline-start: auto;
+}
+
+.why-hardware-notes {
+  margin-block-start: 3rem;
+}
+
+@media (max-width: 760px) and (orientation: portrait), (max-width: 580px) {
+  .why-hardware-journey {
+    --stage-top: var(--nav-h);
+    --stage-height: clamp(175px, 31svh, 280px);
+    display: block;
+  }
+
+  .why-hardware-body {
+    padding-block: 1.8rem 0;
+  }
+
+  .why-hardware-body > section {
+    scroll-margin-top: calc(var(--stage-top) + var(--stage-height) + 1rem);
+  }
+
+  .why-hardware-body .article-citation a[id] {
+    /* Fragment scrolling also applies the document's 120px scroll padding. */
+    scroll-margin-top: calc(var(--stage-top) + var(--stage-height) + 1rem - 120px);
+  }
+
+  .why-hardware-body > #stack-data-centres,
+  .why-hardware-body > #stack-power {
+    padding-block-start: 3rem;
+  }
+
+  .why-hardware-end {
+    width: 100%;
+  }
+}
+
+@media (max-width: 760px) and (orientation: portrait) {
+  .why-hardware-journey {
+    overflow: clip;
+  }
+
+  .why-hardware-stage {
+    /* Cover prose scrolling through the gap above the sticky figure. */
+    box-shadow: 0 calc(-1 * var(--stage-top)) var(--color-substrate);
+  }
+}
+
+@media (max-height: 550px) and (orientation: landscape) and (min-width: 581px) {
+  .why-hardware-journey {
+    --stage-top: calc(var(--nav-h) + 8px);
+    --stage-height: min(260px, calc(100svh - var(--nav-h) - 20px));
+  }
+}
+
+@media (max-width: 899px) {
+  .why-hardware {
+    padding: calc(1.5 * var(--u)) var(--u) 3rem;
+  }
+
+  .why-hardware-cover {
+    height: clamp(210px, 50vw, 320px);
+  }
+
+  .why-hardware-introduction {
+    padding: 2rem 0 1.5rem;
+  }
+}

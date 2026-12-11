@@ -25,6 +25,7 @@ export type BurstVm = {
   region: string;
   state: string;
   createdAtMs: number;
+  provider?: "nebius" | "runpod" | undefined;
   leaseId?: string | undefined;
   platform?: string | undefined;
   gpuMemoryGb?: number | undefined;

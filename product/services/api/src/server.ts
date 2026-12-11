@@ -495,9 +495,11 @@ const trainingInternalServer =
             createUsageEventWriter(clickhouse),
           ),
           integrations: workspaceIntegrations.internal,
+          organizations,
           deployments: {
             training,
             workspaces,
+            organizations,
             verifyAccessToken: auth.verifyAccessToken,
             audience: auth.resources.internal,
           },

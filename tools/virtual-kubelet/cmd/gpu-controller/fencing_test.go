@@ -16,9 +16,11 @@ import (
 	"github.com/virtual-kubelet/virtual-kubelet/errdefs"
 	coordination "k8s.io/api/coordination/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/uuid"
 	"k8s.io/client-go/kubernetes/fake"
+	k8stesting "k8s.io/client-go/testing"
 )
 
 // realHost starts the shipped host agent with its fence file under root.
@@ -263,5 +265,23 @@ func TestConfigureRetriesOnceWithTheReclaimedGeneration(t *testing.T) {
 	err = configureHost(context.Background(), fleetClient(gpuHostObject(first, 4)), p)
 	if err == nil || errdefs.IsInvalidInput(err) {
 		t.Fatalf("transient re-claim failure: %v", err)
+	}
+}
+
+func TestACancelledClaimIsNotALostLease(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	h, _ := realHost(t, ctx)
+	holder := "leader-1"
+	acquired := metav1.NewMicroTime(time.Now())
+	lease := &coordination.Lease{ObjectMeta: metav1.ObjectMeta{Name: "gpu-controller", Namespace: "gpu-inference", UID: types.UID("lease-1")}, Spec: coordination.LeaseSpec{HolderIdentity: &holder, AcquireTime: &acquired}}
+	client := fake.NewSimpleClientset(lease)
+	request, stop := context.WithCancel(ctx)
+	client.PrependReactor("get", "leases", func(k8stesting.Action) (bool, runtime.Object, error) {
+		stop()
+		return false, nil, nil
+	})
+	if _, err := claimHost(request, client, "gpu-inference", holder, lease, string(uuid.NewUUID()), h); !errors.Is(err, context.Canceled) {
+		t.Fatalf("claim error = %v; a cancelled request must not read as lost leadership", err)
 	}
 }

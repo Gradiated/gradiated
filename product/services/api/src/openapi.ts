@@ -84,6 +84,10 @@ export const unservedDependencies = (): AppDependencies => ({
       resetOnboardingSubmission: unserved(
         "organizations.resetOnboardingSubmission",
       ),
+      recordAction: unserved("organizations.recordAction"),
+      recordActionForWorkspace: unserved(
+        "organizations.recordActionForWorkspace",
+      ),
     },
     integrations: {
       list: unserved("integrations.list"),

@@ -24,8 +24,10 @@ import {
   completeVersionFile,
   createVersionFile,
   deleteVersionFile,
+  getTask,
   getVersionFileContent,
   getVersionFileDownload,
+  listTaskVersions,
   listVersionFiles,
 } from "@/api/tasks";
 import {
@@ -48,6 +50,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import {
   tasksKey,
   useTask,
@@ -56,6 +59,7 @@ import {
 } from "@/hooks/use-tasks";
 import { errorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/lib/format";
+import { isMissingResourceError } from "@/lib/resource-workspace";
 import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
@@ -71,12 +75,47 @@ const versionStatus = (version: VersionView, current: string) =>
         : "Not servable yet";
 
 export const VersionPage = () => {
+  const { workspaceId } = useProductContext();
   const { taskId, versionId } = useParams({
     from: "/tasks/$taskId/versions/$versionId",
   });
+  const queryClient = useQueryClient();
   const task = useTask(taskId);
+  const history = useTaskVersions(task.data?.name ?? "");
+  const versions = history.data ?? [];
+  const version = versions.find((candidate) => candidate.id === versionId);
 
-  if (task.isPending)
+  const taskMissing = isMissingResourceError(task.error);
+  const versionMissing = Boolean(task.data && history.isSuccess && !version);
+  const { resolving, retry } = useSwitchToResourceWorkspace({
+    resourceKey: `version:${taskId}:${versionId}`,
+    missing: taskMissing || versionMissing,
+    found: Boolean(task.data && version),
+    probe: async (candidateId, signal) => {
+      const candidateTask = await getTask(candidateId, taskId, signal);
+      const candidateVersions = (
+        await listTaskVersions(candidateId, candidateTask.name, signal)
+      ).data;
+
+      if (!candidateVersions.some((candidate) => candidate.id === versionId)) {
+        return null;
+      }
+
+      return { task: candidateTask, versions: candidateVersions };
+    },
+    onFound: (workspace, found) => {
+      queryClient.setQueryData(
+        [...tasksKey(workspace.id), "task", taskId],
+        found.task,
+      );
+      queryClient.setQueryData(
+        [...tasksKey(workspace.id), "versions", found.task.name],
+        found.versions,
+      );
+    },
+  });
+
+  if (task.isPending || resolving)
     return (
       <ConsolePage page="tasks" title="Loading version">
         <Skeleton className="h-96 w-full" />
@@ -89,7 +128,10 @@ export const VersionPage = () => {
         <LoadFailed
           subject="model"
           retrying={task.isFetching}
-          onRetry={() => void task.refetch()}
+          onRetry={() => {
+            retry();
+            void task.refetch();
+          }}
         />
       </ConsolePage>
     );
@@ -102,20 +144,6 @@ export const VersionPage = () => {
         </Link>
       </ConsolePage>
     );
-
-  return <VersionView task={task.data} versionId={versionId} />;
-};
-
-const VersionView = ({
-  task,
-  versionId,
-}: {
-  task: TaskRow;
-  versionId: string;
-}) => {
-  const history = useTaskVersions(task.name);
-  const versions = history.data ?? [];
-  const version = versions.find((candidate) => candidate.id === versionId);
 
   if (history.isPending)
     return (
@@ -140,15 +168,22 @@ const VersionView = ({
       <ConsolePage page="tasks" title="Version not found">
         <Link
           to="/tasks/$taskId"
-          params={{ taskId: task.name }}
+          params={{ taskId: task.data.name }}
           className="text-sm text-muted-foreground underline"
         >
-          Back to {task.name}
+          Back to {task.data.name}
         </Link>
       </ConsolePage>
     );
 
-  return <VersionReport task={task} version={version} versions={versions} />;
+  return (
+    <VersionReport
+      key={`${workspaceId}:${task.data.name}:${version.id}`}
+      task={task.data}
+      version={version}
+      versions={versions}
+    />
+  );
 };
 
 const VersionReport = ({

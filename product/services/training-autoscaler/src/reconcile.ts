@@ -13,8 +13,15 @@ import {
   type BurstVm,
   type NebiusClient,
 } from "./nebius.js";
+import {
+  RunPodCapacityError,
+  RunPodCreateError,
+  type RunPodClient,
+} from "./runpod.js";
+import { buildRunPodEnv, renderRunPodDockerArgs } from "./runpod-entrypoint.js";
 
 export type GpuPlatformTier = {
+  provider?: "nebius" | "runpod" | undefined;
   platform: string;
   preset: string;
   gpuMemoryGb: number;
@@ -32,7 +39,9 @@ export type AutoscalerConfig = {
   preset: string;
   gpuMemoryGb: number;
   fallbackPlatforms?: readonly GpuPlatformTier[] | undefined;
+  tiers?: readonly GpuPlatformTier[] | undefined;
   diskGib: number;
+  runpodContainerDiskGib?: number | undefined;
   imageFamily: string;
   imageIds?: Readonly<Record<string, string>> | undefined;
   bootstrapUrl: string;
@@ -57,6 +66,7 @@ export type ReconcileResult = {
 
 export type ReconcilerDeps = {
   nebius: NebiusClient;
+  runpod?: RunPodClient | undefined;
   grad: GradInternalClient;
   tailscale: TailscaleClient;
   bootstrap: BootstrapStore;
@@ -133,8 +143,9 @@ export const createReconciler = (
   const postRevokeConfirmMs =
     config.postRevokeConfirmMs ?? DEFAULT_POST_REVOKE_CONFIRM_MS;
   const log = deps.log ?? (() => {});
-  const gpuTiers: readonly GpuPlatformTier[] = [
+  const gpuTiers: readonly GpuPlatformTier[] = config.tiers ?? [
     {
+      provider: "nebius",
       platform: config.platform,
       preset: config.preset,
       gpuMemoryGb: config.gpuMemoryGb,
@@ -150,6 +161,111 @@ export const createReconciler = (
     { name: string; region: string; id: string; platform: string } | undefined
   > => {
     for (const tier of gpuTiers) {
+      if (tier.provider === "runpod") {
+        if (!deps.runpod) continue;
+        let dcs: string[];
+        try {
+          dcs = await deps.runpod.listAvailableDatacenters(tier.platform);
+        } catch (error) {
+          log({
+            level: "error",
+            event: "runpod_list_datacenters_failed",
+            platform: tier.platform,
+            message: error instanceof Error ? error.message : String(error),
+          });
+          continue;
+        }
+        const candidateDcs = dcs.filter(
+          (dc) => !skipTargets.has(targetKey(`runpod:${dc}`, tier.platform)),
+        );
+        for (const dc of candidateDcs) {
+          const region = `runpod:${dc}`;
+          const key = targetKey(region, tier.platform);
+          const shortId = randomBytes(4).toString("hex");
+          const name = `grad-worker-${platformSlug(tier.platform)}-runpod-burst-${shortId}`;
+          const leaseId = randomUUID();
+          const tailscaleAuthKey = await deps.tailscale.mintEphemeralAuthKey(
+            config.tailscaleTags,
+          );
+          const bootstrapProof = await deps.bootstrap.issue(name, leaseId);
+          const dockerArgs = renderRunPodDockerArgs({
+            workerId: name,
+            bootstrapUrl: config.bootstrapUrl,
+            gradServerUrl: config.gradServerUrl,
+            workerKinds: config.workerKinds,
+            maxVmAgeSeconds: Math.floor(config.maxVmAgeMs / 1000),
+            modelsMirror: config.modelsMirror,
+          });
+          const env = buildRunPodEnv({
+            leaseId,
+            gpuMemoryGb: tier.gpuMemoryGb,
+            platform: tier.platform,
+            createdAtMs: nowFn(),
+            tailscaleAuthKey,
+            bootstrapProof,
+          });
+          try {
+            const { id } = await deps.runpod.createBurstPod({
+              name,
+              dataCenterId: dc,
+              gpuTypeId: tier.platform,
+              gpuMemoryGb: tier.gpuMemoryGb,
+              imageName: config.trainerImage,
+              containerDiskGib: config.runpodContainerDiskGib ?? 300,
+              dockerArgs,
+              env,
+            });
+            pendingLaunches.set(name, nowFn());
+            log({
+              event: "burst_vm_launched",
+              provider: "runpod",
+              name,
+              region,
+              platform: tier.platform,
+              gpu_memory_gb: tier.gpuMemoryGb,
+              id,
+              lease_id: leaseId,
+            });
+            return { name, region, id, platform: tier.platform };
+          } catch (error) {
+            if (error instanceof RunPodCapacityError) {
+              deps.bootstrap.cancel(name);
+              skipTargets.add(key);
+              targetCooldownUntil.set(key, nowFn() + REGION_COOLDOWN_MS);
+              newlyExhaustedRegions.add(region);
+              log({
+                event: "region_capacity_exhausted",
+                provider: "runpod",
+                region,
+                platform: tier.platform,
+                message: error.message,
+              });
+              continue;
+            }
+            if (error instanceof RunPodCreateError) {
+              deps.bootstrap.cancel(name);
+              skipTargets.add(key);
+              targetCooldownUntil.set(
+                key,
+                nowFn() + UNSUPPORTED_PLATFORM_COOLDOWN_MS,
+              );
+              log({
+                level: "error",
+                event: "region_launch_error",
+                provider: "runpod",
+                region,
+                platform: tier.platform,
+                message: error.message,
+              });
+              continue;
+            }
+            pendingLaunches.set(name, nowFn());
+            throw error;
+          }
+        }
+        continue;
+      }
+
       const candidateRegions = preferredRegions.filter(
         (r) => !skipTargets.has(targetKey(r, tier.platform)),
       );
@@ -257,13 +373,23 @@ export const createReconciler = (
     vm: BurstVm,
     reason: string,
   ): Promise<{ name: string; region: string; id: string; reason: string }> => {
-    await deps.nebius.deleteInstance(vm.id);
+    if (vm.provider === "runpod") {
+      if (!deps.runpod) {
+        throw new Error(
+          `Cannot terminate RunPod worker ${vm.name}: runpod client not configured`,
+        );
+      }
+      await deps.runpod.terminatePod(vm.id);
+    } else {
+      await deps.nebius.deleteInstance(vm.id);
+    }
     idleSince.delete(vm.id);
     draining.delete(vm.id);
     missingSince.delete(vm.id);
     pendingLaunches.delete(vm.name);
     log({
       event: "burst_vm_deleted",
+      provider: vm.provider ?? "nebius",
       name: vm.name,
       region: vm.region,
       id: vm.id,

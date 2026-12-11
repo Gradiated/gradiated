@@ -1,4 +1,5 @@
 import { createServer } from "node:http";
+import { hostname } from "node:os";
 import { ECRClient, GetAuthorizationTokenCommand } from "@aws-sdk/client-ecr";
 import { bootstrapAuthKey, releaseInstanceName } from "@gradiated/gpu-hosts";
 import {
@@ -12,6 +13,7 @@ import { z } from "zod";
 import { createCluster } from "../cluster.js";
 import { oauth, readSecret } from "../credentials.js";
 import { inClusterKubernetes } from "../kubernetes.js";
+import { createLease } from "../lease.js";
 import { readPins } from "../pins.js";
 import { createMachines, NEBIUS_LABELS, RUNPOD_OWNER } from "./machines.js";
 import { createAutoscaler } from "./reconcile.js";
@@ -206,9 +208,22 @@ for (const signal of ["SIGTERM", "SIGINT"])
     wake();
   });
 
+// A replaced pod may run beside its successor for a while, and two passes at
+// once would both rent for the same pods. The lease outlasts any one pass, so a
+// pod that died without releasing it delays the next one by that long.
+const lease = createLease({
+  api,
+  namespace: "gpu-inference",
+  name: "serving-autoscaler",
+  identity: hostname(),
+  durationSeconds: 15 * 60,
+});
+
 log({ event: "autoscaler_started", mode: config.MODE });
 while (!stopping) {
   try {
+    if (!(await lease.acquire()))
+      throw new Error("Another pod holds the lease");
     const { machines, unmet } = await autoscaler.reconcile();
     metrics.machines.reset();
     for (const [reservation, count] of Object.entries(machines))
@@ -229,4 +244,5 @@ while (!stopping) {
       setTimeout(resolve, config.RECONCILE_SECONDS * 1000);
     });
 }
+await lease.release().catch(() => undefined);
 process.exit(0);

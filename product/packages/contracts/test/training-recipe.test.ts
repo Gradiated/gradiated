@@ -59,6 +59,7 @@ it("keeps retired GLM recipe metadata without enabling new training", () => {
 
 it("retires removed Qwen3 training bases without exposing them for serving", () => {
   expect(RETIRED_TRAINING_ONLY_MODELS.map((model) => model.id)).toEqual([
+    "Qwen/Qwen3-0.6B",
     "Qwen/Qwen3-1.7B",
     "Qwen/Qwen3-4B",
     "Qwen/Qwen3-8B",
@@ -66,9 +67,9 @@ it("retires removed Qwen3 training bases without exposing them for serving", () 
     "Qwen/Qwen3-32B",
   ]);
   for (const model of RETIRED_TRAINING_ONLY_MODELS) {
-    expect(isLegacyModelId(model.id)).toBe(true);
+    expect(isLegacyModelId(model.id)).toBe(model.id !== "Qwen/Qwen3-0.6B");
     expect(trainingRecipeForModel(model.id)).toBeNull();
-    expect(modelSupportedUses(model.id)).toEqual(["training"]);
+    expect(modelSupportedUses(model.id)).not.toContain("serving");
     expect(modelDisplayName(model.id)).not.toBe(model.id);
     expect(modelProviderIcon(model.id)).toBe("/model-providers/qwen.svg");
     expect(catalogModel(model.id)).toMatchObject({

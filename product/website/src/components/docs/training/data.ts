@@ -14,7 +14,7 @@ export type SdkLanguage = (typeof SDK_LANGUAGES)[number];
 export const isSdkLanguage = (value: unknown): value is SdkLanguage =>
   SDK_LANGUAGES.includes(value as SdkLanguage);
 
-/* grad server/api/src/catalog.ts (BUILTIN_MODELS). Prices are placeholders. */
+/* grad server/api/src/catalog.ts (BUILTIN_MODELS). Prices match the production training price list. */
 export type CatalogModel = {
   id: string;
   price: number;
@@ -61,13 +61,13 @@ const model = (
 
 // prettier-ignore
 export const CATALOG: CatalogModel[] = [
-  model("qwen/qwen3.5-0.8b", 0.15, 262_144, 12, "qwen3.5@1", LLM_RECIPES),
-  model("qwen/qwen3.5-2b", 0.22, 262_144, 16, "qwen3.5@1", ROUTER_LLM_RECIPES, ["router"]),
-  model("qwen/qwen3.5-4b", 0.3, 262_144, 28, "qwen3.5@1", LLM_RECIPES, ["distill"]),
-  model("qwen/qwen3.5-9b", 0.45, 262_144, 40, "qwen3.5@1", LLM_RECIPES, ["sft", "dpo", "grpo", "reward"]),
-  model("qwen/qwen3.8-27b", 1.0, 262_144, 76, "qwen3.8@1", LLM_RECIPES),
+  model("qwen/qwen3.5-0.8b", 0.2, 262_144, 12, "qwen3.5@1", LLM_RECIPES),
+  model("qwen/qwen3.5-2b", 0.4, 262_144, 16, "qwen3.5@1", ROUTER_LLM_RECIPES, ["router"]),
+  model("qwen/qwen3.5-4b", 0.8, 262_144, 28, "qwen3.5@1", LLM_RECIPES, ["distill"]),
+  model("qwen/qwen3.5-9b", 1.5, 262_144, 40, "qwen3.5@1", LLM_RECIPES, ["sft", "dpo", "grpo", "reward"]),
+  model("qwen/qwen3.8-27b", 4.2, 262_144, 76, "qwen3.8@1", LLM_RECIPES),
   /* Matches grad server/api/src/catalog.ts & grad_trainer/models.py (linden-1 BF16 Gemma-4 31B backbone). */
-  model("gradiated/linden-1", 0.2, 32_768, 78, "gemma4@1", ["decision"], ["decision"]),
+  model("gradiated/linden-1", 0.5, 32_768, 78, "gemma4@1", ["decision"], ["decision"]),
 ];
 
 const FALLBACK = CATALOG[3];

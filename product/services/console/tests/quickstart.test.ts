@@ -1,3 +1,4 @@
+import { TRAINING_BASE_MODELS } from "@gradiated/contracts/model-catalog";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -21,10 +22,10 @@ describe("quickstart commands", () => {
   --column completion=translation_extra`,
       `grad train --plan \\
   --dataset yoda_sentences --name yoda --recipe sft \\
-  --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off`,
+  --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off`,
       `grad train \\
   --dataset yoda_sentences --name yoda --recipe sft \\
-  --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off \\
+  --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off \\
   --max-cost-usd 1 --wait`,
       "grad deploy yoda@latest",
     ]);
@@ -41,11 +42,18 @@ describe("quickstart commands", () => {
     expect(repo.split("/").at(-1)).toBe(QUICKSTART_DATASET);
   });
 
-  it("train a run named QUICKSTART_MODEL_NAME", () => {
-    for (const id of ["plan", "train"])
+  it("train a run named QUICKSTART_MODEL_NAME on an active training base", () => {
+    const eligible = new Set(
+      TRAINING_BASE_MODELS.map((model) => model.id.toLowerCase()),
+    );
+    for (const id of ["plan", "train"]) {
       expect(command(id)).toContain(
         `--dataset ${QUICKSTART_DATASET} --name ${QUICKSTART_MODEL_NAME}`,
       );
+      const model = /--model (\S+)/.exec(command(id))?.[1];
+      expect(model).toBeDefined();
+      expect(eligible.has(model!.toLowerCase())).toBe(true);
+    }
   });
 
   it("deploy and download QUICKSTART_MODEL_NAME", () => {

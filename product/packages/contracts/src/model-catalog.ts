@@ -363,11 +363,21 @@ export const TRAINING_ONLY_MODELS = TRAINING_BASE_MODELS.filter(
     !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
 );
 
-export const RETIRED_TRAINING_ONLY_MODELS = LEGACY_MODEL_CATALOG.filter(
-  (model) =>
-    (model.supportedUses as readonly ModelUseCase[]).includes("training") &&
-    !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
-);
+export const RETIRED_TRAINING_ONLY_MODELS: readonly CatalogEntry[] = [
+  // Non-serving catalog entries whose training use was retired (e.g. Qwen3-0.6B,
+  // retained in MODEL_CATALOG for judge/comparison inference pricing).
+  ...MODEL_CATALOG.filter(
+    (model) =>
+      "training" in model &&
+      !(model.supportedUses as readonly ModelUseCase[]).includes("training") &&
+      !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
+  ),
+  ...LEGACY_MODEL_CATALOG.filter(
+    (model) =>
+      (model.supportedUses as readonly ModelUseCase[]).includes("training") &&
+      !(model.supportedUses as readonly ModelUseCase[]).includes("serving"),
+  ),
+];
 
 export const isLegacyModelId = (id: string) =>
   LEGACY_MODEL_CATALOG.some((model) => model.id === id);

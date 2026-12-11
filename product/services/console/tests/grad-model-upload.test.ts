@@ -14,6 +14,7 @@ import {
   isAbortError,
   packUstarTar,
   resolveGradBaseModel,
+  resolveUploadBaseModelId,
   uploadAdapterViaGrad,
   uploadSuccessNotice,
   type GradArtifactImportJob,
@@ -147,6 +148,37 @@ describe("grad model upload helpers", () => {
         "z-ai/glm-5.3-flash",
       ]),
     ).toBe("zai-org/GLM-5.3-Flash-BF16");
+  });
+
+  it("matches active upload bases and falls back to retired Qwen3 bases only for existing tasks", () => {
+    const publicModels = [
+      {
+        id: "Qwen/Qwen3.5-9B",
+        properties: { hugging_face_id: "Qwen/Qwen3.5-9B" },
+      },
+    ];
+
+    expect(resolveUploadBaseModelId(publicModels, "Qwen/Qwen3.5-9B")).toBe(
+      "Qwen/Qwen3.5-9B",
+    );
+    expect(
+      resolveUploadBaseModelId(publicModels, "Qwen/Qwen3-8B"),
+    ).toBeUndefined();
+    expect(
+      resolveUploadBaseModelId(publicModels, "Qwen/Qwen3-8B", {
+        allowRetired: true,
+      }),
+    ).toBe("Qwen/Qwen3-8B");
+    expect(
+      resolveUploadBaseModelId(publicModels, "Qwen/Qwen3-0.6B", {
+        allowRetired: true,
+      }),
+    ).toBe("Qwen/Qwen3-0.6B");
+    expect(
+      resolveUploadBaseModelId(publicModels, "zai-org/GLM-5.3-Flash-BF16", {
+        allowRetired: true,
+      }),
+    ).toBeUndefined();
   });
 
   it("recognizes browser AbortError and grad APIUserAbortError", () => {

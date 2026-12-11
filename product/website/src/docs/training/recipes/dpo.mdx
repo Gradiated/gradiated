@@ -164,7 +164,7 @@ Download the updated PEFT LoRA adapter and serve it on vLLM or SGLang:
 
 ```bash
 grad artifacts download fast-diff-merge@latest --output ./fast-diff-merge
-vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules fast-diff-merge=./fast-diff-merge
+vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules fast-diff-merge=./fast-diff-merge
 ```
 
 See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.

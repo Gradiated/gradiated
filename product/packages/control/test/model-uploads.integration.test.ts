@@ -600,4 +600,40 @@ describe("model uploads", () => {
         .version.status,
     ).toBe("unavailable");
   });
+
+  it("allows existing-task uploads only for retired Qwen3 training bases", async () => {
+    const { member, service, body } = await setup();
+    await db.database
+      .update(models)
+      .set({ status: "retired" })
+      .where(eq(models.id, member.input.baseModelId));
+
+    // Existing task on retired Qwen/Qwen3-0.6B can still upload a new version.
+    await expect(
+      service.create(member.userId, member.workspaceId, body),
+    ).resolves.toMatchObject({ id: expect.any(String) });
+    // Creating a new task on a retired Qwen3 base is rejected.
+    await expect(
+      service.create(member.userId, member.workspaceId, {
+        ...body,
+        create_task: true,
+        task: "new-retired-task",
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+
+    // Non-training-only catalog models with training metadata (e.g. GLM-5.3 Flash)
+    // do not bypass the status check when unavailable.
+    const glmMember = await seedTrainingTask(db.database, "z-ai/glm-5.3-flash");
+    await db.database
+      .update(models)
+      .set({ status: "unavailable" })
+      .where(eq(models.id, "z-ai/glm-5.3-flash"));
+    await expect(
+      service.create(glmMember.userId, glmMember.workspaceId, {
+        ...body,
+        task: glmMember.task.name,
+        base_model_id: "z-ai/glm-5.3-flash",
+      }),
+    ).rejects.toMatchObject({ code: "conflict" });
+  });
 });

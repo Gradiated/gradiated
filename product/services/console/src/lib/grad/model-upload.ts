@@ -1,3 +1,8 @@
+import {
+  RETIRED_TRAINING_ONLY_MODELS,
+  catalogModel,
+  type CatalogEntry,
+} from "@gradiated/contracts/model-catalog";
 import type { PublishedVersion } from "@/api/grad";
 import { errorMessage, httpStatus, isClientError } from "@/lib/errors";
 import type { TrainableModel } from "@/lib/grad/types";
@@ -141,6 +146,36 @@ export const resolveGradBaseModel = (
   }
 
   return cleaned[0] ?? "";
+};
+
+export const resolveUploadBaseModelId = (
+  catalogModels: readonly {
+    id: string;
+    properties?: { hugging_face_id?: string | null } | null;
+  }[],
+  baseModelNameOrPath: string,
+  options?: { allowRetired?: boolean },
+): string | undefined => {
+  const active = catalogModels.find((model) => {
+    const profile = (catalogModel(model.id) as CatalogEntry | undefined)
+      ?.training;
+    return (
+      profile &&
+      (profile.model ?? model.properties?.hugging_face_id ?? model.id) ===
+        baseModelNameOrPath
+    );
+  });
+  if (active) return active.id;
+
+  if (!options?.allowRetired) return undefined;
+
+  return RETIRED_TRAINING_ONLY_MODELS.find((entry) => {
+    const profile = (entry as CatalogEntry).training;
+    return (
+      profile !== undefined &&
+      (profile.model ?? entry.id) === baseModelNameOrPath
+    );
+  })?.id;
 };
 
 const errorCode = (error: unknown): string | undefined => {

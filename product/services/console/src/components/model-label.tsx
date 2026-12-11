@@ -1,5 +1,6 @@
 import {
   MODEL_CATALOG,
+  RETIRED_TRAINING_ONLY_MODELS,
   catalogModel,
   modelDisplayName,
   modelProviderIcon,
@@ -13,7 +14,7 @@ const resolveModelEntry = (id: string) => {
   const exact = catalogModel(id);
   if (exact) return exact;
   const lower = id.trim().toLowerCase();
-  return MODEL_CATALOG.find((entry) => {
+  return [...MODEL_CATALOG, ...RETIRED_TRAINING_ONLY_MODELS].find((entry) => {
     const entryLower = entry.id.toLowerCase();
     if (entryLower === lower) return true;
     const slash = entryLower.indexOf("/");

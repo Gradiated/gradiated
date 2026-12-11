@@ -2,7 +2,10 @@ import { createExternalModelCatalog } from "./catalog/external-models.js";
 import { createPostHogServer } from "@gradiated/analytics/server";
 import { createApiAnalytics, createSignupHandler } from "./analytics.js";
 import { createEvaluationModelValidator } from "./catalog/evaluation-models.js";
-import { MODEL_CATALOG } from "@gradiated/contracts/model-catalog";
+import {
+  MODEL_CATALOG,
+  RETIRED_TRAINING_ONLY_MODELS,
+} from "@gradiated/contracts/model-catalog";
 import {
   createAdapterProbe,
   createQualificationLock,
@@ -243,11 +246,13 @@ const auth = createAuthService(database, {
 // grad's device client and the resources it links to exist before the first token request.
 await oauthDevice.ensureBuiltInClients(builtInOAuthClients(auth.resources));
 const metrics = new ApiMetrics();
-metrics.initializeAdapterQualifications(
-  MODEL_CATALOG.flatMap((model) =>
-    "training" in model && model.training ? [model.id] : [],
+metrics.initializeAdapterQualifications([
+  ...new Set(
+    [...MODEL_CATALOG, ...RETIRED_TRAINING_ONLY_MODELS].flatMap((model) =>
+      "training" in model && model.training ? [model.id] : [],
+    ),
   ),
-);
+]);
 
 const artifactStorage = environment.TRAINING_ARTIFACTS_BUCKET
   ? new ObjectStorage(environment.TRAINING_ARTIFACTS_BUCKET)

@@ -14,6 +14,7 @@ import {
 import { toast } from "sonner";
 import {
   MAX_ADAPTER_BYTES,
+  MAX_MODEL_NAME_SEGMENT_LENGTH,
   MAX_UPLOADED_ADAPTER_RANK,
   ModelNameSegmentSchema,
 } from "@gradiated/contracts";
@@ -67,9 +68,9 @@ const UploadDraftSchema = z.strictObject({
     .string()
     .trim()
     .min(1)
-    .max(128)
+    .max(MAX_MODEL_NAME_SEGMENT_LENGTH)
     .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
-  base_model_id: z.string().min(1),
+  base_model_id: z.string().min(1).max(200),
   config_size: z.number().int().min(2).max(65536),
   weights_size: z.number().int().positive().max(MAX_ADAPTER_BYTES),
 });

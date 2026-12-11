@@ -362,8 +362,8 @@ export const createTrainingStore = (database: ControlDatabase) => {
       return rows.map((row) => UuidSchema.parse(row.id));
     },
 
-    // FOR UPDATE waits for a concurrent version insert's key-share lock, so the
-    // recheck sees its files instead of the delete cascading over them.
+    // FOR UPDATE waits for a concurrent version insert's key-share lock. A file
+    // added to an existing version at the same moment can still be cascaded away.
     async deleteTask(taskId: string) {
       taskId = UuidSchema.parse(taskId);
 

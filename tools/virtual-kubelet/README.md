@@ -55,7 +55,9 @@ keeps the claim it was admitted with; changing `shared_gpu` affects new pods.
   could otherwise place an exclusive pod there or crowd one GPU. The controller
   skips a host that breaks this, and offers no GPUs until its agent can share.
 
-`product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. The
+`product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. Every host
+downloads every bundle that fits its GPU count, unless the runtime lists
+`gpu_products`: then only hosts with one of those GPUs do. The
 agent accepts one runtime container per pod and rejects commands, environment
 overrides, mounts and host networking. Models run as `runtime`; their Desmond
 reporter runs as `desmond`. The management agent runs as root.

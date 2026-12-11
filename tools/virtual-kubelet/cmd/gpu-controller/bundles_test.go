@@ -64,3 +64,22 @@ func TestConfigureKeepsTheRunningBundleWithoutAValidTarget(t *testing.T) {
 		})
 	}
 }
+
+func TestRuntimesForKeepsARuntimeOffOtherGPUs(t *testing.T) {
+	everywhere, h200, unreadable := `"everywhere":{"gpus":1}`, `"h200":{"gpus":1,"gpu_products":["H200"]}`, `"unreadable":{"gpu_products":"H200"}`
+	catalogue := "{" + everywhere + "," + h200 + "," + unreadable + "}"
+	for product, want := range map[string]string{
+		"L4":   "{" + everywhere + "," + unreadable + "}",
+		"B300": "{" + everywhere + "," + unreadable + "}",
+		"H200": catalogue,
+	} {
+		if got := string(runtimesFor(json.RawMessage(catalogue), product)); got != want {
+			t.Errorf("%s: runtimes = %s; want %s", product, got, want)
+		}
+	}
+	for _, kept := range []json.RawMessage{nil, json.RawMessage(`[]`)} {
+		if got := runtimesFor(kept, "L4"); string(got) != string(kept) {
+			t.Errorf("runtimes = %s; want %s", got, kept)
+		}
+	}
+}

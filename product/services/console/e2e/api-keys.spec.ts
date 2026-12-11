@@ -92,8 +92,8 @@ test("an expiry preset sets the key's expiry date", async ({ page }) => {
 
   const expiresAt = Date.parse((await created).postDataJSON().expires_at);
   const days = (expiresAt - Date.now()) / 86_400_000;
-  expect(days).toBeGreaterThan(29);
-  expect(days).toBeLessThan(32);
+  expect(days).toBeGreaterThan(29.9);
+  expect(days).toBeLessThan(30.1);
 
   await page.getByRole("button", { name: "Done" }).click();
   await revoke(page, keyName);

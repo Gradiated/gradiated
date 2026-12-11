@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   apiKeyExpiresAt,
-  apiKeyExpiryDay,
+  apiKeyExpiryChoiceExpiresAt,
+  apiKeyPresetExpiry,
   apiKeyStatus,
   firstSelectableExpiry,
 } from "@/pages/api-key-status";
@@ -45,9 +46,8 @@ describe("firstSelectableExpiry", () => {
   });
 });
 
-describe("apiKeyExpiryDay", () => {
+describe("apiKeyPresetExpiry", () => {
   const now = new Date(2026, 7, 31, 15, 45);
-  const custom = new Date(2027, 2, 14);
 
   it.each([
     ["1d", new Date(2026, 8, 1, 15, 45)],
@@ -57,15 +57,32 @@ describe("apiKeyExpiryDay", () => {
     ["6m", new Date(2027, 1, 28, 15, 45)],
     ["1y", new Date(2027, 7, 31, 15, 45)],
   ] as const)("adds the %s preset to now", (choice, expected) => {
-    expect(apiKeyExpiryDay(choice, custom, now)).toEqual(expected);
+    expect(apiKeyPresetExpiry(choice, now)).toEqual(expected);
   });
 
-  it("has no expiry day for a key that never expires", () => {
-    expect(apiKeyExpiryDay("never", custom, now)).toBeUndefined();
+  it.each(["never", "custom"] as const)("has no preset for %s", (choice) => {
+    expect(apiKeyPresetExpiry(choice, now)).toBeUndefined();
+  });
+});
+
+describe("apiKeyExpiryChoiceExpiresAt", () => {
+  const now = new Date("2026-09-01T06:59:00.000Z");
+  const custom = new Date(2027, 2, 14);
+
+  it("keeps the full preset duration whatever the time of day", () => {
+    expect(apiKeyExpiryChoiceExpiresAt("1d", custom, now)).toBe(
+      "2026-09-02T06:59:00.000Z",
+    );
   });
 
-  it("uses the picked day for a custom expiry", () => {
-    expect(apiKeyExpiryDay("custom", custom, now)).toEqual(custom);
-    expect(apiKeyExpiryDay("custom", undefined, now)).toBeUndefined();
+  it("sends no expiry for a key that never expires", () => {
+    expect(apiKeyExpiryChoiceExpiresAt("never", custom, now)).toBeNull();
+  });
+
+  it("ends a custom expiry at the end of the picked day", () => {
+    expect(apiKeyExpiryChoiceExpiresAt("custom", custom, now)).toBe(
+      "2027-03-14T23:59:59.999Z",
+    );
+    expect(apiKeyExpiryChoiceExpiresAt("custom", undefined, now)).toBeNull();
   });
 });

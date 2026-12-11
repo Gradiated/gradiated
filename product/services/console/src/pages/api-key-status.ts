@@ -45,10 +45,9 @@ export const API_KEY_EXPIRY_OPTIONS: readonly Option<ApiKeyExpiryChoice>[] = [
   { value: "custom", label: "Custom date" },
 ];
 
-const PRESET_EXPIRY: Record<
-  Exclude<ApiKeyExpiryChoice, "never" | "custom">,
-  (now: Date) => Date
-> = {
+type ApiKeyExpiryPreset = Exclude<ApiKeyExpiryChoice, "never" | "custom">;
+
+const PRESET_EXPIRY: Record<ApiKeyExpiryPreset, (now: Date) => Date> = {
   "1d": (now) => addDays(now, 1),
   "7d": (now) => addDays(now, 7),
   "30d": (now) => addDays(now, 30),
@@ -57,14 +56,21 @@ const PRESET_EXPIRY: Record<
   "1y": (now) => addYears(now, 1),
 };
 
-// The local calendar day the key expires on, or undefined for no expiry.
-export const apiKeyExpiryDay = (
+// The instant a preset expires: the full duration from now.
+export const apiKeyPresetExpiry = (
+  choice: ApiKeyExpiryChoice,
+  now: Date,
+): Date | undefined =>
+  choice === "never" || choice === "custom"
+    ? undefined
+    : PRESET_EXPIRY[choice](now);
+
+export const apiKeyExpiryChoiceExpiresAt = (
   choice: ApiKeyExpiryChoice,
   customDay: Date | undefined,
   now: Date,
-): Date | undefined => {
-  if (choice === "never") return undefined;
-  if (choice === "custom") return customDay;
+): string | null => {
+  if (choice === "custom") return customDay ? apiKeyExpiresAt(customDay) : null;
 
-  return PRESET_EXPIRY[choice](now);
+  return apiKeyPresetExpiry(choice, now)?.toISOString() ?? null;
 };

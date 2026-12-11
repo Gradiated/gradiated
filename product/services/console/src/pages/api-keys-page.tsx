@@ -60,8 +60,8 @@ import { canManageOrganization } from "@/lib/roles";
 import { errorMessage } from "@/lib/errors";
 import {
   API_KEY_EXPIRY_OPTIONS,
-  apiKeyExpiresAt,
-  apiKeyExpiryDay,
+  apiKeyExpiryChoiceExpiresAt,
+  apiKeyPresetExpiry,
   apiKeyStatus,
   firstSelectableExpiry,
   type ApiKeyStatus,
@@ -357,15 +357,17 @@ const CreateKeyDialog = ({
   });
   const mutation = useCreateApiKey(organizationId, workspaceId);
   const expiry = form.watch("expiry");
-  const expiryDay = apiKeyExpiryDay(expiry, undefined, new Date());
+  const presetExpiry = apiKeyPresetExpiry(expiry, new Date());
 
-  const submit = (values: CreateKeyValues) => {
-    const day = apiKeyExpiryDay(values.expiry, values.customDay, new Date());
-
+  const submit = (values: CreateKeyValues) =>
     mutation.mutate(
       {
         name: values.name,
-        expires_at: day ? apiKeyExpiresAt(day) : null,
+        expires_at: apiKeyExpiryChoiceExpiresAt(
+          values.expiry,
+          values.customDay,
+          new Date(),
+        ),
       },
       {
         onSuccess: (result) => {
@@ -378,7 +380,6 @@ const CreateKeyDialog = ({
           }),
       },
     );
-  };
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -419,9 +420,10 @@ const CreateKeyDialog = ({
             <OptionSelect
               value={expiry}
               options={API_KEY_EXPIRY_OPTIONS}
-              onValueChange={(value) =>
-                form.setValue("expiry", value, { shouldValidate: true })
-              }
+              onValueChange={(value) => {
+                form.setValue("expiry", value, { shouldValidate: true });
+                if (value !== "custom") form.clearErrors("customDay");
+              }}
               label="Expiry"
               className="w-full"
             />
@@ -468,9 +470,9 @@ const CreateKeyDialog = ({
               <p className="text-xs text-destructive">
                 {form.formState.errors.customDay.message}
               </p>
-            ) : expiryDay ? (
+            ) : presetExpiry ? (
               <p className="text-xs text-muted-foreground">
-                Expires {format(expiryDay, "PPP")}
+                Expires {format(presetExpiry, "PPP")}
               </p>
             ) : null}
           </div>

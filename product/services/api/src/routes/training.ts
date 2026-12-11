@@ -40,6 +40,7 @@ import {
 } from "@gradiated/control";
 import type { Context } from "hono";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
+import { serviceLog } from "../logging.js";
 import type { ApiEnvironment } from "../types.js";
 import { safeContract } from "./model-contracts.js";
 
@@ -611,8 +612,6 @@ export const registerTrainingRoutes = (
         version_id: published.version.id,
       });
 
-    await organizations?.recordActionForWorkspace(p.workspace_id, "cli_deploy");
-
     return c.json(
       {
         ...versionResponse(published.task, published.version),
@@ -649,7 +648,20 @@ export const registerTrainingRoutes = (
       version_id: task.productionVersionId!,
     });
 
-    await organizations?.recordActionForWorkspace(p.workspace_id, "cli_deploy");
+    if (organizations) {
+      try {
+        await organizations.recordActionForWorkspace(
+          p.workspace_id,
+          "cli_deploy",
+        );
+      } catch (error) {
+        serviceLog("warn", "organization_action_record_failed", {
+          reason: "cli_deploy",
+          workspace_id: p.workspace_id,
+          error,
+        });
+      }
+    }
 
     return c.json(taskResponse(task), 200);
   });

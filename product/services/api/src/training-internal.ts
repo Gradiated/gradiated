@@ -212,7 +212,7 @@ const recordActionRoute = createRoute({
   summary: "Record an organization action",
   description:
     "Records that a workspace's organization has completed a tracked action, preserving the first timestamp.",
-  tags: ["Training billing"],
+  tags: ["Organization actions"],
   request: {
     body: {
       required: true,
@@ -377,17 +377,27 @@ export const createTrainingInternalApp = ({
       const result = await billing.ingestUsageEvents(events);
 
       if (organizations) {
-        const trainedWorkspaces = new Set(
-          events
-            .filter((event) => event.sku.startsWith("train:"))
-            .map((event) => event.workspace_id),
-        );
+        const trainedWorkspaces = [
+          ...new Set(
+            events
+              .filter((event) => event.sku.startsWith("train:"))
+              .map((event) => event.workspace_id),
+          ),
+        ];
 
-        for (const workspaceId of trainedWorkspaces)
-          await organizations.recordActionForWorkspace(
-            workspaceId,
-            "cli_train",
-          );
+        await Promise.all(
+          trainedWorkspaces.map((workspaceId) =>
+            organizations
+              .recordActionForWorkspace(workspaceId, "cli_train")
+              .catch((error: unknown) => {
+                serviceLog("warn", "organization_action_record_failed", {
+                  reason: "cli_train",
+                  workspace_id: workspaceId,
+                  error,
+                });
+              }),
+          ),
+        );
       }
 
       return context.json(result, 200);
@@ -402,12 +412,14 @@ export const createTrainingInternalApp = ({
     }
   });
 
-  app.openapi(recordActionRoute, async (context) => {
-    const { workspace_id, action } = context.req.valid("json");
-    await organizations?.recordActionForWorkspace(workspace_id, action);
+  if (organizations) {
+    app.openapi(recordActionRoute, async (context) => {
+      const { workspace_id, action } = context.req.valid("json");
+      await organizations.recordActionForWorkspace(workspace_id, action);
 
-    return context.body(null, 204);
-  });
+      return context.body(null, 204);
+    });
+  }
 
   if (integrations) registerInternalIntegrationRoutes(app, integrations);
   if (deployments) registerInternalDeploymentRoutes(app, deployments);

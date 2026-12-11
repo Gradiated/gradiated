@@ -5,6 +5,7 @@ import {
   CurrentOrganizationSchema,
   EmailDomainSchema,
   OrganizationActionSchema,
+  OrganizationCompletedActionsSchema,
   OrganizationMetadataSchema,
   OrganizationNdaSchema,
   OrganizationOnboardingSchema,
@@ -38,6 +39,9 @@ import {
   requireChangeableSlug,
 } from "./slugs.js";
 
+const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
+const completedActionsPath = sql`${organizations.metadata} -> 'completed_actions'`;
+
 const OrganizationRecordSchema = CurrentOrganizationSchema.pick({
   id: true,
   name: true,
@@ -50,12 +54,12 @@ const OrganizationRecordSchema = CurrentOrganizationSchema.pick({
     autoJoinDomain: EmailDomainSchema.nullable(),
     onboardedAt: z.date().nullable(),
     cyberAccess: z.boolean(),
-    metadata: OrganizationMetadataSchema,
+    completedActions: OrganizationCompletedActionsSchema.nullish(),
   })
-  .transform(({ onboardedAt, metadata, ...organization }) => ({
+  .transform(({ onboardedAt, completedActions, ...organization }) => ({
     ...organization,
     onboardingCompleted: onboardedAt !== null,
-    completedActions: metadata.completed_actions ?? {},
+    completedActions: completedActions ?? {},
   }));
 
 const SignupEmailSchema = z.object({
@@ -73,7 +77,7 @@ const organizationColumns = (userId: string) => ({
   autoJoinDomain: organizations.autoJoinDomain,
   onboardedAt: organizations.onboardedAt,
   cyberAccess: organizations.cyberAccess,
-  metadata: organizations.metadata,
+  completedActions: completedActionsPath,
 });
 
 const MetadataRowSchema = z
@@ -83,9 +87,6 @@ const MetadataRowSchema = z
 const StaffOrganizationUpdateRowSchema = z.object({
   cyberAccess: z.boolean(),
 });
-
-const onboardingPath = sql`${organizations.metadata} -> 'training_onboarding'`;
-const completedActionsPath = sql`${organizations.metadata} -> 'completed_actions'`;
 
 export const createOrganizationStore = (database: ControlDatabase) => {
   const readOnboarding = async (organizationId: string) => {

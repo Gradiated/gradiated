@@ -81,6 +81,9 @@ const testApp = (
   const integrations = {
     list: vi.fn(async () => ({ data: [], nextCursor: null })),
   };
+  const organizations = {
+    recordActionForWorkspace: vi.fn(async () => undefined),
+  };
 
   return {
     app: createTrainingInternalApp({
@@ -88,6 +91,7 @@ const testApp = (
       billing: billing as unknown as TrainingBillingService,
       integrations:
         integrations as unknown as WorkspaceIntegrationService["internal"],
+      organizations,
       serviceTokens: {
         verifyAccessToken: verify,
         audience: internal,

@@ -26,6 +26,7 @@ import {
 } from "./auth/credentials.js";
 import { GRAD_SERVICE_CLIENT_ID } from "./auth/oauth.js";
 import { ApiProblem, problems } from "./http/problems.js";
+import { serviceLog } from "./logging.js";
 import { taskResponse, versionResponse } from "./routes/training.js";
 import type { ApiEnvironment } from "./types.js";
 
@@ -300,8 +301,6 @@ export const registerInternalDeploymentRoutes = (
       ...(body.name ? { name: body.name } : {}),
     });
 
-    await organizations?.recordActionForWorkspace(ws, "cli_deploy");
-
     return context.json(
       {
         ...versionResponse(published.task, published.version),
@@ -321,7 +320,17 @@ export const registerInternalDeploymentRoutes = (
       context.req.valid("json").version_id,
     );
 
-    await organizations?.recordActionForWorkspace(ws, "cli_deploy");
+    if (organizations) {
+      try {
+        await organizations.recordActionForWorkspace(ws, "cli_deploy");
+      } catch (error) {
+        serviceLog("warn", "organization_action_record_failed", {
+          reason: "cli_deploy",
+          workspace_id: ws,
+          error,
+        });
+      }
+    }
 
     return context.json(taskResponse(promoted), 200);
   });

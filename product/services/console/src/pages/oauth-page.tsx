@@ -375,7 +375,9 @@ export const OAuthDevicePage = () => {
       const destination = oauthPostAuthDestination(
         device.data?.scopes ?? [],
         TRAINING_AVAILABLE,
-        isQuickstartCompleted(approvedOrganization?.completed_actions),
+        approvedOrganization
+          ? isQuickstartCompleted(approvedOrganization.completed_actions)
+          : true,
       );
 
       if (destination === "/quickstart") {

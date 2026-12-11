@@ -1,5 +1,6 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { Check } from "@/components/pixel-icons";
 import { useDatasets, useRuns } from "@/hooks/use-grad";
@@ -7,6 +8,7 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { useSession } from "@/hooks/use-session";
 import { useTasks } from "@/hooks/use-tasks";
 import { organizationToRevisit } from "@/lib/onboarding";
+import { queryKeys } from "@/lib/query-keys";
 import {
   PLATFORMS,
   QUICKSTART_DOWNLOAD_COMMAND,
@@ -23,8 +25,11 @@ import { PixelArrow } from "@/onboarding/pixel-arrow";
 import { Split } from "@/onboarding/split";
 import { Stage, WEBSITE_URL } from "@/onboarding/stage";
 
+const QUICKSTART_REFRESH_MS = 15_000;
+
 export const QuickstartPage = () => {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { user } = useSession();
   const { organizationId, selectedOrganization } = useProductContext();
   const datasets = useDatasets();
@@ -36,14 +41,50 @@ export const QuickstartPage = () => {
   const completed = completedQuickstartSteps({
     completedActions: selectedOrganization?.completed_actions,
     hasDatasets: datasets.data?.pages.some((page) => page.data.length > 0),
-    hasRuns: runs.data?.pages.some((page) => page.data.length > 0),
+    hasRuns: runs.data?.pages.some((page) =>
+      page.data.some((run) => run.status === "completed"),
+    ),
     hasDeployedModels: tasks.data?.data.some(
       (task) => task.production_version_id !== null,
     ),
   });
+  const finishCompleted = completed.has("finish");
   const nextStepId = QUICKSTART_STEPS.find(
     (step) => !completed.has(step.id),
   )?.id;
+
+  const refetchDatasets = datasets.refetch;
+  const refetchRuns = runs.refetch;
+  const refetchTasks = tasks.refetch;
+
+  useEffect(() => {
+    if (finishCompleted) return;
+
+    const refresh = () => {
+      if (document.visibilityState !== "visible") return;
+
+      void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+      void refetchDatasets();
+      void refetchRuns();
+      void refetchTasks();
+    };
+
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    const interval = window.setInterval(refresh, QUICKSTART_REFRESH_MS);
+
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+      window.clearInterval(interval);
+    };
+  }, [
+    finishCompleted,
+    queryClient,
+    refetchDatasets,
+    refetchRuns,
+    refetchTasks,
+  ]);
 
   const body = (step: QuickstartStep) => {
     if (step.id !== "finish")

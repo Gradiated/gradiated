@@ -154,6 +154,38 @@ describe("POST /api/v1/me/oauth-device", () => {
     expect(recordAction).not.toHaveBeenCalled();
   });
 
+  it("still returns 200 when recording cli_login fails after approval", async () => {
+    const describeTrainingMember = vi.fn(async () => ({
+      organizationId,
+      workspaceId,
+      role: "admin" as const,
+    }));
+    const decideDeviceCode = vi.fn(async () => ({
+      status: "approved" as const,
+      clientId: "grad-cli",
+    }));
+    const recordAction = vi.fn(async () => {
+      throw new Error("db blip");
+    });
+    const app = createTestApp({
+      auth: authenticated,
+      services: {
+        workspaces: { describeTrainingMember },
+        oauthDevice: { decideDeviceCode },
+        organizations: { recordAction },
+      },
+    });
+
+    const response = await postJson(app, "/api/v1/me/oauth-device", {
+      user_code: "BCDF-GHJK",
+      accept: true,
+      workspace_id: workspaceId,
+    });
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ status: "approved" });
+  });
+
   it("denies without requiring workspace_id", async () => {
     const decideDeviceCode = vi.fn(async () => ({
       status: "denied" as const,

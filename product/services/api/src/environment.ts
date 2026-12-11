@@ -20,7 +20,7 @@ const Flag = (fallback: "true" | "false") =>
   );
 
 const DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS =
-  "prices,billing-check,usage-events,integrations";
+  "prices,billing-check,usage-events,integrations,actions";
 
 const ApiOnlyEnvironmentSchema = z.object({
   SLACK_BOT_TOKEN: OptionalSecret,
@@ -86,7 +86,7 @@ const ApiOnlyEnvironmentSchema = z.object({
   TRAINING_INTERNAL_STATIC_CHANNELS: z
     .string()
     .regex(
-      /^(prices|billing-check|usage-events|integrations)(,(prices|billing-check|usage-events|integrations))*$|^$/,
+      /^(prices|billing-check|usage-events|integrations|actions)(,(prices|billing-check|usage-events|integrations|actions))*$|^$/,
     )
     .default(DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS),
   TRAINING_INTERNAL_HOST: z.string().min(1).default("0.0.0.0"),

@@ -20,7 +20,7 @@ The safetensors header metadata holds `format` = `gradiated.cartridge/1`,
 followed the slots in training (default `"\n\n"`).
 
 `K` may be any size from 1 up to, but not including, the base model's maximum
-context length. Upload rejects anything larger. `hidden_size` must equal the
+context length; anything larger is rejected. `hidden_size` must equal the
 base model's embedding width, and every value must be finite.
 
 ## Contract
@@ -35,19 +35,18 @@ base model's embedding width, and every value must be finite.
 `task_versions.adapter` is already untyped `jsonb`, so no SQL migration is
 needed. Code that reads LoRA-only fields such as `rank` narrows on `format`.
 
-## Upload
+## Upload and publish
 
-Cartridges now arrive as grad artifacts (`grad artifacts upload`); the retired
-`model-uploads` API accepted them as one `cartridge.safetensors` file. Validation:
+Cartridges are grad artifacts. `grad artifacts upload PATH --base MODEL --format
+cartridge` registers the bundle in grad's bucket, and grad's import worker checks
+it: the safetensors header (names, dtypes, shapes and the metadata above), that
+`K` is below the base model's maximum context length, and that every value is
+finite. Publishing is a separate step: `grad deploy REF` (or `POST
+/api/v1/workspaces/{ws}/tasks/{task}/versions` with the artifact) creates an
+`unavailable` version that reads the bundle in place; promotion qualifies it.
 
-1. reads the safetensors header without loading the tensors, and checks the
-   names, dtypes, shapes and metadata above;
-2. rejects `K >= max_context_length` of the base model;
-3. streams the values to check they are finite;
-4. stores the file at `cartridges/<upload_id>/<sha256>/cartridge.safetensors`
-   and publishes an `unavailable` version.
-
-There is no console upload UI yet; staff use the API.
+The retired `model-uploads` API stored cartridges under the product bucket's
+`cartridges/<version_id>/`; versions published that way still serve from there.
 
 ## Serving (SGLang)
 

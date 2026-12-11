@@ -1,8 +1,6 @@
-import { WorkloadBenchmarkCard } from "./workload-benchmark";
 import { DownloadAdapterDialog } from "@/components/fine-tuning/download-adapter-dialog";
 import { PromoteDialog } from "@/components/fine-tuning/promote-dialog";
 import { UseModelDialog } from "@/components/fine-tuning/use-model-dialog";
-import { Button } from "@/components/ui/button";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
 import { useTaskVersions } from "@/hooks/use-tasks";
 
@@ -10,40 +8,6 @@ export type VersionAction = Readonly<{
   kind: "use" | "download" | "promote";
   versionId: string;
 }>;
-
-export const VersionActionButtons = ({
-  version,
-  onAction,
-}: {
-  version: VersionView;
-  onAction: (action: VersionAction) => void;
-}) => (
-  <>
-    <Button
-      variant="outline"
-      size="sm"
-      onClick={() => onAction({ kind: "download", versionId: version.id })}
-    >
-      Download
-    </Button>
-    <Button
-      size="sm"
-      disabled={version.status !== "available"}
-      title={
-        version.status !== "available"
-          ? "Serving is not enabled for this version."
-          : undefined
-      }
-      onClick={() => onAction({ kind: "use", versionId: version.id })}
-    >
-      Use
-    </Button>
-  </>
-);
-
-export const VersionEvaluation = ({ version }: { version: VersionView }) => (
-  <WorkloadBenchmarkCard task={version.task} versionId={version.id} />
-);
 
 export const VersionActionDialog = ({
   task,

@@ -149,6 +149,10 @@ const taskRoute = createRoute({
     ...(typeof search.traceId === "string" && search.traceId
       ? { traceId: search.traceId }
       : {}),
+    // The version tab; the production version when absent.
+    ...(typeof search.version === "string" && search.version
+      ? { version: search.version }
+      : {}),
   }),
   component: lazyRouteComponent(() => import("@/pages/task-page"), "TaskPage"),
 });

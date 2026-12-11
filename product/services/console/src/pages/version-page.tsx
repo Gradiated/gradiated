@@ -37,6 +37,12 @@ import {
 import { parseReport } from "@/components/report/report-schema";
 import { ShareMenu } from "@/components/report/share-menu";
 import {
+  VersionFiles,
+  adapterSummary,
+  useCanManageVersionFiles,
+  versionFilesKey,
+} from "@/components/report/version-files";
+import {
   RailSection,
   ReportContents,
   VersionFacts,
@@ -199,21 +205,16 @@ const VersionReport = ({
   const navigate = useNavigate({ from: "/tasks/$taskId/versions/$versionId" });
 
   const modelName = usePrivateModelName();
-  const { workspaceId, user } = useProductContext();
+  const { workspaceId } = useProductContext();
   const { canEdit } = useTaskActions(task.name);
-  const client = useQueryClient();
   const [action, setAction] = useState<VersionAction | null>(null);
-  const picker = useRef<HTMLInputElement>(null);
-  const canManageFiles = Boolean(
-    canEdit &&
-    ((user?.is_staff && user.email_verified) || user?.impersonated_by),
-  );
+  const canManageFiles = useCanManageVersionFiles(task.name);
   const path = {
     workspace_id: workspaceId,
     task: task.name,
     version_id: version.id,
   };
-  const filesKey = [...tasksKey(workspaceId), "files", version.id];
+  const filesKey = versionFilesKey(workspaceId, version.id);
   const files = useQuery({
     queryKey: filesKey,
     queryFn: ({ signal }) => listVersionFiles(path, signal),
@@ -247,58 +248,6 @@ const VersionReport = ({
     }),
     [files.data, workspaceId, task.name, version.id],
   );
-
-  const download = useMutation({
-    mutationFn: (file: ReportFile) =>
-      getVersionFileDownload({ ...path, file_id: file.id }),
-    onSuccess: ({ url }) => {
-      const link = document.createElement("a");
-      link.href = url;
-      link.referrerPolicy = "no-referrer";
-      document.body.append(link);
-      link.click();
-      link.remove();
-    },
-    onError: (error) =>
-      toast.error(errorMessage(error, "The file could not be downloaded.")),
-  });
-  const upload = useMutation({
-    mutationFn: async (selected: File[]) => {
-      for (const file of selected) {
-        const grant = await createVersionFile(path, {
-          name: file.name,
-          size_bytes: file.size,
-          content_type: file.type || "application/octet-stream",
-        });
-        const response = await fetch(grant.upload_url, {
-          method: "PUT",
-          body: file,
-          credentials: "omit",
-        });
-        if (!response.ok)
-          throw new Error(`${file.name} could not be uploaded.`);
-
-        await completeVersionFile({ ...path, file_id: grant.id });
-      }
-    },
-    onSuccess: (_, selected) =>
-      toast.success(
-        selected.length === 1
-          ? `${selected[0]!.name} added.`
-          : `${selected.length} files added.`,
-      ),
-    onError: (error) =>
-      toast.error(errorMessage(error, "The files could not be uploaded.")),
-    onSettled: () => client.invalidateQueries({ queryKey: filesKey }),
-  });
-  const remove = useMutation({
-    mutationFn: (file: ReportFile) =>
-      deleteVersionFile({ ...path, file_id: file.id }),
-    onSuccess: (_, file) => toast.success(`${file.name} removed.`),
-    onError: (error) =>
-      toast.error(errorMessage(error, "The file could not be removed.")),
-    onSettled: () => client.invalidateQueries({ queryKey: filesKey }),
-  });
 
   const servable = version.status === "available";
   const promoteBlocked = !canEdit
@@ -469,15 +418,7 @@ const VersionReport = ({
               version.adapter.validated_base_model_revision ??
               version.adapter.base_model_revision
             }
-            adapter={
-              version.adapter.format === "cartridge"
-                ? `Cartridge, ${version.adapter.num_tokens.toLocaleString()} tokens`
-                : version.adapter.format === "router_bundle"
-                  ? `Router over ${version.adapter.candidates.join(", ")}; falls back to ${version.adapter.fallback_model}`
-                  : version.adapter.format === "decision_bundle"
-                    ? `Decision heads, ${Object.keys(version.adapter.questions).length.toLocaleString()} questions`
-                    : `LoRA, rank ${version.adapter.rank}`
-            }
+            adapter={adapterSummary(version)}
             sizeBytes={version.adapter.size_bytes}
           />
 
@@ -485,78 +426,7 @@ const VersionReport = ({
             <DecisionQuestions questions={version.adapter.questions} />
           ) : null}
 
-          {files.data?.data.length || canManageFiles ? (
-            <RailSection
-              title="Files"
-              aside={
-                canManageFiles ? (
-                  <>
-                    <input
-                      ref={picker}
-                      type="file"
-                      multiple
-                      aria-label="Add files"
-                      className="sr-only"
-                      onChange={(event) => {
-                        const selected = Array.from(event.target.files ?? []);
-                        event.target.value = "";
-                        if (selected.length) upload.mutate(selected);
-                      }}
-                    />
-                    <Button
-                      variant="ghost"
-                      size="xs"
-                      disabled={upload.isPending}
-                      onClick={() => picker.current?.click()}
-                    >
-                      <Plus />
-                      {upload.isPending ? "Uploading…" : "Add files"}
-                    </Button>
-                  </>
-                ) : null
-              }
-            >
-              <ul className="flex flex-col gap-1.5">
-                {files.data?.data.map((file) => (
-                  <li key={file.id} className="flex items-center gap-2">
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-mono text-xs">
-                        {file.name}
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {formatFileSize(file.size_bytes)}
-                      </span>
-                    </span>
-                    {canManageFiles ? (
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove ${file.name}`}
-                        disabled={remove.isPending}
-                        onClick={() => remove.mutate(file)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    ) : null}
-                    <Button
-                      variant="outline"
-                      size="icon-sm"
-                      aria-label={`Download ${file.name}`}
-                      disabled={download.isPending}
-                      onClick={() => download.mutate(file)}
-                    >
-                      <Download />
-                    </Button>
-                  </li>
-                ))}
-                {!files.data?.data.length ? (
-                  <li className="text-sm text-muted-foreground">
-                    No files yet.
-                  </li>
-                ) : null}
-              </ul>
-            </RailSection>
-          ) : null}
+          <VersionFiles task={task.name} version={version} />
 
           <RailSection title="Versions">
             <ul className="flex flex-col gap-2">

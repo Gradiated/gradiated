@@ -1,5 +1,6 @@
 import type { Meta } from "@storybook/react-vite";
 import { delay, http, HttpResponse } from "msw";
+import { expect, userEvent, within } from "storybook/test";
 
 import type { components } from "@/api/schema";
 import {
@@ -162,6 +163,46 @@ export const NoTasks: PageStory = {
 };
 export const Task: PageStory = {
   args: { path: "/tasks/support-assistant" },
+};
+
+/* A model with several versions: the production one, a newer one ready to
+   promote, and one not yet served. Staff see its files with their controls. */
+const laterVersions: TaskVersion[] = [
+  {
+    ...version,
+    id: "storybook-version-3",
+    name: "support-assistant-v3",
+    status: "unavailable",
+    is_production: false,
+    created_at: "2026-11-20T12:00:00.000Z",
+  },
+  {
+    ...version,
+    id: "storybook-version-2",
+    name: "support-assistant-v2",
+    is_production: false,
+    created_at: "2026-10-28T12:00:00.000Z",
+  },
+  version,
+];
+
+export const TaskVersions: PageStory = {
+  args: { path: "/tasks/support-assistant" },
+  parameters: {
+    msw: [
+      ...versionFiles(reportFiles, { versions: laterVersions }),
+      ...handlersFor(staffUser),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const page = within(canvasElement);
+    const v2 = await page.findByRole("tab", { name: /support-assistant-v2/ });
+    await userEvent.click(v2);
+    await expect(v2).toHaveAttribute("aria-selected", "true");
+    await expect(
+      page.getByRole("button", { name: "Promote" }),
+    ).toBeInTheDocument();
+  },
 };
 export const VersionReport: PageStory = {
   args: { path: versionPath },

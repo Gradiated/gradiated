@@ -1,26 +1,57 @@
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
-import { Upload } from "@/components/pixel-icons";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useQueryClient } from "@tanstack/react-query";
-import { Link, useParams } from "@tanstack/react-router";
-import { ArrowLeft, FlaskRound } from "@/components/pixel-icons";
+import {
+  Link,
+  useNavigate,
+  useParams,
+  useSearch,
+} from "@tanstack/react-router";
+import {
+  ArrowLeft,
+  Check,
+  CircleArrowUp,
+  Code,
+  Download,
+  FlaskConical,
+  FlaskRound,
+  MessageSquare,
+  Upload,
+} from "@/components/pixel-icons";
 import { useState } from "react";
 
 import { getTask } from "@/api/tasks";
-import { TaskModelTab } from "@/components/fine-tuning/task-model-tab";
+import { TrafficChart } from "@/components/fine-tuning/traffic-chart";
+import { UntrainedTaskState } from "@/components/fine-tuning/untrained-task-state";
 import {
   VersionActionDialog,
   type VersionAction,
 } from "@/components/fine-tuning/version-actions";
+import {
+  VersionFiles,
+  adapterSummary,
+} from "@/components/report/version-files";
+import {
+  DecisionQuestions,
+  VersionFacts,
+} from "@/components/report/version-rail";
 import { ConsolePage } from "@/pages/console-page";
-import { tasksKey, useTask, useTaskActions } from "@/hooks/use-tasks";
+import {
+  tasksKey,
+  useTask,
+  useTaskActions,
+  useTaskVersions,
+} from "@/hooks/use-tasks";
+import { usePrivateModelName } from "@/hooks/use-private-model-name";
 import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { isMissingResourceError } from "@/lib/resource-workspace";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QueryState } from "@/components/fine-tuning/query-state";
 import { useProductContext } from "@/hooks/use-product-context";
-import type { TaskRow } from "@/store/fine-tuning-types";
+import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
+import { currentVersion } from "@/store/fine-tuning-views";
 
 const TaskLoadingState = ({ name }: { name: string }) => (
   <ConsolePage page="tasks" title={name}>
@@ -83,21 +114,127 @@ export const TaskPage = () => {
     );
   }
 
+  return <TaskPageBody key={`${workspaceId}:${taskId}`} task={query.data} />;
+};
+
+/* The selected version's actions and facts, beside the model's traffic. */
+const VersionRail = ({
+  task,
+  version,
+  onAction,
+  onUpload,
+}: {
+  task: TaskRow;
+  version: VersionView;
+  onAction: (action: VersionAction) => void;
+  onUpload: () => void;
+}) => {
+  const modelName = usePrivateModelName();
+  const { canEdit } = useTaskActions(task.name);
+  const servable = version.status === "available";
+  const unservable = "This version is not servable yet.";
+  const promoteBlocked = !canEdit
+    ? "Only organization admins can promote a version."
+    : !servable
+      ? unservable
+      : undefined;
+
   return (
-    <TaskPageBody
-      key={`${workspaceId}:${taskId}`}
-      taskId={taskId}
-      task={query.data}
-    />
+    <aside
+      aria-label="Version"
+      className="flex w-full flex-col lg:sticky lg:top-6 lg:w-72 lg:flex-none"
+    >
+      <div className="flex flex-col gap-2 pb-5">
+        {servable ? (
+          <Button asChild>
+            <Link
+              to="/playground"
+              search={{
+                model: modelName(task.name, version.name),
+                task: task.name,
+              }}
+            >
+              <MessageSquare className="size-4" />
+              Try in playground
+            </Link>
+          </Button>
+        ) : (
+          <Button disabled title={unservable}>
+            <MessageSquare className="size-4" />
+            Try in playground
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          disabled={!servable}
+          title={servable ? undefined : unservable}
+          onClick={() => onAction({ kind: "use", versionId: version.id })}
+        >
+          <Code className="size-4" />
+          Use
+        </Button>
+        {version.is_production ? (
+          <Button variant="outline" disabled>
+            <Check className="size-4" />
+            Promoted
+          </Button>
+        ) : (
+          <Button
+            variant="outline"
+            disabled={Boolean(promoteBlocked)}
+            title={promoteBlocked}
+            onClick={() => onAction({ kind: "promote", versionId: version.id })}
+          >
+            <CircleArrowUp className="size-4" />
+            Promote
+          </Button>
+        )}
+        <Button
+          variant="outline"
+          onClick={() => onAction({ kind: "download", versionId: version.id })}
+        >
+          <Download className="size-4" />
+          Get weights
+        </Button>
+        {TRAINING_AVAILABLE ? (
+          <Button variant="outline" disabled={!canEdit} onClick={onUpload}>
+            <Upload className="size-4" />
+            Upload version
+          </Button>
+        ) : null}
+      </div>
+
+      <VersionFacts
+        baseModelId={version.base_model_id}
+        checkpoint={
+          version.adapter.validated_base_model_revision ??
+          version.adapter.base_model_revision
+        }
+        adapter={adapterSummary(version)}
+        sizeBytes={version.adapter.size_bytes}
+      />
+
+      {version.adapter.format === "decision_bundle" ? (
+        <DecisionQuestions questions={version.adapter.questions} />
+      ) : null}
+
+      <VersionFiles task={task.name} version={version} />
+    </aside>
   );
 };
 
-const TaskPageBody = ({ taskId, task }: { taskId: string; task: TaskRow }) => {
+const TaskPageBody = ({ task }: { task: TaskRow }) => {
   const [uploadOpen, setUploadOpen] = useState(false);
-  const { canEdit } = useTaskActions(taskId);
   const [versionAction, setVersionAction] = useState<VersionAction | null>(
     null,
   );
+  const search = useSearch({ from: "/tasks/$taskId" });
+  const navigate = useNavigate({ from: "/tasks/$taskId" });
+  const history = useTaskVersions(task.name);
+  const versions = history.data ?? [];
+  const version =
+    versions.find((candidate) => candidate.id === search.version) ??
+    currentVersion(versions);
 
   return (
     <ConsolePage
@@ -105,22 +242,12 @@ const TaskPageBody = ({ taskId, task }: { taskId: string; task: TaskRow }) => {
       title={task.name}
       actions={
         TRAINING_AVAILABLE ? (
-          <div className="flex flex-wrap items-center gap-2">
-            <Button variant="outline" asChild>
-              <Link to="/training/runs/new">
-                <FlaskRound className="size-4" />
-                Train a model
-              </Link>
-            </Button>
-            <Button
-              variant="outline"
-              disabled={!canEdit}
-              onClick={() => setUploadOpen(true)}
-            >
-              <Upload className="size-4" />
-              Upload version
-            </Button>
-          </div>
+          <Button variant="outline" asChild>
+            <Link to="/training/runs/new">
+              <FlaskRound className="size-4" />
+              Train a model
+            </Link>
+          </Button>
         ) : undefined
       }
       back={
@@ -133,7 +260,71 @@ const TaskPageBody = ({ taskId, task }: { taskId: string; task: TaskRow }) => {
         </Link>
       }
     >
-      <TaskModelTab task={task} onVersionAction={setVersionAction} />
+      {history.isPending || history.error ? (
+        <QueryState query={history} />
+      ) : version ? (
+        <div className="flex flex-col gap-6">
+          <Tabs
+            value={version.id}
+            onValueChange={(next) =>
+              void navigate({
+                search: (previous) => ({ ...previous, version: next }),
+                replace: true,
+              })
+            }
+          >
+            <TabsList
+              aria-label="Versions"
+              className="overflow-x-auto overflow-y-hidden"
+            >
+              {versions.map((candidate) => (
+                <TabsTrigger
+                  key={candidate.id}
+                  value={candidate.id}
+                  className="shrink-0 gap-2"
+                >
+                  {candidate.name}
+                  {candidate.is_production ? (
+                    <span
+                      aria-label="In production"
+                      title="In production"
+                      className="size-1.5 rounded-full bg-success"
+                    />
+                  ) : null}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+
+          <div className="flex flex-wrap items-start gap-10">
+            <div className="min-w-0 flex-[999_1_32rem]">
+              <TrafficChart />
+            </div>
+            <VersionRail
+              key={version.id}
+              task={task}
+              version={version}
+              onAction={setVersionAction}
+              onUpload={() => setUploadOpen(true)}
+            />
+          </div>
+        </div>
+      ) : (
+        <div className="flex flex-col gap-5">
+          <UntrainedTaskState
+            title="No model yet"
+            icon={<FlaskConical className="size-5 text-muted-foreground" />}
+            action={
+              TRAINING_AVAILABLE ? (
+                <Button variant="link" size="sm" className="mt-1" asChild>
+                  <Link to="/training/runs/new">Train a model →</Link>
+                </Button>
+              ) : undefined
+            }
+          />
+          <TrafficChart />
+        </div>
+      )}
 
       {uploadOpen ? (
         <UploadModelDialog task={task} onClose={() => setUploadOpen(false)} />

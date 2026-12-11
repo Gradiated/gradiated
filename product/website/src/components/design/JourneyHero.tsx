@@ -8,6 +8,7 @@ export const JourneyHero = ({
   art,
   illustration,
   illustrationLabel,
+  illustrationToggles,
   intro,
   ...head
 }: ReadingHeadProps & {
@@ -16,6 +17,8 @@ export const JourneyHero = ({
      says what it shows. */
   illustration?: ReactNode;
   illustrationLabel?: string;
+  /* A cover the reader presses to change, rather than hovers. */
+  illustrationToggles?: boolean;
   intro?: ReactNode;
 }): ReactElement => (
   // The title block comes first so keyboard focus meets the byline before
@@ -33,6 +36,16 @@ export const JourneyHero = ({
             className="gr-read-cover"
             style={{ backgroundImage: `url(${art})` }}
           />
+        ) : illustrationToggles ? (
+          <button
+            aria-label={illustrationLabel}
+            aria-pressed={false}
+            className="gr-read-cover"
+            data-grain-trigger=""
+            type="button"
+          >
+            {illustration}
+          </button>
         ) : (
           <span
             aria-label={illustrationLabel}

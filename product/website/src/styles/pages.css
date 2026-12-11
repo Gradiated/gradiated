@@ -6642,6 +6642,14 @@ a.gr-read-author-name:focus-visible {
   position: relative;
 }
 
+button.gr-read-cover {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
 /* Drawn inside the cover, above its artwork: the side column clips anything
    outside the cover, and the artwork would paint over an inset outline. */
 .gr-journey-hero .gr-read-cover:focus-visible {

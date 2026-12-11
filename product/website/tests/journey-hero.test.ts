@@ -5,6 +5,7 @@ import type { ComponentType, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it } from "vitest";
 import { FpgaJourney } from "../../../hardware/publishing/sand-to-thought/articles/fpga/figures/FpgaJourney";
+import { WhyHardwareJourney } from "../../../hardware/publishing/sand-to-thought/articles/why-hardware/WhyHardwareJourney";
 import { buildArticleRegistry } from "../src/article-metadata";
 import { FabricationJourney } from "../src/components/articles/fabrication/FabricationJourney";
 import { SandJourney } from "../src/components/articles/sand/SandJourney";
@@ -22,6 +23,7 @@ const components: Record<string, Journey> = {
   "/library/sand-to-thought/fabricating-a-transistor/": FabricationJourney,
   "/library/sand-to-thought/fpga/": FpgaJourney,
   "/library/sand-to-thought/how-to-get-an-answer-out-of-sand/": SandJourney,
+  "/library/sand-to-thought/why-hardware/": WhyHardwareJourney,
 };
 
 const articleDir = join(import.meta.dirname, "..", "content", "articles");

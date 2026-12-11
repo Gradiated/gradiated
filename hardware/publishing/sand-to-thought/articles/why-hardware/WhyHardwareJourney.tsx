@@ -1,9 +1,7 @@
 import { useRef } from "react";
-import { SandRiverArtwork } from "../../../../../product/website/src/components/sand-library/SandRiverArtwork";
+import type { ReactNode } from "react";
 import { SectionFab } from "../../../../../product/website/src/components/design";
 import { useRailDocNav } from "../../../../../product/website/src/components/design/RailShell";
-import { displayDate } from "../../../../../product/website/src/library-stories";
-import { ArticleOpening } from "../../shared/ArticleOpening";
 import { OpeningStage, openingFrames } from "./OpeningStage";
 import script from "./script.md?cited-article";
 import "./why-hardware.css";
@@ -29,11 +27,9 @@ const navigation = {
 };
 
 export const WhyHardwareJourney = ({
-  author,
-  publishedAt,
+  hero,
 }: {
-  author?: string;
-  publishedAt: string;
+  hero?: (intro?: ReactNode) => ReactNode;
 }) => {
   const journey = useRef<HTMLDivElement>(null);
   useRailDocNav(navigation);
@@ -48,21 +44,9 @@ export const WhyHardwareJourney = ({
             </a>
           ))}
         </SectionFab>
-        <button
-          className="why-hardware-cover"
-          type="button"
-          aria-label="Reveal the river in the sand"
-          aria-pressed={false}
-        >
-          <SandRiverArtwork />
-        </button>
-        <header className="why-hardware-introduction">
-          <ArticleOpening html={script.introduction} />
-          <p className="why-hardware-byline">
-            {author && `${author} · `}
-            <time dateTime={publishedAt}>{displayDate(publishedAt)}</time>
-          </p>
-        </header>
+        {/* The source's intro is its title and subtitle, which the hero
+            shows as its title and lede. */}
+        {hero?.()}
         <div className="why-hardware-journey" ref={journey}>
           <OpeningStage journey={journey} />
           <div className="why-hardware-body">

@@ -18,6 +18,7 @@ import {
   JOURNEY_ART,
   JourneyIllustration,
   journeyIllustrationLabel,
+  journeyIllustrationToggles,
 } from "../components/sand-library/journey-art";
 import { displayDate, storyAt } from "../library-stories";
 import "../styles/index.css";
@@ -64,6 +65,7 @@ export const ArticleReadingPage = ({
               art={JOURNEY_ART[article.path]?.tall}
               illustration={<JourneyIllustration path={article.path} />}
               illustrationLabel={journeyIllustrationLabel(article.path)}
+              illustrationToggles={journeyIllustrationToggles(article.path)}
               intro={intro}
             />
           )}

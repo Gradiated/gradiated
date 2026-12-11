@@ -1,3 +1,4 @@
+import { ArticleOpening } from "../../../shared/ArticleOpening";
 import { memo, useRef } from "react";
 import type { ReactNode } from "react";
 import { SectionFab } from "../../../../../../product/website/src/components/design";
@@ -9,6 +10,7 @@ import {
   chapters,
   closingSceneKeys,
   featuredExperiments,
+  introduction,
   figureTitles,
   lectureScenes,
   measurementStepFor,
@@ -271,6 +273,9 @@ const scrollScenes = scenes.filter(
   (scene) => !closingSceneKeys.some((key) => key === scene.key),
 );
 
+const hasIntroduction =
+  introduction.replace(/<h1[\s\S]*?<\/h1>/, "").replace(/<[^>]+>/g, "").trim() !== "";
+
 export const FpgaJourney = ({ hero }: { hero?: (intro?: ReactNode) => ReactNode }) => {
   const host = useRef<HTMLElement>(null);
   const { active, zoom } = useActiveScene(host, scrollScenes.length, experimentAnchors);
@@ -301,9 +306,13 @@ export const FpgaJourney = ({ hero }: { hero?: (intro?: ReactNode) => ReactNode 
           ))}
         </SectionFab>
         <div className="fpga-main">
-          {/* The source has no intro before its first chapter, only the
-              title, which the hero shows. */}
-          {hero?.()}
+          {/* Today the source has only its title before the first chapter,
+              which the hero shows; any intro added there goes to the hero. */}
+          {hero?.(
+            hasIntroduction ? (
+              <ArticleOpening className="gr-prose" html={introduction} />
+            ) : undefined,
+          )}
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />
             <figure className="fpga-test-setup">

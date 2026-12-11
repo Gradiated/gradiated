@@ -802,3 +802,7 @@ html:has(.fab-article) {
     padding-top: calc(1.5 * var(--u));
   }
 }
+
+#fab-introduction {
+  scroll-margin-top: calc(var(--nav-h) + var(--u));
+}

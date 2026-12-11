@@ -482,12 +482,15 @@ export const FabricationJourney = ({
           ))}
         </SectionFab>
         <div className="fab-main">
-          {/* Without a hero (as in tests), the intro still shows. */}
-          {hero ? (
-            hero(<ArticleOpening className="gr-prose" html={introduction} />)
-          ) : (
-            <ArticleOpening className="gr-prose" html={introduction} />
-          )}
+          {/* #fab-introduction is the old cover's link target. Without a
+              hero (as in tests), the intro still shows. */}
+          <div id="fab-introduction">
+            {hero ? (
+              hero(<ArticleOpening className="gr-prose" html={introduction} />)
+            ) : (
+              <ArticleOpening className="gr-prose" html={introduction} />
+            )}
+          </div>
 
           <div className="fab-body">
             <aside

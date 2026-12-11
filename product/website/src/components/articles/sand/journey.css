@@ -259,15 +259,6 @@
   color: var(--muted);
 }
 
-.sand-journey h1 {
-  font-family: var(--font-title);
-  font-size: var(--text-hero);
-  font-weight: var(--weight-heading);
-  letter-spacing: var(--tracking-hero);
-  line-height: var(--leading-hero);
-  margin: 0 0 1.25rem;
-}
-
 .sand-journey .lede {
   color: var(--muted);
   margin: 0;

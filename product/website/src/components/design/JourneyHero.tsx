@@ -36,6 +36,12 @@ export const JourneyHero = ({
             className="gr-read-cover"
             style={{ backgroundImage: `url(${art})` }}
           />
+        ) : !illustrationLabel ? (
+          // Without a label it cannot say what it shows, so it stays out of
+          // the focus order like a poster.
+          <span aria-hidden className="gr-read-cover">
+            {illustration}
+          </span>
         ) : illustrationToggles ? (
           <button
             aria-label={illustrationLabel}

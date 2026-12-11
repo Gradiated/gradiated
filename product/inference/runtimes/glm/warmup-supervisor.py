@@ -264,7 +264,7 @@ class Supervisor:
         self.mode = mode
         self.qualified.set()
         print(json.dumps({"qualification": mode, "key": key}), flush=True)
-        print("GLM startup qualification passed through 16k prompt words and concurrency "
+        print(f"Startup qualification passed through {max(SHAPES)} prompt words and concurrency "
               f"{max(self.plan(record[0] if mode == 'short' else prompt_bounds)[0])}", flush=True)
 
     def stop(self, signum=signal.SIGTERM):

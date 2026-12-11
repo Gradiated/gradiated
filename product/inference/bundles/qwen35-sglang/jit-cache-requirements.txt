@@ -1,0 +1,4 @@
+# Prebuilt FlashInfer 0.7.2 ops for H200 (SM90a), so the first start on a host loads them instead of JIT-compiling
+# them. The shim only discovers installed providers; it never downloads.
+flashinfer-jit-cache @ https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.2/flashinfer_jit_cache-0.7.2+cu130-cp39-abi3-manylinux_2_28_x86_64.whl --hash=sha256:9d17680be42818709696dcf8273c9f3f62e42636caf9b3b4a358e443e8216c20
+flashinfer-jit-cache-sm90a @ https://github.com/flashinfer-ai/flashinfer/releases/download/v0.7.2/flashinfer_jit_cache_sm90a-0.7.2+cu130-cp39-abi3-manylinux_2_28_x86_64.whl --hash=sha256:538e4f534c45493eba6783ea825c6d6c1d383c2d751f339ceedb78ed7deffa04

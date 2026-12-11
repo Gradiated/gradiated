@@ -166,16 +166,6 @@ const reportSearch = (search: Record<string, unknown>) => ({
     : {}),
 });
 
-const versionRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/tasks/$taskId/versions/$versionId",
-  validateSearch: reportSearch,
-  component: lazyRouteComponent(
-    () => import("@/pages/version-page"),
-    "VersionPage",
-  ),
-});
-
 const sharedReportRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/share/$versionId/$signature",
@@ -418,7 +408,6 @@ const routeTree = rootRoute.addChildren([
   playgroundRoute,
   tasksRoute,
   taskRoute,
-  versionRoute,
   sharedReportRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,

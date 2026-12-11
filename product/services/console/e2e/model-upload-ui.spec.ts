@@ -320,7 +320,9 @@ const uploadThenPromote = async (page: Page) => {
   await expect(
     page.getByText("Not yet served", { exact: false }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Copy model id" }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Promote" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText(
@@ -335,8 +337,10 @@ test("promotes an uploaded version once serving accepts it", async ({
   const state = await setup(page);
   await uploadThenPromote(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByText("Production", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use" })).toBeEnabled();
+  await expect(page.getByText("Live", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Copy model id" }),
+  ).toBeEnabled();
   await expect(page.getByText("Not yet served", { exact: false })).toHaveCount(
     0,
   );
@@ -359,7 +363,9 @@ test("keeps an uploaded version out of production when serving rejects it", asyn
   await expect(
     page.getByText("Not yet served", { exact: false }).first(),
   ).toBeVisible();
-  await expect(page.getByRole("button", { name: "Use" })).toBeDisabled();
+  await expect(
+    page.getByRole("button", { name: "Copy model id" }),
+  ).toBeDisabled();
 });
 
 test("rejects a catalog alias when completion requires the canonical repository", async ({
@@ -423,8 +429,8 @@ for (const mobile of [false, true]) {
       page.getByText(`published as ${modelName}`, { exact: false }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 2, name: modelName }),
-    ).toBeVisible();
+      page.getByRole("tab", { name: version.name, exact: true }),
+    ).toHaveAttribute("aria-selected", "true");
     expect(state.imported()).toMatchObject({
       source: { kind: "upload", upload_id: "f".repeat(64) },
       format: "peft_lora",
@@ -711,7 +717,7 @@ const versionFiles = async (
   return calls;
 };
 
-test("version page renders the delivered report, its files and actions", async ({
+test("model page shows the selected version's actions and files", async ({
   page,
 }) => {
   await setup(page);
@@ -719,49 +725,29 @@ test("version page renders the delivered report, its files and actions", async (
     "report.md": sampleReport,
     ...sampleReportData,
   });
-  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
 
   await expect(
-    page.getByRole("heading", { level: 1, name: version.name }),
+    page.getByRole("heading", { level: 1, name: task.name }),
   ).toBeVisible();
   await expect(
-    page.getByText("Refund and billing routing, round two"),
-  ).toBeVisible();
-  await expect(page.getByText("72%", { exact: true })).toBeVisible();
-  await expect(page.getByText("Win rate by category")).toBeVisible();
-  await expect(
-    page.getByRole("cell", { name: "Charged twice for my October invoice" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("navigation", { name: "On this page" }).getByRole("link"),
-  ).toHaveText([
-    "What changed",
-    "Results",
-    "Training",
-    "Examples",
-    "Next steps",
-  ]);
+    page.getByRole("tab", { name: `Live: ${version.name}` }),
+  ).toHaveAttribute("aria-selected", "true");
   await expect(page.getByRole("button", { name: "Promoted" })).toBeDisabled();
   await expect(
     page.getByRole("link", { name: "Try in playground" }),
-  ).toHaveAttribute("href", /model=test-org%2Fsupport-triage%2F/);
+  ).toHaveAttribute("href", /model=test-org%2Fsupport-triage/);
   await expect(page.getByRole("button", { name: "Add files" })).toHaveCount(0);
-  await expect(page.getByText(/report\.md has/)).toHaveCount(0);
 
   await page.getByRole("button", { name: "Download metrics.csv" }).click();
   await expect.poll(() => calls.downloads).toContain("metrics.csv");
 });
 
-test("staff add files and see report problems", async ({ page }) => {
+test("staff add files to a version", async ({ page }) => {
   await setup(page);
-  const calls = await versionFiles(
-    page,
-    { "report.md": '{% callout type="tip" %}\nHi\n{% /callout %}' },
-    { staff: true },
-  );
-  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
+  const calls = await versionFiles(page, {}, { staff: true });
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
 
-  await expect(page.getByText("report.md has 1 problem")).toBeVisible();
   await page.getByLabel("Add files").setInputFiles({
     name: "notes.md",
     mimeType: "text/markdown",
@@ -773,105 +759,18 @@ test("staff add files and see report problems", async ({ page }) => {
   ]);
 });
 
-test("version page without a report offers promotion", async ({ page }) => {
+test("a version that is not live offers promotion", async ({ page }) => {
   await setup(page);
   await versionFiles(
     page,
     {},
     { versions: [{ ...deliveredVersion, is_production: false }] },
   );
-  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
 
-  await expect(page.getByText("No report for this version yet")).toBeVisible();
+  await expect(page.getByText("Ready", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Promote", exact: true }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-});
-
-for (const failure of [
-  "model",
-  "version",
-  "version files",
-  "report",
-] as const) {
-  test(`version page offers retry after ${failure} fails`, async ({ page }) => {
-    await setup(page);
-    await versionFiles(page, { "report.md": "# A delivered report" });
-    const endpoint =
-      failure === "model"
-        ? /\/tasks\/support-triage$/
-        : failure === "version"
-          ? /\/tasks\/support-triage\/versions$/
-          : failure === "version files"
-            ? /\/versions\/[^/]+\/files$/
-            : /\/files\/[^/]+\/content$/;
-    let broken = true;
-    await page.route(endpoint, (route) =>
-      broken
-        ? route.fulfill({ status: 500, json: { detail: "Temporary failure" } })
-        : route.fallback(),
-    );
-    await page.goto(`/tasks/${task.name}/versions/${version.id}`);
-    await expect(
-      page.getByRole("alert").getByText(`Could not load ${failure}.`),
-    ).toBeVisible({ timeout: 30_000 });
-    await expect(page.getByText("No report for this version yet")).toHaveCount(
-      0,
-    );
-    broken = false;
-    await page
-      .getByRole("alert")
-      .filter({ hasText: `Could not load ${failure}.` })
-      .getByRole("button", { name: "Retry", exact: true })
-      .click();
-    await expect(
-      page.getByRole("heading", { name: "A delivered report" }),
-    ).toBeVisible();
-  });
-}
-
-test("report charts keep visible colors for column names with spaces and punctuation", async ({
-  page,
-}) => {
-  await setup(page);
-  await versionFiles(page, {
-    "report.md": `## Series colors
-
-{% metrics %}
-{% metric label="Loss sparkline" value="0.2" data="colors.csv" y="eval loss (%)" /%}
-{% /metrics %}
-
-{% chart type="line" data="colors.csv" x="step" y=["eval loss (%)", "train.loss"] title="Line colors" /%}
-
-{% chart type="area" data="colors.csv" x="step" y=["eval loss (%)", "train.loss"] title="Area colors" /%}
-
-{% chart type="bar" data="colors.csv" x="step" y=["eval loss (%)", "train.loss"] title="Bar colors" /%}
-`,
-    "colors.csv":
-      "step,eval loss (%),train.loss\n1,0.6,0.5\n2,0.4,0.3\n3,0.2,0.1",
-  });
-  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
-  for (const [title, selector, attribute] of [
-    ["Line colors", ".recharts-line-curve", "stroke"],
-    ["Area colors", ".recharts-area-area", "fill"],
-  ] as const) {
-    const curves = page
-      .locator("figure")
-      .filter({ hasText: title })
-      .locator(selector);
-    await expect(curves).toHaveCount(2);
-    await expect(curves.nth(0)).toHaveAttribute(attribute, "#4cbd79");
-    await expect(curves.nth(1)).toHaveAttribute(attribute, "#3f6d8f");
-  }
-  const bars = page.locator("figure").filter({ hasText: "Bar colors" });
-  await expect(
-    bars.locator('.recharts-bar-rectangle path[fill="#4cbd79"]'),
-  ).toHaveCount(3);
-  await expect(
-    bars.locator('.recharts-bar-rectangle path[fill="#3f6d8f"]'),
-  ).toHaveCount(3);
-  await expect(
-    page.locator('.recharts-line-curve[stroke="#4cbd79"]'),
-  ).toHaveCount(2);
 });
 
 test("switching playground models clears the report version task context", async ({
@@ -902,7 +801,7 @@ test("switching playground models clears the report version task context", async
       },
     }),
   );
-  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
   await page.getByRole("link", { name: "Try in playground" }).click();
   await expect
     .poll(() => new URL(page.url()).searchParams.get("task"))

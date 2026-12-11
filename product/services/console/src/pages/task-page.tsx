@@ -33,6 +33,8 @@ import {
 } from "@/components/report/version-files";
 import {
   DecisionQuestions,
+  Detail,
+  RailSection,
   VersionFacts,
 } from "@/components/report/version-rail";
 import { ConsolePage } from "@/pages/console-page";
@@ -117,6 +119,25 @@ export const TaskPage = () => {
   return <TaskPageBody key={`${workspaceId}:${taskId}`} task={query.data} />;
 };
 
+const versionStatus = (version: VersionView) =>
+  version.is_production
+    ? "Live"
+    : version.status === "available"
+      ? "Ready"
+      : "Not yet served";
+
+/* A trained version's checkpoint can differ from the one it was checked
+   against; say so beside its status. */
+const checkpointNote = (version: VersionView) =>
+  version.adapter.validated_base_model_revision &&
+  !version.adapter.base_model_revision
+    ? "Training checkpoint unverified"
+    : version.adapter.validated_base_model_revision &&
+        version.adapter.base_model_revision !==
+          version.adapter.validated_base_model_revision
+      ? "Different training checkpoint"
+      : null;
+
 /* The selected version's actions and facts, beside the model's traffic. */
 const VersionRail = ({
   task,
@@ -133,11 +154,11 @@ const VersionRail = ({
   const { canEdit } = useTaskActions(task.name);
   const servable = version.status === "available";
   const unservable = "This version is not servable yet.";
-  const promoteBlocked = !canEdit
-    ? "Only organization admins can promote a version."
-    : !servable
-      ? unservable
-      : undefined;
+  // Promoting an unserved version loads and tests it first, so only
+  // permission blocks it.
+  const promoteBlocked = canEdit
+    ? undefined
+    : "Only organization admins can promote a version.";
 
   return (
     <aside
@@ -195,6 +216,25 @@ const VersionRail = ({
         ) : null}
       </div>
 
+      <RailSection title="Version">
+        <dl className="flex flex-col gap-2">
+          <Detail label="Status">{versionStatus(version)}</Detail>
+          <Detail label="Created">
+            {new Date(version.created_at).toLocaleDateString(undefined, {
+              dateStyle: "medium",
+            })}
+          </Detail>
+          <Detail label="Source">
+            {version.adapter.source
+              ? version.adapter.source.artifact_id
+              : "Uploaded"}
+          </Detail>
+          {checkpointNote(version) ? (
+            <Detail label="Checkpoint">{checkpointNote(version)}</Detail>
+          ) : null}
+        </dl>
+      </RailSection>
+
       <VersionFacts
         baseModelId={version.base_model_id}
         checkpoint={
@@ -219,6 +259,7 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
   const [versionAction, setVersionAction] = useState<VersionAction | null>(
     null,
   );
+  const { canEdit } = useTaskActions(task.name);
   const search = useSearch({ from: "/tasks/$taskId" });
   const navigate = useNavigate({ from: "/tasks/$taskId" });
   const history = useTaskVersions(task.name);
@@ -315,9 +356,20 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
             icon={<FlaskConical className="size-5 text-muted-foreground" />}
             action={
               TRAINING_AVAILABLE ? (
-                <Button variant="link" size="sm" className="mt-1" asChild>
-                  <Link to="/training/runs/new">Train a model →</Link>
-                </Button>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!canEdit}
+                    onClick={() => setUploadOpen(true)}
+                  >
+                    <Upload className="size-4" />
+                    Upload version
+                  </Button>
+                  <Button variant="link" size="sm" asChild>
+                    <Link to="/training/runs/new">Train a model →</Link>
+                  </Button>
+                </div>
               ) : undefined
             }
           />

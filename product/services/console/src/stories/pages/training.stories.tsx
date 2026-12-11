@@ -19,7 +19,6 @@ const meta = { ...pageMeta, title: "Pages/Training" } satisfies Meta<
 
 export default meta;
 
-const versionPath = `/tasks/support-assistant/versions/${version.id}`;
 const filesPath =
   "/api/v1/workspaces/:workspaceId/tasks/:task/versions/:versionId/files";
 const reportFiles = { "report.md": sampleReport, ...sampleReportData };
@@ -186,6 +185,28 @@ const laterVersions: TaskVersion[] = [
   version,
 ];
 
+export const TaskVersionNotServed: PageStory = {
+  args: { path: "/tasks/support-assistant?version=storybook-version-3" },
+  parameters: {
+    msw: [
+      ...versionFiles(reportFiles, { versions: laterVersions }),
+      ...handlers,
+    ],
+  },
+};
+
+export const TaskWithoutVersions: PageStory = {
+  args: { path: "/tasks/support-assistant" },
+  parameters: {
+    msw: [...versionFiles({}, { versions: [] }), ...handlers],
+  },
+};
+
+export const TaskMobile: PageStory = {
+  args: { path: "/tasks/support-assistant" },
+  tags: ["mobile"],
+};
+
 export const TaskVersions: PageStory = {
   args: { path: "/tasks/support-assistant" },
   parameters: {
@@ -204,10 +225,6 @@ export const TaskVersions: PageStory = {
     ).toBeInTheDocument();
   },
 };
-export const VersionReport: PageStory = {
-  args: { path: versionPath },
-  parameters: { msw: [...versionFiles(reportFiles), ...handlers] },
-};
 export const SharedReport: PageStory = {
   args: { path: `/share/${version.id}/${shareSignature}` },
   parameters: { msw: [...sharedReportFiles(reportFiles), ...handlers] },
@@ -216,62 +233,6 @@ export const SharedReportRevoked: PageStory = {
   args: { path: `/share/${version.id}/${"b".repeat(43)}` },
   parameters: { msw: [...sharedReportFiles(reportFiles), ...handlers] },
 };
-export const VersionReadyToPromote: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      ...versionFiles(reportFiles, {
-        versions: [{ ...version, is_production: false }],
-      }),
-      ...handlers,
-    ],
-  },
-};
-export const VersionWithoutReport: PageStory = {
-  args: { path: versionPath },
-  parameters: { msw: [...versionFiles({}), ...handlers] },
-};
-export const VersionAsStaff: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      ...versionFiles({
-        ...reportFiles,
-        "report.md": `${sampleReport}\n{% callout type="tip" %}Unknown callout type.{% /callout %}\n`,
-      }),
-      ...handlersFor(staffUser),
-    ],
-  },
-};
-export const VersionMobile: PageStory = {
-  ...VersionReport,
-  tags: ["mobile"],
-};
-
-const manualBenchmark = JSON.stringify({
-  schema_version: 1,
-  comparison_model_id: "anthropic/claude-sonnet-5-5",
-  workload: "Support tool selection",
-  notes: "64 task checks; separate 96-request latency benchmark.",
-  cost: {
-    unit: "task",
-    fine_tuned: 266433,
-    comparison: null,
-    basis: "estimated",
-  },
-  speed: {
-    unit: "latency_seconds",
-    fine_tuned: 2.58,
-    comparison: null,
-    statistic: "median",
-  },
-  quality: {
-    metric: "Task success",
-    fine_tuned: 76.5625,
-    comparison: null,
-    sample_size: 64,
-  },
-});
 const comparedBenchmark = JSON.stringify({
   schema_version: 1,
   comparison_model_id: "anthropic/claude-sonnet-5-5",
@@ -297,55 +258,7 @@ const comparedBenchmark = JSON.stringify({
     outcome: { better: 18, same: 54, worse: 0 },
   },
 });
-export const ComparedBenchmarks: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      ...versionFiles({ ...reportFiles, "benchmark.json": comparedBenchmark }),
-      ...handlersFor(staffUser),
-    ],
-  },
-};
-export const ManualBenchmarks: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      ...versionFiles({ ...reportFiles, "benchmark.json": manualBenchmark }),
-      ...handlersFor(staffUser),
-    ],
-  },
-};
-export const ManualBenchmarksSlowList: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      ...versionFiles(
-        { "benchmark.json": manualBenchmark },
-        { listDelayMs: 1500 },
-      ),
-      ...handlersFor(staffUser),
-    ],
-  },
-};
-export const ManualBenchmarksListRetry: PageStory = {
-  args: { path: versionPath },
-  parameters: {
-    msw: [
-      http.get(
-        filesPath,
-        () =>
-          HttpResponse.json(
-            { detail: "Temporary listing failure" },
-            { status: 503 },
-          ),
-        { once: true },
-      ),
-      ...versionFiles({ "benchmark.json": manualBenchmark }),
-      ...handlersFor(staffUser),
-    ],
-  },
-};
-export const ManualBenchmarksTable: PageStory = {
+export const BenchmarksTable: PageStory = {
   args: { path: "/tasks" },
   parameters: {
     msw: [

@@ -22,8 +22,10 @@ import {
 } from "@gradiated/gpu-hosts";
 
 import {
+  bootstrapId,
   ec2InstanceOf,
   isAws,
+  isElastic,
   providerInstanceId,
   runPodId,
   type Bundle,
@@ -208,7 +210,7 @@ export const createEnrollment = (deps: EnrollmentDependencies) => ({
   tailnetOf: (host: GpuHost) => deps.instanceTailnet(host.spec.instanceId),
 
   peer: async (host: GpuHost): Promise<BootstrapPeer | null> =>
-    bootstrapPeer(await deps.tailnet.status(), providerInstanceId(host)),
+    bootstrapPeer(await deps.tailnet.status(), bootstrapId(host)),
 
   bootstrapKey: async (host: GpuHost): Promise<MintedKey> => {
     const { key, id } = await deps.bootstrapKey(providerInstanceId(host));
@@ -225,6 +227,8 @@ export const createEnrollment = (deps: EnrollmentDependencies) => ({
   // Throws ReimageNotSent when RunPod certainly did not apply the update. Any
   // other error leaves it unknown whether the pod is being re-imaged.
   reimage: async (host: GpuHost, image: string, bootstrapKey: string) => {
+    if (isElastic(host))
+      throw new ReimageNotSent("an elastic host is never re-imaged");
     const podId = runPodId(host);
     const current = await deps.runpod.pod(podId).catch((error: unknown) => {
       throw new ReimageNotSent(error);

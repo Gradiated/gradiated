@@ -3,17 +3,18 @@ import { isDeepStrictEqual } from "node:util";
 import type { Cluster, ClusterPod } from "./cluster.js";
 import { ReimageNotSent, type Enrollment } from "./enroll.js";
 import {
+  bootstrapId,
   ENROLL_DURING_RUNPOD_HOLD_ANNOTATION,
   GPU_HOSTS,
   hostName,
   hostState,
   isAws,
+  isElastic,
   isRunPod,
   LEASE_ANNOTATION,
   leaseEnded,
   leaseRequest,
   parseHosts,
-  providerInstanceId,
   recordedImage,
   RESUME_ENROLLMENT_VERIFY_ANNOTATION,
   RETRY_ANNOTATION,
@@ -137,6 +138,17 @@ const FIRST_STEP: Record<Rollout["kind"], string> = {
   lease: "Cordon",
   return: "Cordon",
 };
+
+// The only steps an elastic host takes: none drains or re-images it.
+const ELASTIC_STEPS: ReadonlySet<string> = new Set([
+  "Join",
+  "Enroll",
+  "Promote",
+  "Apply",
+  "Verify",
+  "Soak",
+  "Uncordon",
+]);
 
 // Restoring capacity comes first; then the host with the fewest serving pods,
 // so the spare host is updated, and proves the image, before any other.
@@ -559,13 +571,15 @@ export const createRollouts = (deps: RolloutDependencies) => {
       : "";
   };
 
-  // An AWS host runs the target once this rollout re-imaged and enrolled it.
+  // An AWS host runs the target once this rollout re-imaged and enrolled it. An
+  // elastic host was rented running it.
   const imageRuns = ({ host, pod }: HostFacts, rollout: Rollout) =>
-    isRunPod(host)
+    isElastic(host) ||
+    (isRunPod(host)
       ? pod?.imageName === rollout.target.image
       : (rollout.enrolledAt !== undefined &&
           rollout.reimageRequestedAt !== undefined) ||
-        recordedImage(host) === rollout.target.image;
+        recordedImage(host) === rollout.target.image);
 
   const afterEnroll = (host: GpuHost) =>
     isAws(host) ? "RemoveAccess" : "Verify";
@@ -1028,7 +1042,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
       return peer
         ? { next: "Enroll", set: { bootstrapAddress: peer.ip } }
         : {
-            stay: `Waiting for gpu-bootstrap-${providerInstanceId(host)} to join the tailnet`,
+            stay: `Waiting for gpu-bootstrap-${bootstrapId(host)} to join the tailnet`,
           };
     },
 
@@ -1406,6 +1420,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
     plan: Extract<Plan, { action: "start" }>,
     pins: Pins,
     cannot?: string,
+    step = FIRST_STEP[plan.kind],
   ) => {
     const { host } = item;
     const time = now().toISOString();
@@ -1431,7 +1446,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
       rollout: {
         kind: plan.kind,
         target: target(pins, host),
-        step: FIRST_STEP[plan.kind],
+        step,
         result: "Running",
         startedAt: time,
         stepStartedAt: time,
@@ -1742,7 +1757,10 @@ export const createRollouts = (deps: RolloutDependencies) => {
       return undefined;
     });
     const { hosts } = parseHosts(await deps.api.list(GPU_HOSTS));
-    const all = await Promise.all(hosts.map(facts));
+    const everyHost = await Promise.all(hosts.map(facts));
+    // Elastic hosts are reported here and rolled out by elasticPass; nothing
+    // below may drain, re-image, lease or wait for one.
+    const all = everyHost.filter(({ host }) => !isElastic(host));
     currentFacts = all;
     const time = now().getTime();
 
@@ -1784,7 +1802,7 @@ export const createRollouts = (deps: RolloutDependencies) => {
         );
       } else plans.set(item.host.spec.instanceId, plan);
     }
-    report(all, pins, plans, blocked);
+    report(everyHost, pins, plans, blocked);
     for (const item of all)
       if (leaseEnded(item.host)) await endRequest(item.host);
     // EC2 cannot show what an AWS host the operator never re-imaged runs, so
@@ -1993,5 +2011,90 @@ export const createRollouts = (deps: RolloutDependencies) => {
       await start(candidates[0].item, candidates[0].plan, pins);
   };
 
-  return { pass };
+  // Elastic hosts run apart from the fleet's one-at-a-time rollouts, so they
+  // neither wait for those nor hold them. A new one starts at Join, past every
+  // step that drains or re-images: its machine booted with its own bootstrap
+  // key. Later it only takes new bundles in place, one elastic host at a time,
+  // until one fails or a fixed host's rollout of the same pins has. The serving
+  // autoscaler deletes a host whose enrollment fails.
+  const busy = new Set<string>();
+  const elasticPass = async () => {
+    const pins = await deps.pins();
+    const access = await deps.enrollment();
+    if (!access) return;
+    enrollment = access;
+
+    const { hosts } = parseHosts(await deps.api.list(GPU_HOSTS));
+    let bundles = !hosts.some(
+      (host) =>
+        (host.status?.rollout?.kind !== "enroll" && holding(host, pins)) ||
+        (isElastic(host) &&
+          host.status?.rollout?.kind === "bundle" &&
+          host.status.rollout.result === "Running"),
+    );
+    const step = async (host: GpuHost) => {
+      const rollout = host.status?.rollout;
+      const item = await facts(host);
+      if (!rollout) {
+        if (mayAct("enroll"))
+          await start(
+            item,
+            { action: "start", kind: "enroll", reason: "A new elastic host" },
+            pins,
+            undefined,
+            "Join",
+          );
+        return;
+      }
+      if (rollout.result === "Running") {
+        if (!mayAct(rollout.kind) || !ELASTIC_STEPS.has(rollout.step)) return;
+        return advance(item);
+      }
+
+      const { observation } = item;
+      if (
+        bundles &&
+        !holding(host, pins) &&
+        observation.reachable &&
+        observation.hostBundleSha256 !== pins.hostBundle.sha256
+      ) {
+        bundles = false;
+        await start(
+          item,
+          {
+            action: "start",
+            kind: "bundle",
+            reason: `The host runs bundle ${observation.hostBundleSha256 || "unknown"}, not the pinned bundle`,
+          },
+          pins,
+        );
+      }
+    };
+    await Promise.all(
+      hosts
+        .filter(
+          (host) =>
+            isElastic(host) &&
+            !host.metadata.deletionTimestamp &&
+            !busy.has(host.metadata.name),
+        )
+        .map(async (host) => {
+          const { name } = host.metadata;
+          busy.add(name);
+          try {
+            await step(host);
+          } catch (error) {
+            deps.log({
+              event: "gpu_elastic_rollout_failed",
+              instance_id: host.spec.instanceId,
+              error: (error as Error).message,
+            });
+          } finally {
+            busy.delete(name);
+          }
+        }),
+    );
+  };
+
+  return { pass, elasticPass };
 };

@@ -13,6 +13,7 @@ import { requireOwnedModelNames } from "../src/catalog/apply.js";
 import {
   catalogModels,
   legacyModels,
+  retiredTrainingOnlyModels,
   trainingOnlyModels,
 } from "../src/catalog/models/index.js";
 import type { CatalogModelInput } from "../src/catalog/service.js";
@@ -449,7 +450,12 @@ it("backfills each existing model with the type its definition declares", () => 
 
   expect(backfilled.sort()).toEqual(
     // Owned models and the router runtime's models are new rows, written with their type.
-    [...catalogModels, ...legacyModels, ...trainingOnlyModels()]
+    [
+      ...catalogModels,
+      ...legacyModels,
+      ...trainingOnlyModels(),
+      ...retiredTrainingOnlyModels(),
+    ]
       .filter(
         (model) =>
           model.type === "decision" &&
@@ -459,6 +465,18 @@ it("backfills each existing model with the type its definition declares", () => 
       .map((model) => model.id)
       .sort(),
   );
+});
+
+it("marks retired Qwen3 training bases as retired for catalog apply", () => {
+  expect(
+    retiredTrainingOnlyModels().map((model) => [model.id, model.status]),
+  ).toEqual([
+    ["Qwen/Qwen3-1.7B", "retired"],
+    ["Qwen/Qwen3-4B", "retired"],
+    ["Qwen/Qwen3-8B", "retired"],
+    ["Qwen/Qwen3-14B", "retired"],
+    ["Qwen/Qwen3-32B", "retired"],
+  ]);
 });
 
 it.each([

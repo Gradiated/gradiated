@@ -52,6 +52,7 @@ import { GRAD_API_URL } from "@/lib/grad/config";
 import {
   MODEL_UPLOAD_STAGE_LABEL,
   isAbortError,
+  resolveUploadBaseModelId,
   uploadSuccessNotice,
   type PendingArtifactImport,
   type UploadedModelVersion,
@@ -168,28 +169,24 @@ export const UploadModelDialog = ({
           setFileError("Could not load supported base models. Try again.");
           return;
         }
-        const match = catalog.data.find((model) => {
-          const profile = (catalogModel(model.id) as CatalogEntry | undefined)
-            ?.training;
-          return (
-            profile &&
-            (profile.model ?? model.properties?.hugging_face_id ?? model.id) ===
-              metadata.base_model_name_or_path
-          );
-        });
-        if (!match) {
+        const matchedBaseId = resolveUploadBaseModelId(
+          catalog.data,
+          metadata.base_model_name_or_path,
+          { allowRetired: Boolean(task) },
+        );
+        if (!matchedBaseId) {
           setFileError(
             "The adapter config does not identify a supported base model. Export it with its original Hugging Face base model repository.",
           );
           return;
         }
-        if (task && match.id !== task.base_model_id) {
+        if (task && matchedBaseId !== task.base_model_id) {
           setFileError(
             "The adapter base model does not match this model's existing versions.",
           );
           return;
         }
-        setBaseModel(match.id);
+        setBaseModel(matchedBaseId);
         setMetadata(metadata);
       } catch {
         setFileError(

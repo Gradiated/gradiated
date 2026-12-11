@@ -26,7 +26,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     record: `{"messages": [
   {"role": "user", "content": "Reset my password"},
   {"role": "assistant", "content": "Open Settings, then Security..."}],
- "metadata": {"model": "qwen/qwen3-8b"},
+ "metadata": {"model": "qwen/qwen3.5-9b"},
  "scores": {"resolved": 1.0}}`,
   },
   decision: {
@@ -50,7 +50,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Supervised fine-tuning",
     href: "/docs/training/recipes/sft/",
     name: "support-sft",
-    model: "qwen/qwen3-8b",
+    model: "qwen/qwen3.5-9b",
     why: "Teaches a model to write outputs like your best examples. The last assistant turn is the target.",
     record: `{"messages": [
   {"role": "user", "content": "Count active users from yesterday."},
@@ -63,7 +63,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Preference tuning (DPO)",
     href: "/docs/training/recipes/dpo/",
     name: "support-dpo",
-    model: "qwen/qwen3-8b",
+    model: "qwen/qwen3.5-9b",
     why: "Pushes a model toward the answer people preferred and away from the one they rejected.",
     record: `{"prompt": [{"role": "user", "content": "Summarise this ticket"}],
  "chosen": [{"role": "assistant", "content": "Customer was double-charged..."}],
@@ -76,7 +76,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Verifiable RL (GRPO)",
     href: "/docs/training/recipes/rl-agents/",
     name: "math-grpo",
-    model: "qwen/qwen3-8b",
+    model: "qwen/qwen3.5-9b",
     why: "Samples a group of completions per prompt, grades them with a built-in deterministic validator, and optimizes group-relative advantages.",
     record: `{"messages": [{"role": "user", "content": "Compute 17 * 24. End with \\\\boxed{answer}."}],
  "expected_output": "408"}`,
@@ -88,7 +88,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Model distillation",
     href: "/docs/training/recipes/distillation/",
     name: "support-distill",
-    model: "qwen/qwen3-4b",
+    model: "qwen/qwen3.5-4b",
     why: "A small student writes answers and a larger teacher grades every token, so the student copies the teacher on your prompts.",
     record: `{"messages": [{"role": "user", "content": "Explain our refund policy"}]}`,
   },
@@ -99,8 +99,8 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Context Cartridges",
     href: "/docs/training/recipes/cartridges/",
     name: "api-docs-cartridge",
-    model: "qwen/qwen3-8b",
-    why: "Compresses a long, static context into a small trained prefix, so you stop sending it with every request.",
+    model: null,
+    why: "Compresses a long, static context into a small trained prefix, so you stop sending it with every request. Requires a self-hosted prefix_kv base (such as qwen/qwen3-8b) configured via GRAD_EXTRA_MODELS_JSON.",
     record: `{"messages": [{"role": "user", "content": "Which endpoint lists invoices?"}]}`,
   },
   embedding: {
@@ -111,7 +111,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     href: "/docs/training/recipes/embeddings/",
     name: "docs-embedder",
     model: null,
-    why: "Fine-tunes a small encoder so your queries land next to the documents that answer them.",
+    why: "Fine-tunes a small encoder so your queries land next to the documents that answer them. Requires a self-hosted encoder (such as baai/bge-small-en-v1.5) configured via GRAD_EXTRA_MODELS_JSON.",
     record: `{"query": "rotate an API key",
  "positive": "Keys: revoke the old key, then create one with the same scopes...",
  "negatives": ["Billing: invoices are issued monthly..."]}`,
@@ -123,7 +123,7 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
     title: "Reward models",
     href: "/docs/training/recipes/reward-models/",
     name: "sql-verifier",
-    model: "qwen/qwen3-8b",
+    model: "qwen/qwen3.5-9b",
     why: "Trains a scorer that ranks answers the way your preference pairs do, to grade outputs without a judge call.",
     record: `{"prompt": [{"role": "user", "content": "Monthly revenue by plan"}],
  "chosen": [{"role": "assistant", "content": "SELECT plan, sum(amount_usd) ..."}],
@@ -134,51 +134,53 @@ export const RECIPES: Record<RecipeKind, RecipeInfo> = {
 const pyArgs: Record<RecipeKind, string> = {
   router: "",
   decision: "",
-  sft: 'model="qwen/qwen3-8b"',
-  dpo: 'model="qwen/qwen3-8b"',
-  grpo: 'model="qwen/qwen3-8b", validator="math"',
-  distill: 'model="qwen/qwen3-4b", teacher="qwen/qwen3-14b"',
+  sft: 'model="qwen/qwen3.5-9b"',
+  dpo: 'model="qwen/qwen3.5-9b"',
+  grpo: 'model="qwen/qwen3.5-9b", validator="math"',
+  distill: 'model="qwen/qwen3.5-4b", teacher="qwen/qwen3.5-9b"',
   cartridge:
     'model="qwen/qwen3-8b", context=Context.from_file("./api-docs.md")',
-  embedding: "",
-  reward: 'model="qwen/qwen3-8b"',
+  embedding: 'model="baai/bge-small-en-v1.5"',
+  reward: 'model="qwen/qwen3.5-9b"',
 };
 
 const tsCall: Record<RecipeKind, string> = {
   router: "recipes.router()",
   decision: "recipes.decisionModel()",
-  sft: 'recipes.sft({ model: "qwen/qwen3-8b" })',
-  dpo: 'recipes.dpo({ model: "qwen/qwen3-8b" })',
-  grpo: 'recipes.grpo({ model: "qwen/qwen3-8b", validator: "math" })',
+  sft: 'recipes.sft({ model: "qwen/qwen3.5-9b" })',
+  dpo: 'recipes.dpo({ model: "qwen/qwen3.5-9b" })',
+  grpo: 'recipes.grpo({ model: "qwen/qwen3.5-9b", validator: "math" })',
   distill:
-    'recipes.distill({ model: "qwen/qwen3-4b", teacher: "qwen/qwen3-14b" })',
+    'recipes.distill({ model: "qwen/qwen3.5-4b", teacher: "qwen/qwen3.5-9b" })',
   cartridge: `recipes.cartridge({
       model: "qwen/qwen3-8b",
       context: Context.fromFile("./api-docs.md"),
     })`,
-  embedding: "recipes.embedding()",
-  reward: 'recipes.rewardModel({ model: "qwen/qwen3-8b" })',
+  embedding: 'recipes.embedding({ model: "baai/bge-small-en-v1.5" })',
+  reward: 'recipes.rewardModel({ model: "qwen/qwen3.5-9b" })',
 };
 
 const goRecipe: Record<RecipeKind, string> = {
   router: "grad.RouterRecipe{}",
   decision: "grad.DecisionModelRecipe{}",
-  sft: 'grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
-  dpo: 'grad.DPORecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
+  sft: 'grad.SFTRecipe{Common: grad.Common{Model: "qwen/qwen3.5-9b"}}',
+  dpo: 'grad.DPORecipe{Common: grad.Common{Model: "qwen/qwen3.5-9b"}}',
   grpo: `grad.GRPORecipe{
-		Common:    grad.Common{Model: "qwen/qwen3-8b"},
+		Common:    grad.Common{Model: "qwen/qwen3.5-9b"},
 		Validator: "math",
 	}`,
   distill: `grad.DistillRecipe{
-		Common:  grad.Common{Model: "qwen/qwen3-4b"},
-		Teacher: "qwen/qwen3-14b",
+		Common:  grad.Common{Model: "qwen/qwen3.5-4b"},
+		Teacher: "qwen/qwen3.5-9b",
 	}`,
   cartridge: `grad.CartridgeRecipe{
 		Common:  grad.Common{Model: "qwen/qwen3-8b"},
 		Context: grad.ContextFromFile("./api-docs.md"),
 	}`,
-  embedding: "grad.EmbeddingRecipe{}",
-  reward: 'grad.RewardModelRecipe{Common: grad.Common{Model: "qwen/qwen3-8b"}}',
+  embedding:
+    'grad.EmbeddingRecipe{Common: grad.Common{Model: "baai/bge-small-en-v1.5"}}',
+  reward:
+    'grad.RewardModelRecipe{Common: grad.Common{Model: "qwen/qwen3.5-9b"}}',
 };
 
 const rustVariant: Record<RecipeKind, string> = {
@@ -198,21 +200,24 @@ const rustRecipe = (info: RecipeInfo): string => {
 
   if (info.kind === "grpo") {
     return `grad::GRPORecipe::new()
-    .model("qwen/qwen3-8b")
+    .model("qwen/qwen3.5-9b")
     .validator(grad::RecipeSpecValidator::Math)
     .into();`;
   }
   if (info.kind === "distill") {
     return `RecipeSpec {
-    teacher: Some("qwen/qwen3-14b".into()),
+    teacher: Some("qwen/qwen3.5-9b".into()),
     ..${base}
 };`;
   }
   if (info.kind === "cartridge") {
     return `RecipeSpec {
     context_text: Some(std::fs::read_to_string("./api-docs.md")?),
-    ..${base}
+    ..RecipeSpec::new(RecipeKind::Cartridge).model("qwen/qwen3-8b")
 };`;
+  }
+  if (info.kind === "embedding") {
+    return `RecipeSpec::new(RecipeKind::Embedding).model("baai/bge-small-en-v1.5");`;
   }
   return `${base};`;
 };
@@ -221,8 +226,10 @@ const cliFlags = (info: RecipeInfo): string => {
   const flags = [`--recipe ${info.cli}`];
   if (info.model) flags.push(`--model ${info.model}`);
   if (info.kind === "grpo") flags.push("--validator math");
-  if (info.kind === "distill") flags.push("--teacher qwen/qwen3-14b");
-  if (info.kind === "cartridge") flags.push("--context-file ./api-docs.md");
+  if (info.kind === "distill") flags.push("--teacher qwen/qwen3.5-9b");
+  if (info.kind === "cartridge")
+    flags.push("--model qwen/qwen3-8b --context-file ./api-docs.md");
+  if (info.kind === "embedding") flags.push("--model baai/bge-small-en-v1.5");
   return flags.join(" ");
 };
 

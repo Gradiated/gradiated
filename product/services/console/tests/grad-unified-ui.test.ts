@@ -1,3 +1,4 @@
+import { TRAINING_BASE_MODELS } from "@gradiated/contracts/model-catalog";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { createMemoryHistory } from "@tanstack/react-router";
 import { createElement } from "react";
@@ -569,13 +570,20 @@ describe("interactive run detail helpers and views", () => {
     expect(formatCronSchedule("0 0 * * *").label).toBe("Daily at 00:00");
     expect(formatCronSchedule("15 4 1,15 * *").label).toBe("15 4 1,15 * *");
 
+    expect(resolvedModelDisplayName("qwen3.5-9b")).toBe("Qwen3.5 9B");
+    expect(resolvedModelDisplayName("qwen3.5-2b")).toBe("Qwen3.5 2B");
     expect(resolvedModelDisplayName("qwen3-8b")).toBe("Qwen3 8B");
-    expect(resolvedModelDisplayName("qwen3-1.7b")).toBe("Qwen3 1.7B");
+    expect(resolvedModelDisplayName("qwen/qwen3-8b")).toBe("Qwen3 8B");
+    expect(resolvedModelDisplayName("qwen3-0.6b")).toBe("Qwen3 0.6B");
     const modelHtml = renderToStaticMarkup(
-      createElement(ModelLabel, { id: "qwen3-8b" }),
+      createElement(ModelLabel, { id: "qwen3.5-9b" }),
     );
     expect(modelHtml).toContain("/model-providers/qwen.svg");
-    expect(modelHtml).toContain("Qwen3 8B");
+    expect(modelHtml).toContain("Qwen3.5 9B");
+    const tmModelHtml = renderToStaticMarkup(
+      createElement(ModelLabel, { id: "thinkingmachines/inkling-2-mini" }),
+    );
+    expect(tmModelHtml).toContain("/model-providers/thinkingmachines.svg");
 
     const agenticTrace = recordToTraceView(agenticTrajectoryRecord);
     expect(agenticTrace.kind).toBe("trace");
@@ -954,13 +962,20 @@ describe("integrations settings and the add-source form", () => {
 });
 
 describe("start-run snippets", () => {
-  it("use the catalog model id and run names the API accepts", () => {
+  it("use an eligible catalog model id and run names the API accepts", () => {
+    const eligible = new Set(
+      TRAINING_BASE_MODELS.map((model) => model.id.toLowerCase()),
+    );
     const cli = startRunSnippet("cli", { dataset: "d".repeat(64) }).code;
-    expect(cli).toContain("qwen/qwen3-8b");
+    expect(cli).toContain("qwen/qwen3.5-9b");
+    const defaultModel = /--model (\S+)/.exec(cli)?.[1];
+    expect(defaultModel).toBeDefined();
+    expect(eligible.has(defaultModel!.toLowerCase())).toBe(true);
     const names = [...cli.matchAll(/--name (\S+)/g)].map((m) => m[1]!);
     const interactive = startRunSnippet("python-interactive", {
       dataset: "d".repeat(64),
     }).code;
+    expect(interactive).toContain('model="qwen/qwen3.5-9b"');
     names.push(
       ...[...interactive.matchAll(/name="([^"]+)"/g)].map((m) => m[1]!),
     );
@@ -1038,7 +1053,7 @@ describe("review fixes for the training UI", () => {
     }).code;
     expect(managed).toContain("from grad.recipes import DPORecipe");
     expect(managed).toContain('dataset=client.datasets.get("support")');
-    expect(managed).toContain('recipe=DPORecipe(model="qwen/qwen3-8b")');
+    expect(managed).toContain('recipe=DPORecipe(model="qwen/qwen3.5-9b")');
     // "Start a run from this checkpoint" passes the promoted artifact.
     for (const tab of ["python-interactive", "python-managed"] as const) {
       const continued = startRunSnippet(tab, {

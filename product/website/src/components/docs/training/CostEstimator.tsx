@@ -10,8 +10,7 @@ import {
   usd,
 } from "./data";
 
-/* The bases SFT trains (qwen3-32b and gemma-4-31b-it are eval and judge
-   models only: neither trains on one 80 GB GPU). */
+/* The LLM bases SFT trains. */
 const LLMS = CATALOG.filter((model) => model.recipes.includes("sft"));
 
 const NumberField = ({
@@ -57,7 +56,7 @@ const NumberField = ({
 };
 
 export const CostEstimator = (): ReactElement => {
-  const [modelId, setModelId] = useState("qwen/qwen3-8b");
+  const [modelId, setModelId] = useState("qwen/qwen3.5-9b");
   const [records, setRecords] = useState(5000);
   const [tokensPerRecord, setTokensPerRecord] = useState(600);
   const [epochs, setEpochs] = useState(1);

@@ -14,7 +14,7 @@ export interface QuickstartStep {
 }
 
 const TRAIN_FLAGS = `--dataset ${QUICKSTART_DATASET} --name ${QUICKSTART_MODEL_NAME} --recipe sft \\
-  --model qwen/qwen3-0.6b --batch-size 8 --epochs 3 --thinking off`;
+  --model qwen/qwen3.5-0.8b --batch-size 8 --epochs 3 --thinking off`;
 
 export const QUICKSTART_STEPS: QuickstartStep[] = [
   {
@@ -43,7 +43,7 @@ Prefer to run locally? Start a local stack with \`grad local up\` instead of \`g
   {
     id: "plan",
     title: "See what training will cost",
-    description: `This training run will use the SFT recipe: we'll train a 0.6B parameter Qwen model to talk like Yoda. The \`--plan\` flag gives you the configuration for the run (learning rate, training data size, estimated cost etc.).
+    description: `This training run will use the SFT recipe: we'll train a 0.8B parameter Qwen3.5 model to talk like Yoda. The \`--plan\` flag gives you the configuration for the run (learning rate, training data size, estimated cost etc.).
 
 This run would cost $0.01, but it's covered from your free credits.`,
     command: `grad train --plan \\
@@ -53,7 +53,7 @@ This run would cost $0.01, but it's covered from your free credits.`,
     id: "train",
     title: "Train your model",
     description:
-      "Fine-tunes a 0.6B Qwen model to talk like Yoda. Watch the loss go down.",
+      "Fine-tunes a 0.8B Qwen3.5 model to talk like Yoda. Watch the loss go down.",
     command: `grad train \\
   ${TRAIN_FLAGS} \\
   --max-cost-usd 1 --wait`,

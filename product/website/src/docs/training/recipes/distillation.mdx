@@ -15,8 +15,8 @@ $$
 
 - **Prompts only:** 1,000–5,000 real prompts as chat records (`{"messages": [...]}` ending in a `user` turn). No gold labels required; trailing assistant turns are ignored.
 - **A teacher model:**
-  - **On-policy (default):** A same-tokenizer catalog model (e.g. `qwen/qwen3-14b` teaching `qwen/qwen3-4b`, or the student's own base model when passing `context=`).
-  - **Off-policy (`rollout=OffPolicy()`):** Any larger catalog model (`qwen/qwen3-32b`), a trained workspace `Artifact`, or multimodal prompts on Qwen3.5/3.6/3.8 and Gemma 4 bases.
+  - **On-policy (default):** A same-tokenizer catalog model (e.g. `qwen/qwen3.5-9b` teaching `qwen/qwen3.5-4b`, or the student's own base model when passing `context=`).
+  - **Off-policy (`rollout=OffPolicy()`):** Any served Cloud model (e.g. `z-ai/glm-5.3`), a trained workspace `Artifact`, or multimodal prompts on Qwen3.5/3.8 bases.
 
 ## Train with `DistillRecipe`
 
@@ -34,7 +34,7 @@ dataset = client.datasets.get("support-prompts")
 run = client.runs.create(
     dataset=dataset,
     name="support-4b-distilled",
-    recipe=DistillRecipe(model="qwen/qwen3-4b", teacher="qwen/qwen3-14b"),
+    recipe=DistillRecipe(model="qwen/qwen3.5-4b", teacher="qwen/qwen3.5-9b"),
     max_cost_usd=25,
 ).wait()
 
@@ -55,8 +55,8 @@ const run = await grad.runs
     dataset,
     name: "support-4b-distilled",
     recipe: recipes.distill({
-      model: "qwen/qwen3-4b",
-      teacher: "qwen/qwen3-14b",
+      model: "qwen/qwen3.5-4b",
+      teacher: "qwen/qwen3.5-9b",
     }),
     maxCostUsd: 25,
   })
@@ -73,8 +73,8 @@ console.log(run.artifact.id, run.evalReport);
 dataset: support-prompts
 name: support-4b-distilled
 recipe: distill
-model: qwen/qwen3-4b
-teacher: qwen/qwen3-14b
+model: qwen/qwen3.5-4b
+teacher: qwen/qwen3.5-9b
 ```
 
 ```bash
@@ -87,14 +87,14 @@ grad runs create -f distill-4b.yaml --max-cost-usd 25 --wait
 
 ### Off-policy distillation (larger teachers, artifacts, or multimodal prompts)
 
-When your teacher is larger than `qwen/qwen3-14b`, uses a different tokenizer, is a workspace `Artifact`, or when distilling multimodal datasets (Qwen3.5/3.6/3.8 and Gemma 4, with optional `adapters.LoRA(train_multimodal_projector=True)`), switch to `OffPolicy()`. The server generates teacher answers through your configured inference endpoint first, then trains the student with cross-entropy:
+When your teacher does not share the student's tokenizer, is a workspace `Artifact`, or when distilling multimodal datasets (with optional `adapters.LoRA(train_multimodal_projector=True)`), switch to `OffPolicy()`. The server generates teacher answers through your configured inference endpoint first, then trains the student with cross-entropy:
 
 ```python
 from grad.recipes import DistillRecipe, OffPolicy
 
 recipe = DistillRecipe(
-    model="qwen/qwen3-4b",
-    teacher="qwen/qwen3-32b",
+    model="qwen/qwen3.5-4b",
+    teacher="z-ai/glm-5.3",
     rollout=OffPolicy(max_new_tokens=512),
 )
 ```
@@ -116,7 +116,7 @@ Distilled runs export standard PEFT LoRA adapters (or merged weights with `merge
 
 ```bash
 grad artifacts download support-4b-distilled@latest --output ./support-4b-distilled
-vllm serve Qwen/Qwen3-4B --enable-lora --max-lora-rank 32 --lora-modules support-4b-distilled=./support-4b-distilled
+vllm serve Qwen/Qwen3.5-4B --enable-lora --max-lora-rank 32 --lora-modules support-4b-distilled=./support-4b-distilled
 ```
 
 See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.
@@ -147,7 +147,7 @@ hints = {
 }
 
 client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
-with client.trainers.create(model="qwen/qwen3-8b", name="prompt-distill", max_cost_usd=10) as trainer:
+with client.trainers.create(model="qwen/qwen3.5-9b", name="prompt-distill", max_cost_usd=10) as trainer:
     # 1. Bake a long system prompt into the LoRA
     distiller = PromptDistiller(trainer, system_prompt=long_system_prompt, teacher_weights="base", mode="reverse_kl")
     res = distiller.step(prompts, sample={"max_tokens": 256, "temperature": 1.0}, optim=optim.AdamW(lr="auto", objective="rl"))

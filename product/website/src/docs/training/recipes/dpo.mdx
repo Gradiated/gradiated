@@ -52,7 +52,7 @@ prefs = client.datasets.from_hf(
 run = client.runs.create(
     dataset=prefs,
     name="ultrafeedback-dpo",
-    recipe=DPORecipe(model="qwen/qwen3-8b"),
+    recipe=DPORecipe(model="qwen/qwen3.5-9b"),
     max_cost_usd=20,
 ).wait()
 print(run.artifact.id, run.eval_report)
@@ -96,7 +96,7 @@ client = Grad(api_key=os.environ["GRADIATED_API_KEY"])
 sft = client.runs.create(
     dataset=client.datasets.get("diff-merge-gold"),
     name="fast-diff-merge",
-    recipe=SFTRecipe(model="qwen/qwen3-8b"),
+    recipe=SFTRecipe(model="qwen/qwen3.5-9b"),
     max_cost_usd=20,
 ).wait()
 
@@ -151,7 +151,7 @@ grad runs create --dataset diff-merge-preferences --name fast-diff-merge \
 
 | Parameter  | Default                  | When to change it                                                                                                             |
 | ---------- | ------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
-| `model`    | `"qwen/qwen3-8b"`        | Any trainable Qwen3, Qwen3.5, Qwen3.6, Qwen3.8, or Gemma 4 base, or a PEFT LoRA artifact (not a merged export).               |
+| `model`    | `"qwen/qwen3.5-9b"`      | Any trainable catalog LLM base (`qwen/qwen3.5-*`, `qwen/qwen3.8-27b`), or a PEFT LoRA artifact (not a merged export).         |
 | `loss`     | `losses.DPO(beta=0.1)`   | Raise `beta` (`0.2`–`0.5`) to stay closer to the starting model; lower (`0.05`) to push harder away from rejected patterns.   |
 | `lr_scale` | `1.0`                    | Set `0.5` if held-out preference accuracy rises quickly while output formatting degrades.                                     |
 | `adapter`  | `adapters.LoRA(rank=32)` | Add `train_multimodal_projector=True` on multimodal bases to adapt vision/audio projectors on multimodal preference datasets. |
@@ -164,7 +164,7 @@ Download the updated PEFT LoRA adapter and serve it on vLLM or SGLang:
 
 ```bash
 grad artifacts download fast-diff-merge@latest --output ./fast-diff-merge
-vllm serve Qwen/Qwen3-8B --enable-lora --max-lora-rank 32 --lora-modules fast-diff-merge=./fast-diff-merge
+vllm serve Qwen/Qwen3.5-9B --enable-lora --max-lora-rank 32 --lora-modules fast-diff-merge=./fast-diff-merge
 ```
 
 See [Deploying](/docs/training/deploying/) for SGLang and Gradiated Cloud publishing.

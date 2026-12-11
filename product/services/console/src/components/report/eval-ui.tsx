@@ -12,6 +12,7 @@ const PROVIDER_ICONS = new Set([
   "deepseek",
   "openai",
   "qwen",
+  "thinkingmachines",
   "zai",
 ]);
 

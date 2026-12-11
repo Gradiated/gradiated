@@ -87,7 +87,7 @@ describe("model catalog route", () => {
   });
 
   it("marks training-only bases as unavailable for serving", async () => {
-    const trainingRecord = { ...modelRecord, id: "Qwen/Qwen3-8B" };
+    const trainingRecord = { ...modelRecord, id: "Qwen/Qwen3.5-9B" };
     const app = createTestApp({
       services: {
         catalogBilling: {

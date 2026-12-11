@@ -219,6 +219,8 @@ export {
   DEFAULT_TRAINING_BASE,
   modelsForUseCase,
   TRAINING_BASE_MODELS,
+  RETIRED_TRAINING_ONLY_MODELS,
+  catalogModel,
   type ModelUseCase,
 } from "./model-catalog.js";
 

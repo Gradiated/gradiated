@@ -154,7 +154,7 @@ describe("playgroundModels", () => {
         hosted("z-ai/glm-5.3-flash"),
         hosted("jaredpalmer/kev-9b", { type: "decision" }),
         hosted("deepseek/deepseek-v4.1-flash-1017", { status: "unavailable" }),
-        hosted("Qwen/Qwen3-8B"),
+        hosted("Qwen/Qwen3.5-9B"),
       ],
       [task("support-assistant", true), task("untrained", false)],
       "acme",

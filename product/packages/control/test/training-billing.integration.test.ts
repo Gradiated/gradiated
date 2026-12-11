@@ -32,37 +32,16 @@ import { createTestDatabase, type TestDatabase } from "./support/postgres.js";
 const INITIAL_PLACEHOLDER = "pv_training_2026_11_27_placeholder";
 const MULTIMODAL_PLACEHOLDER = "pv_training_2026_11_30_placeholder";
 const ENCODER_PLACEHOLDER = "pv_training_2026_11_30_v2_placeholder";
-const CURRENT_VERSION = "pv_training_2026_12_10";
-const QWEN3_8B_NANO_USD_PER_MTOK = 500_000_000n;
-const QWEN3_TRAIN_PRICES = [
-  ["train:qwen/qwen3-0.6b", 100_000_000n],
-  ["train:qwen/qwen3-1.7b", 200_000_000n],
-  ["train:qwen/qwen3-4b", 300_000_000n],
-  ["train:qwen/qwen3-8b", 500_000_000n],
-  ["train:qwen/qwen3-14b", 800_000_000n],
-  ["train:qwen/qwen3-32b", 1_500_000_000n],
-] as const;
-const MULTIMODAL_TRAIN_PRICES = [
+const INITIAL_PRODUCTION = "pv_training_2026_12_10";
+const CURRENT_VERSION = "pv_training_2026_12_10_v2";
+const QWEN35_9B_NANO_USD_PER_MTOK = 1_500_000_000n;
+const ACTIVE_TRAIN_PRICES = [
   ["train:qwen/qwen3.5-0.8b", 200_000_000n],
   ["train:qwen/qwen3.5-2b", 400_000_000n],
   ["train:qwen/qwen3.5-4b", 800_000_000n],
   ["train:qwen/qwen3.5-9b", 1_500_000_000n],
-  ["train:qwen/qwen3.6-35b-a3b", 1_200_000_000n],
   ["train:qwen/qwen3.8-27b", 4_200_000_000n],
-  ["train:google/gemma-4-e2b-it", 400_000_000n],
-  ["train:google/gemma-4-e4b-it", 800_000_000n],
-  ["train:google/gemma-4-12b-it", 2_000_000_000n],
-  ["train:google/gemma-4-26b-a4b-it", 1_200_000_000n],
-  ["train:google/gemma-4-31b-it", 4_800_000_000n],
-  ["train:thinkingmachines/inkling-2-mini", 800_000_000n],
-] as const;
-const ENCODER_TRAIN_PRICES = [
-  ["train:baai/bge-small-en-v1.5", 100_000_000n],
-  ["train:baai/bge-base-en-v1.5", 100_000_000n],
-  ["train:baai/bge-large-en-v1.5", 200_000_000n],
-  ["train:baai/bge-m3", 200_000_000n],
-  ["train:nomic-ai/nomic-embed-text-v1.5", 100_000_000n],
-  ["train:qwen/qwen3-embedding-0.6b", 200_000_000n],
+  ["train:gradiated/linden-1", 500_000_000n],
 ] as const;
 
 describe("training billing", () => {
@@ -116,11 +95,11 @@ describe("training billing", () => {
       event_id: `training:run-usage:run_${randomUUID()}:1:${quantity}`,
       workspace_id: workspaceId,
       product: "training",
-      sku: "train:qwen/qwen3-8b",
+      sku: "train:qwen/qwen3.5-9b",
       quantity,
       amount_nano_usd: amountForQuantity(
         BigInt(quantity),
-        QWEN3_8B_NANO_USD_PER_MTOK,
+        QWEN35_9B_NANO_USD_PER_MTOK,
       ).toString(),
       price_version: CURRENT_VERSION,
       occurred_at: "2026-12-10T12:00:00.000Z",
@@ -140,36 +119,29 @@ describe("training billing", () => {
         placeholder: false,
       });
       expect(
-        list.items.find((item) => item.sku === "train:qwen/qwen3-8b"),
+        list.items.find((item) => item.sku === "train:qwen/qwen3.5-9b"),
       ).toEqual({
-        sku: "train:qwen/qwen3-8b",
+        sku: "train:qwen/qwen3.5-9b",
         unit: "token",
-        priceNanoUsdPerMillion: QWEN3_8B_NANO_USD_PER_MTOK,
+        priceNanoUsdPerMillion: QWEN35_9B_NANO_USD_PER_MTOK,
       });
     });
 
-    it("prices every training model, larger dense models higher", async () => {
+    it("prices only the 6 active trainable models on the current version, larger dense models higher", async () => {
       const list = await service().priceList({ product: "training" });
       const price = (sku: string) =>
         list.items.find((item) => item.sku === sku)?.priceNanoUsdPerMillion;
 
       expect(
         list.items.filter((item) => item.sku.startsWith("train:")),
-      ).toHaveLength(25);
-      for (const [sku, expected] of QWEN3_TRAIN_PRICES) {
+      ).toHaveLength(ACTIVE_TRAIN_PRICES.length);
+      for (const [sku, expected] of ACTIVE_TRAIN_PRICES) {
         expect(price(sku)).toBe(expected);
       }
-      expect(price("train:gradiated/linden-1")).toBe(500_000_000n);
-      const qwen = ["0.6b", "1.7b", "4b", "8b", "14b", "32b"].map((size) =>
-        price(`train:qwen/qwen3-${size}`),
-      );
-      expect(qwen).toEqual([...qwen].sort((a, b) => Number(a! - b!)));
-      for (const [sku, expected] of MULTIMODAL_TRAIN_PRICES) {
-        expect(price(sku)).toBe(expected);
-      }
-      for (const [sku, expected] of ENCODER_TRAIN_PRICES) {
-        expect(price(sku)).toBe(expected);
-      }
+      expect(price("train:qwen/qwen3-8b")).toBeUndefined();
+      expect(price("train:google/gemma-4-e4b-it")).toBeUndefined();
+      expect(price("train:baai/bge-m3")).toBeUndefined();
+      expect(price("train:thinkingmachines/inkling-2-mini")).toBeUndefined();
 
       const qwenMultimodalDense = [
         "qwen/qwen3.5-0.8b",
@@ -181,30 +153,6 @@ describe("training billing", () => {
       expect(qwenMultimodalDense).toEqual(
         [...qwenMultimodalDense].sort((a, b) => Number(a! - b!)),
       );
-      expect(price("train:qwen/qwen3.6-35b-a3b")!).toBeGreaterThan(
-        price("train:qwen/qwen3.5-4b")!,
-      );
-      expect(price("train:qwen/qwen3.6-35b-a3b")!).toBeLessThan(
-        price("train:qwen/qwen3.5-9b")!,
-      );
-
-      const gemma4Dense = ["e2b-it", "e4b-it", "12b-it", "31b-it"].map((size) =>
-        price(`train:google/gemma-4-${size}`),
-      );
-      expect(gemma4Dense).toEqual(
-        [...gemma4Dense].sort((a, b) => Number(a! - b!)),
-      );
-      expect(price("train:google/gemma-4-26b-a4b-it")!).toBeGreaterThan(
-        price("train:google/gemma-4-e4b-it")!,
-      );
-      expect(price("train:google/gemma-4-26b-a4b-it")!).toBeLessThan(
-        price("train:google/gemma-4-12b-it")!,
-      );
-
-      const bge = ["small-en-v1.5", "base-en-v1.5", "large-en-v1.5", "m3"].map(
-        (size) => price(`train:baai/bge-${size}`),
-      );
-      expect(bge).toEqual([...bge].sort((a, b) => Number(a! - b!)));
     });
 
     it("prices the default judge and eval targets as inference SKUs", async () => {
@@ -279,6 +227,14 @@ describe("training billing", () => {
           })
         ).id,
       ).toBe(CURRENT_VERSION);
+      const initialProduction = await later.priceList({
+        product: "training",
+        priceVersion: INITIAL_PRODUCTION,
+      });
+      expect(initialProduction.id).toBe(INITIAL_PRODUCTION);
+      expect(
+        initialProduction.items.filter((item) => item.sku.startsWith("train:")),
+      ).toHaveLength(25);
       expect(
         (
           await later.priceList({
@@ -334,14 +290,14 @@ describe("training billing", () => {
           type: "usage",
           sourceType: "usage_event",
           sourceId: event.event_id,
-          amount: -524_288_000n,
-          balanceAfter: 10_000_000_000n - 524_288_000n,
+          amount: -1_572_864_000n,
+          balanceAfter: 10_000_000_000n - 1_572_864_000n,
         }),
       ]);
       expect(
         (await billingAccountRow(testDatabase.database, organizationId))
           ?.balance,
-      ).toBe(10_000_000_000n - 524_288_000n);
+      ).toBe(10_000_000_000n - 1_572_864_000n);
       expect(inserted).toEqual([
         [
           {
@@ -349,9 +305,9 @@ describe("training billing", () => {
             organizationId,
             workspaceId,
             product: "training",
-            sku: "train:qwen/qwen3-8b",
+            sku: "train:qwen/qwen3.5-9b",
             quantity: 1_048_576n,
-            amountNanoUsd: 524_288_000n,
+            amountNanoUsd: 1_572_864_000n,
             priceVersion: CURRENT_VERSION,
             occurredAt: new Date("2026-12-10T12:00:00.000Z"),
             subjectId: "run_1",
@@ -472,7 +428,7 @@ describe("training billing", () => {
             quantity: 2_000_000,
             amount_nano_usd: amountForQuantity(
               2_000_000n,
-              QWEN3_8B_NANO_USD_PER_MTOK,
+              QWEN35_9B_NANO_USD_PER_MTOK,
             ).toString(),
           }),
         ]),
@@ -500,80 +456,64 @@ describe("training billing", () => {
       expect(inserted).toHaveLength(1);
     });
 
-    it("bills multimodal training SKUs on the new version and rejects them on the older one", async () => {
+    it("bills retired multimodal and encoder SKUs on their historical versions and rejects them on the current version", async () => {
       const { organizationId, workspaceId } = await customer();
       const quantity = 1_000_000;
-      const amount = amountForQuantity(BigInt(quantity), 800_000_000n);
-      const currentEvent = usageEvent(workspaceId, {
+      const gemmaAmount = amountForQuantity(BigInt(quantity), 800_000_000n);
+      const bgeAmount = amountForQuantity(BigInt(quantity), 200_000_000n);
+      const gemmaHistorical = usageEvent(workspaceId, {
         sku: "train:google/gemma-4-e4b-it",
         quantity,
-        amount_nano_usd: amount.toString(),
+        amount_nano_usd: gemmaAmount.toString(),
+        price_version: INITIAL_PRODUCTION,
+      });
+      const gemmaCurrent = usageEvent(workspaceId, {
+        sku: "train:google/gemma-4-e4b-it",
+        quantity,
+        amount_nano_usd: gemmaAmount.toString(),
         price_version: CURRENT_VERSION,
       });
-      const olderEvent = usageEvent(workspaceId, {
-        sku: "train:google/gemma-4-e4b-it",
+      const bgeHistorical = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
         quantity,
-        amount_nano_usd: amount.toString(),
+        amount_nano_usd: bgeAmount.toString(),
+        price_version: INITIAL_PRODUCTION,
+      });
+      const bgeCurrent = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
+        quantity,
+        amount_nano_usd: bgeAmount.toString(),
+        price_version: CURRENT_VERSION,
+      });
+      const bgeInitial = usageEvent(workspaceId, {
+        sku: "train:baai/bge-m3",
+        quantity,
+        amount_nano_usd: bgeAmount.toString(),
         price_version: INITIAL_PLACEHOLDER,
       });
 
-      expect(await service().ingestUsageEvents([currentEvent])).toEqual({
-        accepted: 1,
+      expect(
+        await service().ingestUsageEvents([gemmaHistorical, bgeHistorical]),
+      ).toEqual({
+        accepted: 2,
         duplicates: 0,
       });
       expect(await ledgerRows(testDatabase.database, organizationId)).toEqual([
         expect.objectContaining({
-          sourceId: currentEvent.event_id,
+          sourceId: gemmaHistorical.event_id,
           amount: -800_000_000n,
         }),
-      ]);
-      await expect(
-        billing.ingestUsageEvents([olderEvent]),
-      ).rejects.toMatchObject({
-        code: "price_mismatch",
-        eventId: olderEvent.event_id,
-      });
-    });
-
-    it("bills encoder training SKUs on the new version and rejects them on older ones", async () => {
-      const { organizationId, workspaceId } = await customer();
-      const quantity = 1_000_000;
-      const amount = amountForQuantity(BigInt(quantity), 200_000_000n);
-      const currentEvent = usageEvent(workspaceId, {
-        sku: "train:baai/bge-m3",
-        quantity,
-        amount_nano_usd: amount.toString(),
-        price_version: CURRENT_VERSION,
-      });
-      const multimodalEvent = usageEvent(workspaceId, {
-        sku: "train:baai/bge-m3",
-        quantity,
-        amount_nano_usd: amount.toString(),
-        price_version: MULTIMODAL_PLACEHOLDER,
-      });
-      const initialEvent = usageEvent(workspaceId, {
-        sku: "train:baai/bge-m3",
-        quantity,
-        amount_nano_usd: amount.toString(),
-        price_version: INITIAL_PLACEHOLDER,
-      });
-
-      expect(await service().ingestUsageEvents([currentEvent])).toEqual({
-        accepted: 1,
-        duplicates: 0,
-      });
-      expect(await ledgerRows(testDatabase.database, organizationId)).toEqual([
         expect.objectContaining({
-          sourceId: currentEvent.event_id,
+          sourceId: bgeHistorical.event_id,
           amount: -200_000_000n,
         }),
       ]);
-      for (const olderEvent of [multimodalEvent, initialEvent]) {
+      for (const rejected of [gemmaCurrent, bgeCurrent, bgeInitial]) {
         await expect(
-          billing.ingestUsageEvents([olderEvent]),
+          billing.ingestUsageEvents([rejected]),
         ).rejects.toMatchObject({
           code: "price_mismatch",
-          eventId: olderEvent.event_id,
+          eventId: rejected.event_id,
         });
       }
     });

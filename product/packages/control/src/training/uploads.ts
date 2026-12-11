@@ -9,6 +9,7 @@ import {
   type CreateModelUploadInput,
 } from "@gradiated/contracts";
 import {
+  RETIRED_TRAINING_ONLY_MODELS,
   catalogModel,
   type CatalogEntry,
 } from "@gradiated/contracts/model-catalog";
@@ -105,9 +106,16 @@ export const createModelUploads = (
           "The base model was not found.",
         );
 
+      const isActiveTrainingBase = TRAINING_BASE_MODELS.some(
+        (base) => base.id === model.id,
+      );
+      const isExistingRetiredTrainingBase =
+        !input.create_task &&
+        RETIRED_TRAINING_ONLY_MODELS.some((base) => base.id === model.id);
       if (
         model.status !== "available" &&
-        !TRAINING_BASE_MODELS.some((base) => base.id === model.id)
+        !isActiveTrainingBase &&
+        !isExistingRetiredTrainingBase
       )
         throw new ControlServiceError(
           "conflict",

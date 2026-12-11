@@ -12,6 +12,7 @@ const MODEL_DISPLAY_NAMES: Record<string, string> = {
   "qwen/qwen3.5-9b": "Qwen3.5 9B",
   "qwen/qwen3.6-35b-a3b": "Qwen3.6 35B A3B",
   "qwen/qwen3.8-27b": "Qwen3.8 27B",
+  "thinkingmachines/inkling-2-mini": "Inkling 2 Mini",
   "google/gemma-4-e2b-it": "Gemma 4 E2B IT",
   "google/gemma-4-e4b-it": "Gemma 4 E4B IT",
   "google/gemma-4-12b-it": "Gemma 4 12B IT",
@@ -41,6 +42,7 @@ const PROVIDER_ICONS: ReadonlyArray<readonly [string, string]> = [
   ["gradiated/", "/model-providers/gradiated.svg"],
   ["baai/", "/model-providers/baai.svg"],
   ["nomic-ai/", "/model-providers/nomic.svg"],
+  ["thinkingmachines/", "/model-providers/thinkingmachines.svg"],
 ];
 
 const PROVIDER_NAMES: ReadonlyArray<readonly [string, string]> = [
@@ -57,6 +59,7 @@ const PROVIDER_NAMES: ReadonlyArray<readonly [string, string]> = [
   ["gradiated/", "Gradiated"],
   ["baai/", "BAAI"],
   ["nomic-ai/", "Nomic"],
+  ["thinkingmachines/", "Thinking Machines"],
 ];
 
 export const paperModelIcon = (id: string): string | null => {
@@ -103,7 +106,7 @@ export const paperModelDisplayName = (id: string): string => {
 
 const replaceInlineModelIds = (text: string): string =>
   text.replace(
-    /\b(?:qwen|google|meta-llama|deepseek|z-ai|gradiated|baai|nomic-ai)\/[a-z0-9._-]+\b/gi,
+    /\b(?:qwen|google|meta-llama|deepseek|z-ai|gradiated|baai|nomic-ai|thinkingmachines)\/[a-z0-9._-]+\b/gi,
     (match) => paperModelDisplayName(match),
   );
 

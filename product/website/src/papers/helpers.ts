@@ -33,12 +33,8 @@ const RECIPE_COMPATIBLE_MODELS: Record<
   grpo: LLM_SFT_DPO_REWARD_DISTILL,
   reward: LLM_SFT_DPO_REWARD_DISTILL,
   distill: LLM_SFT_DPO_REWARD_DISTILL,
-  router: new Set(["qwen/qwen3-0.6b", "qwen/qwen3-1.7b"]),
-  decision: new Set([
-    "gradiated/linden-1",
-    "qwen/qwen3-0.6b",
-    "qwen/qwen3-1.7b",
-  ]),
+  router: new Set(["qwen/qwen3.5-2b"]),
+  decision: new Set(["gradiated/linden-1"]),
   cartridge: new Set(["qwen/qwen3-4b", "qwen/qwen3-8b", "qwen/qwen3-14b"]),
   embedding: new Set([
     "baai/bge-small-en-v1.5",

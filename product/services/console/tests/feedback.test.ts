@@ -94,6 +94,16 @@ describe("sendFeedback", () => {
 });
 
 describe("feedbackMailto", () => {
+  it("cuts a long message to a length mail clients accept", async () => {
+    const { feedbackMailto } = await load("phc_test");
+
+    const link = feedbackMailto("é".repeat(5000));
+
+    expect(link.length).toBeLessThan(1700);
+    expect(link.endsWith(encodeURIComponent("é…"))).toBe(true);
+    expect(() => decodeURIComponent(link)).not.toThrow();
+  });
+
   it("carries the typed message as the email body", async () => {
     const { feedbackMailto } = await load("phc_test");
 

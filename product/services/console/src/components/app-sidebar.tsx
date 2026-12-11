@@ -159,12 +159,14 @@ export const AppSidebar = ({
       },
     });
 
-  const giveFeedback = user
-    ? () =>
-        void NiceModal.show(FeedbackDialog, {
-          user: { name: user.name, email: user.email },
-        })
-    : undefined;
+  // An impersonating staff member would file the ticket as the customer.
+  const giveFeedback =
+    user && !user.impersonated_by
+      ? () =>
+          void NiceModal.show(FeedbackDialog, {
+            user: { name: user.name, email: user.email },
+          })
+      : undefined;
 
   return (
     <Sidebar className="app-sidebar" collapsible="icon">

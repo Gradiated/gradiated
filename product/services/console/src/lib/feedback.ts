@@ -1,3 +1,5 @@
+import type { ConversationsUnavailableReason } from "posthog-js";
+
 import { posthog, posthogKey } from "./posthog";
 
 export const FEEDBACK_EMAIL = "team@gradiated.com";
@@ -5,13 +7,31 @@ export const MAX_FEEDBACK_LENGTH = 5000;
 
 const LOAD_TIMEOUT_MS = 5000;
 const LOAD_POLL_MS = 200;
-const LOADING_REASONS: readonly string[] = [
+// Mail clients drop or cut a mailto past roughly 2,000 characters.
+const MAILTO_BODY_LIMIT = 1500;
+const LOADING_REASONS: readonly ConversationsUnavailableReason[] = [
   "remote_config_pending",
   "initializing",
 ];
 
+const mailtoBody = (message: string) => {
+  const whole = encodeURIComponent(message);
+  if (whole.length <= MAILTO_BODY_LIMIT) return whole;
+
+  let body = "";
+
+  for (const character of message) {
+    const next = encodeURIComponent(character);
+    if (body.length + next.length > MAILTO_BODY_LIMIT) break;
+
+    body += next;
+  }
+
+  return `${body}${encodeURIComponent("…")}`;
+};
+
 export const feedbackMailto = (message: string) =>
-  `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("Feedback on grad")}&body=${encodeURIComponent(message)}`;
+  `mailto:${FEEDBACK_EMAIL}?subject=${encodeURIComponent("Feedback on grad")}&body=${mailtoBody(message)}`;
 
 // Support loads after the page does, so a send right after load waits for it.
 const unavailableReason = async () => {

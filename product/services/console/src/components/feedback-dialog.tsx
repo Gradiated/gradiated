@@ -3,7 +3,7 @@ import NiceModal, {
   type NiceModalHocProps,
 } from "@ebay/nice-modal-react";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useId, type FC } from "react";
+import { useId, useRef, type FC } from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -50,10 +50,13 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     });
 
     const sending = form.formState.isSubmitting;
+    const closed = useRef(false);
+
+    const emailInstead = (message: string) =>
+      window.location.assign(feedbackMailto(message));
 
     const close = () => {
-      if (sending) return;
-
+      closed.current = true;
       modal.resolve();
       void modal.hide();
     };
@@ -63,12 +66,23 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
         await sendFeedback(message, user);
       } catch (error) {
         console.error("feedback_failed", errorMessage(error, "unknown"));
-        form.setError("root", { message: "Your feedback was not sent." });
+
+        if (closed.current) {
+          toast.error("Your feedback was not sent.", {
+            action: {
+              label: "Email it instead",
+              onClick: () => emailInstead(message),
+            },
+          });
+        } else {
+          form.setError("root", { message: "Your feedback was not sent." });
+        }
+
         return;
       }
 
       toast.success("Thanks. Your feedback was sent.");
-      close();
+      if (!closed.current) close();
     };
 
     return (
@@ -78,7 +92,10 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
           if (!open) close();
         }}
       >
-        <DialogContent onCloseAutoFocus={() => modal.remove()}>
+        <DialogContent
+          className="max-h-[calc(100svh-2rem)] overflow-y-auto"
+          onCloseAutoFocus={() => modal.remove()}
+        >
           <form className="space-y-5" onSubmit={form.handleSubmit(send)}>
             <DialogHeader>
               <DialogTitle>Feedback</DialogTitle>
@@ -91,7 +108,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
               <Textarea
                 id={inputId}
                 autoFocus
-                className="max-h-64 min-h-32"
+                className="ph-no-capture max-h-64 min-h-32"
                 maxLength={MAX_FEEDBACK_LENGTH}
                 {...form.register("message")}
               />
@@ -104,7 +121,11 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
                 {form.formState.errors.root.message} Try again, or email{" "}
                 <a
                   className="underline"
-                  href={feedbackMailto(form.watch("message").trim())}
+                  href={`mailto:${FEEDBACK_EMAIL}`}
+                  onClick={(event) => {
+                    event.preventDefault();
+                    emailInstead(form.getValues("message").trim());
+                  }}
                 >
                   {FEEDBACK_EMAIL}
                 </a>
@@ -112,12 +133,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
               </FieldError>
             ) : null}
             <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={sending}
-                onClick={close}
-              >
+              <Button type="button" variant="outline" onClick={close}>
                 Cancel
               </Button>
               <Button type="submit" disabled={sending}>

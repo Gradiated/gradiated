@@ -4,7 +4,6 @@ import {
   WorkspaceSchema,
   UpdateWorkspaceSchema,
   UuidSchema,
-  EvaluationJudgeSchema,
   type UpdateWorkspace,
 } from "@gradiated/contracts";
 import type { ControlDatabase } from "../db/client.js";
@@ -28,7 +27,6 @@ const WorkspaceRecordSchema = z.object({
   updatedAt: z.date(),
   traceCaptureEnabled: z.boolean(),
   traceRetentionDays: WorkspaceSchema.shape.trace_retention_days,
-  defaultJudgeModel: EvaluationJudgeSchema,
 });
 
 export const OAUTH_WORKSPACE_SCOPE = "mcp";
@@ -178,7 +176,6 @@ export const createWorkspaceStore = (database: ControlDatabase) => ({
         name: patch.name,
         traceCaptureEnabled: patch.trace_capture_enabled,
         traceRetentionDays: patch.trace_retention_days,
-        defaultJudgeModel: patch.default_judge_model,
         updatedAt: new Date(),
       })
       .where(eq(workspaces.id, workspaceId))

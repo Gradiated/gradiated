@@ -213,7 +213,6 @@ export const deployedHandlers = (
     id: "00000000-0000-4000-8000-0000000000ab",
     name: bundle.version,
     task: bundle.name,
-    training_run_id: null,
     base_model_id: base,
     adapter: {
       artifact_uri: `s3://example.invalid/${bundle.name}`,

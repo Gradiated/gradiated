@@ -18,12 +18,6 @@ export type CatalogEntry = {
   training?: {
     revision: string;
     model?: string;
-    model_task?: string;
-    gpu_count?: number;
-    sequence_length?: number;
-    attention?: string;
-    target_modules?: readonly string[];
-    gradient_checkpointing?: boolean;
   };
   /** Pinned checkpoint whose config.json describes the layers, for models without a training profile. */
   architecture?: { model: string; revision: string };
@@ -75,21 +69,6 @@ export const MODEL_CATALOG = [
     training: {
       model: "zai-org/GLM-5.3-Flash-BF16",
       revision: "a5b45eb41df6402735dedc900be14a42e8d5e538",
-      model_task: "image_text_to_text",
-      gpu_count: 4,
-      sequence_length: 512,
-      attention: "eager",
-      gradient_checkpointing: true,
-      target_modules: [
-        "q_proj",
-        "k_proj",
-        "v_proj",
-        "o_proj",
-        "q_a_proj",
-        "q_b_proj",
-        "kv_a_proj_with_mqa",
-        "kv_b_proj",
-      ],
     },
   },
   {
@@ -344,15 +323,7 @@ export const modelsForUseCase = <Use extends ModelUseCase>(useCase: Use) =>
     (model.supportedUses as readonly ModelUseCase[]).includes(useCase),
   );
 
-export const JUDGE_MODELS = modelsForUseCase("comparison");
-export const EVALUATION_JUDGES = JUDGE_MODELS.map((model) => model.id);
-export type EvaluationJudgeId = (typeof EVALUATION_JUDGES)[number];
-export const DEFAULT_EVALUATION_JUDGE =
-  "openai/gpt-6.1-sol" satisfies EvaluationJudgeId;
-
-export const DEFAULT_TRAINING_BASE = "z-ai/glm-5.3-flash";
-
-export const DEFAULT_COMPARISON_MODEL = DEFAULT_EVALUATION_JUDGE;
+export const DEFAULT_COMPARISON_MODEL = "openai/gpt-6.1-sol";
 
 export const TRAINING_BASE_MODELS = modelsForUseCase("training");
 

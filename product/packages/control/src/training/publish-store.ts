@@ -117,7 +117,6 @@ export const createPublishStore = (database: ControlDatabase) => ({
               id: input.id,
               workspaceId: input.workspaceId,
               taskId: task.id,
-              trainingRunId: null,
               name: input.name,
               baseModelId: input.baseModelId,
               adapter: input.adapter,

@@ -35,7 +35,6 @@ const ORGANIZATION =
   "Organization administration; workspace credentials cannot authorize it.";
 const CREDENTIALS = "Credential management stays in the console.";
 const STAFF = "Staff only.";
-const UPLOAD = "Needs a direct file upload outside MCP.";
 const ARTIFACTS =
   "Publishing grad artifacts belongs to the grad SDKs and the console.";
 const DOWNLOAD =
@@ -160,8 +159,6 @@ export const TOOL_CONFIG: Record<OperationId, ToolConfig> = {
   createTaskVersionFile: { enabled: false, reason: STAFF },
   completeTaskVersionFile: { enabled: false, reason: STAFF },
   deleteTaskVersionFile: { enabled: false, reason: STAFF },
-  createModelUpload: { enabled: false, reason: UPLOAD },
-  completeModelUpload: { enabled: false, reason: UPLOAD },
   updateWorkspace: {
     enabled: false,
     reason: "Workspace credentials cannot change their workspace.",

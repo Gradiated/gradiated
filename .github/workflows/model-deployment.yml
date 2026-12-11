@@ -13,7 +13,6 @@ on:
       - product/inference/engine/**
       - product/inference/.dockerignore
       - product/inference/bundles/**
-      - product/packages/contracts/src/training-recipe.json
       - product/inference/runtimes/decider/**
       - product/inference/runtimes/router/**
       - product/inference/runtimes/linden/**

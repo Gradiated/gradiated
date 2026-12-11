@@ -62,20 +62,6 @@ export const validInputs: Record<string, { query?: string; body?: unknown }> = {
         content_type: "text/markdown",
       },
     },
-  "POST /api/v1/workspaces/:workspace_id/model-uploads": {
-    body: {
-      task: "triage",
-      create_task: true,
-      name: "triage-v1",
-      base_model_id: "Qwen/Qwen3-0.6B",
-      base_model_revision: "a".repeat(40),
-      config_size: 200,
-      weights_size: 500,
-    },
-  },
-  "POST /api/v1/workspaces/:workspace_id/training-runs": {
-    body: { task_id: "0198ae70-0e61-7a51-9d5c-2f4b5e6a7b8c" },
-  },
   "POST /api/v1/admin/impersonations": {
     body: { user_id: "0198ae50-94d8-7d4d-a8be-9f9b44b8c774" },
   },

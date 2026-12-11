@@ -1,7 +1,6 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  DEFAULT_EVALUATION_JUDGE,
   MODEL_CATALOG,
   UsageEventSchema,
   type UsageEvent,
@@ -160,9 +159,7 @@ describe("training billing", () => {
       const price = (sku: string) =>
         list.items.find((item) => item.sku === sku)?.priceNanoUsdPerMillion;
 
-      expect(price(`inference:${DEFAULT_EVALUATION_JUDGE}`)).toBeGreaterThan(
-        0n,
-      );
+      expect(price("inference:openai/gpt-6.1-sol")).toBeGreaterThan(0n);
       expect(price("inference:anthropic/claude-sonnet-5-5")).toBe(
         6_000_000_000n,
       );

@@ -32,24 +32,6 @@ describe("API environment", () => {
     });
   });
 
-  it("closes old-stack uploads unless explicitly reopened", () => {
-    expect(parseApiEnvironment(baseEnvironment)).toMatchObject({
-      MODEL_UPLOADS_CLOSED: true,
-    });
-    expect(
-      parseApiEnvironment({ ...baseEnvironment, MODEL_UPLOADS_CLOSED: "" }),
-    ).toMatchObject({ MODEL_UPLOADS_CLOSED: true });
-    expect(
-      parseApiEnvironment({
-        ...baseEnvironment,
-        MODEL_UPLOADS_CLOSED: "false",
-      }),
-    ).toMatchObject({ MODEL_UPLOADS_CLOSED: false });
-    expect(() =>
-      parseApiEnvironment({ ...baseEnvironment, MODEL_UPLOADS_CLOSED: "1" }),
-    ).toThrow();
-  });
-
   it("binds local private control independently of the public listener", () => {
     expect(
       parseApiEnvironment({

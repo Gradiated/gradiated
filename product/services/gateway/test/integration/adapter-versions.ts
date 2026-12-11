@@ -41,7 +41,6 @@ export const version = async (
   baseRevision = instance.release.model_revision,
 ) => {
   const id = crypto.randomUUID();
-  const run = crypto.randomUUID();
   const sha256 = "a".repeat(64);
   await instance.database.query(
     "insert into tasks (id, organization_id, workspace_id, name, base_model_id) values ($1, $2, $3, $4, $5) on conflict (id) do nothing",
@@ -54,21 +53,16 @@ export const version = async (
     ],
   );
   await instance.database.query(
-    "insert into training_runs (id, task_id, trigger, stage, base_model_id, input_cutoff, finished_at) values ($1, $2, 'manual', 'succeeded', $3, now(), now())",
-    [run, task, instance.model],
-  );
-  await instance.database.query(
-    "insert into task_versions (id, workspace_id, task_id, training_run_id, name, base_model_id, adapter, status) values ($1, $2, $3, $4, $5, $6, $7, 'available')",
+    "insert into task_versions (id, workspace_id, task_id, name, base_model_id, adapter, status) values ($1, $2, $3, $4, $5, $6, 'available')",
     [
       id,
       instance.workspace,
       task,
-      run,
       `version-${id}`,
       instance.model,
       JSON.stringify({
         format: "peft_lora",
-        artifact_uri: `s3://synthetic/runs/${run}/adapter.tar.gz`,
+        artifact_uri: `s3://synthetic/versions/${id}/adapter.tar.gz`,
         sha256,
         size_bytes: 10,
         rank: 2,

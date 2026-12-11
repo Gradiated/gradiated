@@ -134,7 +134,6 @@ describe("adapter qualification on promotion", () => {
         id: versionId,
         workspaceId: owner.workspaceId,
         taskId: task!.id,
-        trainingRunId: null,
         name: "v1",
         baseModelId,
         status: "unavailable",

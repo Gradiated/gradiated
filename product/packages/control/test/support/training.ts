@@ -35,8 +35,6 @@ export const seedTrainingTask = async (
       name: "triage",
       baseModelId: model.id,
       comparisonModelId: "openai/gpt-5",
-      judgeModelId: "openai/gpt-5",
-      trainingSchedule: "0 3 * * 1",
     })
     .returning();
   const input = {
@@ -45,7 +43,6 @@ export const seedTrainingTask = async (
     name: task!.name,
     baseModelId: model.id,
     comparisonModelId: "openai/gpt-5",
-    judgeModelId: "openai/gpt-5",
     inputCutoff: "2026-09-30T12:00:00.000Z",
     trigger: "manual" as const,
     requestedBy: member.userId,

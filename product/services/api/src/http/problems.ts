@@ -1,9 +1,7 @@
 import type { Problem } from "@gradiated/contracts";
 import {
   ControlServiceError,
-  ModelUploadsClosedError,
   PublishError,
-  TrainingRunsDisabledError,
   WorkspaceIntegrationError,
   type PublishErrorCode,
 } from "@gradiated/control";
@@ -260,22 +258,6 @@ const billingProblem = (error: BillingPaymentsError): ApiProblem => {
 
 export const toApiProblem = (error: unknown): ApiProblem | undefined => {
   if (error instanceof ApiProblem) return error;
-  if (error instanceof TrainingRunsDisabledError)
-    return new ApiProblem({
-      type: problemType("training-moved-to-grad"),
-      title: "Training moved to grad",
-      status: 410,
-      code: error.code,
-      detail: error.message,
-    });
-  if (error instanceof ModelUploadsClosedError)
-    return new ApiProblem({
-      type: problemType("use-grad-artifacts-upload"),
-      title: "Model uploads moved to grad",
-      status: 410,
-      code: error.code,
-      detail: error.message,
-    });
   if (error instanceof PublishError)
     return new ApiProblem({
       type: problemType(error.code.replaceAll("_", "-")),

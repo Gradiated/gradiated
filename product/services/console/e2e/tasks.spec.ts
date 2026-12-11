@@ -31,11 +31,7 @@ test("task discovery distinguishes errors from an empty workspace and can retry"
 test("the task list does not request per-task histories", async ({ page }) => {
   let historyRequests = 0;
   page.on("request", (request) => {
-    if (
-      /\/(training-runs|tasks\/[^/]+\/versions)$/.test(
-        new URL(request.url()).pathname,
-      )
-    )
+    if (/\/tasks\/[^/]+\/versions$/.test(new URL(request.url()).pathname))
       historyRequests++;
   });
   await page.route(apiPathEndsWith("/tasks"), (route) =>

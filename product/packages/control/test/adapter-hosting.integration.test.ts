@@ -6,7 +6,6 @@ import {
   organizations,
   tasks,
   taskVersions,
-  trainingRuns,
   workspaces,
 } from "../src/db/schema/index.js";
 import { createAdapterHostingService } from "../src/training/hosting.js";
@@ -37,29 +36,19 @@ describe("private adapter hosting", () => {
         name: "triage",
       })
       .returning();
-    const runId = uuidv7();
-    await db.database.insert(trainingRuns).values({
-      id: runId,
-      taskId: task!.id,
-      trigger: "manual",
-      stage: "succeeded",
-      baseModelId,
-      inputCutoff: new Date(),
-      finishedAt: new Date(),
-    });
+    const versionId = uuidv7();
     const [version] = await db.database
       .insert(taskVersions)
       .values({
-        id: uuidv7(),
+        id: versionId,
         workspaceId: owner.workspaceId,
         taskId: task!.id,
-        trainingRunId: runId,
         name: "triage-v1",
         baseModelId,
         status,
         adapter: {
           format: "peft_lora",
-          artifact_uri: `s3://bucket/runs/${runId}/adapter.tar.gz`,
+          artifact_uri: `s3://bucket/cartridges/${versionId}/adapter.tar.gz`,
           sha256,
           size_bytes: 1024,
           rank: 2,
@@ -95,7 +84,7 @@ describe("private adapter hosting", () => {
     expect(result.download.url).toContain("signature=test");
     expect(sign).toHaveBeenCalledWith(
       version.adapter.artifact_uri,
-      version.trainingRunId,
+      version.id,
       1024,
       sha256,
       version.workspaceId,
@@ -227,7 +216,6 @@ describe("private adapter hosting", () => {
       .where(eq(tasks.id, selected.task.id));
     const legacy = Array.from({ length: 4096 }, (_, index) => ({
       task: uuidv7(),
-      run: uuidv7(),
       version: uuidv7(),
       name: "legacy-" + index,
     }));
@@ -239,23 +227,11 @@ describe("private adapter hosting", () => {
         name: item.name,
       })),
     );
-    await db.database.insert(trainingRuns).values(
-      legacy.map((item) => ({
-        id: item.run,
-        taskId: item.task,
-        trigger: "manual" as const,
-        stage: "succeeded" as const,
-        baseModelId,
-        inputCutoff: new Date(),
-        finishedAt: new Date(),
-      })),
-    );
     await db.database.insert(taskVersions).values(
       legacy.map((item) => ({
         id: item.version,
         taskId: item.task,
         workspaceId: selected.owner.workspaceId,
-        trainingRunId: item.run,
         name: item.name,
         baseModelId,
         status: "available" as const,

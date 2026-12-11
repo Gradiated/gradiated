@@ -5,9 +5,9 @@ export const deleteArchivedTasks = async (database: ControlDatabase) => {
   const store = createTrainingStore(database);
   const errors: unknown[] = [];
 
-  for (const taskId of await store.archivedTasksWithoutRuns(100)) {
+  for (const taskId of await store.archivedTasks(100)) {
     try {
-      await store.deleteTaskWithoutRuns(taskId);
+      await store.deleteTask(taskId);
     } catch (error) {
       errors.push(error);
     }

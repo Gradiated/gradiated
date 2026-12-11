@@ -6,15 +6,6 @@ import { OrganizationRoleSchema } from "./me.js";
 import { isEvaluationModelId } from "./model-catalog.js";
 import { SystemOneQuestionSchema } from "./systemone.js";
 
-export * from "./training-stages.js";
-
-export const EvaluationJudgeSchema = ModelIdSchema.refine(
-  isEvaluationModelId,
-  "Choose a supported evaluation model.",
-).openapi("EvaluationJudge");
-export type EvaluationJudge = z.infer<typeof EvaluationJudgeSchema>;
-
-export const TRAINING_TRIGGERS = ["automation", "manual"] as const;
 export const TASK_VERSION_STATUSES = ["available", "unavailable"] as const;
 
 const Sha256Schema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -341,7 +332,6 @@ export const TaskVersionSchema = z
     id: UuidSchema,
     name: z.string(),
     task: z.string(),
-    training_run_id: UuidSchema.nullable(),
     base_model_id: ModelIdSchema,
     adapter: TaskVersionAdapterSchema,
     status: z
@@ -485,58 +475,6 @@ export const AdapterDownloadSchema = z
   .openapi("AdapterDownload");
 export const MAX_UPLOADED_ADAPTER_RANK = 32;
 export const MAX_ADAPTER_BYTES = 512 * 1024 * 1024;
-export const MAX_CARTRIDGE_BYTES = 4 * 1024 * 1024 * 1024;
-const UploadTargetFields = {
-  task: ModelNameSegmentSchema,
-  create_task: z.boolean().default(false),
-  name: z
-    .string()
-    .trim()
-    .min(1)
-    .max(MAX_MODEL_NAME_SEGMENT_LENGTH)
-    .regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/),
-  base_model_id: ModelIdSchema,
-};
-export const LoraModelUploadSchema = z.strictObject({
-  format: z.literal("peft_lora").optional(),
-  ...UploadTargetFields,
-  base_model_revision: z
-    .string()
-    .regex(/^[0-9a-f]{40}$/)
-    .optional()
-    .describe(
-      "Legacy hint; the uploaded config determines declared training provenance.",
-    ),
-  config_size: z.number().int().min(2).max(65536),
-  weights_size: z.number().int().positive().max(MAX_ADAPTER_BYTES),
-});
-const CartridgeUploadSchema = z.strictObject({
-  format: z.literal("cartridge"),
-  ...UploadTargetFields,
-  cartridge_size: z
-    .number()
-    .int()
-    .positive()
-    .max(MAX_CARTRIDGE_BYTES)
-    .describe(`Size of ${CARTRIDGE_FILE} in bytes.`),
-});
-export const CreateModelUploadSchema = z
-  .union([CartridgeUploadSchema, LoraModelUploadSchema])
-  .openapi("CreateModelUpload");
-export const ModelUploadSchema = z
-  .object({
-    id: UuidSchema,
-    config_url: z.url().optional().describe("LoRA uploads only."),
-    weights_url: z.url().optional().describe("LoRA uploads only."),
-    cartridge_url: z.url().optional().describe("Cartridge uploads only."),
-    expires_at: TimestampSchema,
-  })
-  .openapi("ModelUpload");
-export const ModelUploadPathSchema = WorkspacePathSchema.extend({
-  upload_id: UuidSchema,
-});
-export type CreateModelUpload = z.infer<typeof CreateModelUploadSchema>;
-export type CreateModelUploadInput = z.input<typeof CreateModelUploadSchema>;
 
 export const MAX_VERSION_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_VERSION_FILE_CONTENT_BYTES = 2 * 1024 * 1024;

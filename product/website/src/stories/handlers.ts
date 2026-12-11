@@ -372,7 +372,6 @@ export const signedInDocsHandlers = [
           is_default: true,
           trace_capture_enabled: true,
           trace_retention_days: 90,
-          default_judge_model: "glm-5-3",
           archived_at: null,
           created_at: TIMESTAMP,
           updated_at: TIMESTAMP,

@@ -22,7 +22,6 @@ export const VersionRecordSchema = z.object({
   id: TaskVersionSchema.shape.id,
   workspaceId: UuidSchema,
   taskId: UuidSchema,
-  trainingRunId: TaskVersionSchema.shape.training_run_id,
   name: TaskVersionSchema.shape.name,
   baseModelId: TaskVersionSchema.shape.base_model_id,
   adapter: TaskVersionSchema.shape.adapter,

@@ -20,7 +20,6 @@ const version = {
   task: task.name,
   name: "support-triage-v1",
   base_model_id: task.base_model_id,
-  training_run_id: null,
   adapter: {
     format: "peft_lora",
     artifact_uri: "s3://storybook/runs/adapter.tar.gz",

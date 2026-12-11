@@ -12,7 +12,6 @@ const task = {
 const version = {
   id: "0198ae50-94d8-7d4d-a8be-9f9b44b8c775",
   name: "2026-11-26-1",
-  trainingRunId: null,
   baseModelId: "Qwen/Qwen3-0.6B",
   adapter: {
     format: "peft_lora",

@@ -1,4 +1,4 @@
--- The old product training stack is retired (docs/TRAINING_STACK_RETIREMENT.md).
+-- The old product training stack is retired (Gradiated/gradiated#94).
 -- The run foreign keys cascade, so they go before the tables they point at.
 ALTER TABLE "task_versions" DROP CONSTRAINT "task_versions_run_task_fk";--> statement-breakpoint
 ALTER TABLE "task_versions" DROP CONSTRAINT "task_versions_training_run_id_training_runs_id_fk";--> statement-breakpoint

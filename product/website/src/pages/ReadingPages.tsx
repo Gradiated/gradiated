@@ -2,6 +2,7 @@ import type { ComponentType, ReactElement } from "react";
 import {
   Band,
   Footer,
+  JourneyHero,
   Module,
   Nav,
   Reading,
@@ -13,6 +14,10 @@ import {
   DocsCodeBlock,
   DocsInlineCode,
 } from "../components/docs/DocsCodeBlock";
+import {
+  JOURNEY_ART,
+  JourneyIllustration,
+} from "../components/sand-library/journey-art";
 import { displayDate, storyAt } from "../library-stories";
 import "../styles/index.css";
 
@@ -28,11 +33,36 @@ export const ArticleReadingPage = ({
   const Content = articleContent[`../${article.file}`]?.default;
   if (!Content) throw new Error(`Missing article component: ${article.file}`);
 
+  const head = {
+    author: article.author,
+    authorHref: authorOf(article)?.path,
+    authorTitle:
+      article.authorTitle ??
+      // "Technical Staff – Hardware" is "Technical Staff" in a byline.
+      authorOf(article)?.role.split(/\s+[–—-]\s+/)[0],
+    byline:
+      article.status === "draft" ? undefined : displayDate(article.publishedAt),
+    bylineDateTime:
+      article.status === "draft" ? undefined : article.publishedAt,
+    lede: article.description,
+    readingMinutes: article.readingMinutes,
+    title: article.title,
+  };
+
   if (article.layout === "journey") {
     return (
       <Substrate>
         <Nav />
-        <Content article={article} />
+        <Content
+          article={article}
+          hero={
+            <JourneyHero
+              {...head}
+              art={JOURNEY_ART[article.path]?.tall}
+              illustration={<JourneyIllustration path={article.path} />}
+            />
+          }
+        />
         <Band>
           <Footer index={1} />
         </Band>
@@ -46,30 +76,13 @@ export const ArticleReadingPage = ({
       <Band>
         <Module className="gr-module--top" index={0}>
           <Reading
-            readingMinutes={article.readingMinutes}
-            author={article.author}
-            authorHref={authorOf(article)?.path}
-            authorTitle={
-              article.authorTitle ??
-              // "Technical Staff – Hardware" is "Technical Staff" in a byline.
-              authorOf(article)?.role.split(/\s+[–—-]\s+/)[0]
-            }
-            byline={
-              article.status === "draft"
-                ? undefined
-                : displayDate(article.publishedAt)
-            }
-            bylineDateTime={
-              article.status === "draft" ? undefined : article.publishedAt
-            }
+            {...head}
             art={storyAt(article.path)?.art?.tall}
             cover={storyAt(article.path)?.cover}
             id={article.path.split("/").filter(Boolean).pop()}
-            lede={article.description}
             links={article.links}
             note={article.note}
             tags={[article.category === "hardware" ? "Hardware" : "Notes"]}
-            title={article.title}
           >
             <Content
               components={{ code: DocsInlineCode, pre: DocsCodeBlock }}

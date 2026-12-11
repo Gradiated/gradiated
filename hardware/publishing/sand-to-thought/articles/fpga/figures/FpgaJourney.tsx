@@ -1,9 +1,9 @@
 import { ArticleOpening } from "../../../shared/ArticleOpening";
 import { memo, useRef } from "react";
+import type { ReactNode } from "react";
 import { SectionFab } from "../../../../../../product/website/src/components/design";
 import { InferenceProfile } from "../../../shared/figures/InferenceProfile";
 import { useRailDocNav } from "../../../../../../product/website/src/components/design/RailShell";
-import { ChipLayersArtwork } from "../../../../../../product/website/src/components/sand-library/ChipLayersArtwork";
 import testSetupPhoto from "../assets/kv260-test-setup.jpg";
 import {
   bibliography,
@@ -273,7 +273,7 @@ const scrollScenes = scenes.filter(
   (scene) => !closingSceneKeys.some((key) => key === scene.key),
 );
 
-export const FpgaJourney = ({ author, readingMinutes }: { author: string; readingMinutes?: number }) => {
+export const FpgaJourney = ({ hero }: { hero?: ReactNode }) => {
   const host = useRef<HTMLElement>(null);
   const { active, zoom } = useActiveScene(host, scrollScenes.length, experimentAnchors);
   const scene = scrollScenes[active];
@@ -303,15 +303,9 @@ export const FpgaJourney = ({ author, readingMinutes }: { author: string; readin
           ))}
         </SectionFab>
         <div className="fpga-main">
-          <a
-            className="fpga-cover"
-            href="#fpga-reconfigure"
-            aria-label="Begin the FPGA guide"
-          >
-            <ChipLayersArtwork variant="fpga" />
-          </a>
+          {hero}
           <header className="fpga-introduction">
-            <ArticleOpening html={introduction} author={author} readingMinutes={readingMinutes} />
+            <ArticleOpening html={introduction} />
           </header>
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />

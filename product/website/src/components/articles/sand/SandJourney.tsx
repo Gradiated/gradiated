@@ -1,9 +1,8 @@
 import { memo, useMemo, useRef } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
-import { SandCircuitArtwork } from "../../design/SandCircuitArtwork";
 import article, {
   contents,
 } from "../../../../content/articles/sand/script.md?sand-article";
@@ -30,13 +29,7 @@ const chapters = [
   ...contents,
 ];
 
-export const SandJourney = ({
-  author,
-  readingMinutes,
-}: {
-  author: string;
-  readingMinutes?: number;
-}): ReactElement => {
+export const SandJourney = ({ hero }: { hero?: ReactNode }): ReactElement => {
   const hostRef = useRef<HTMLElement>(null);
   const subsections = useSandSubsections(hostRef, chapters);
   const headings = useMemo(
@@ -103,19 +96,8 @@ export const SandJourney = ({
           ))}
         </SectionFab>
         <div className="sand-main">
-          <figure
-            aria-label="Sand grains form a dune, then gather into a neural network on hover or keyboard focus. Each layer’s sand rearranges in turn."
-            className="sand-cover"
-            tabIndex={0}
-          >
-            <SandCircuitArtwork />
-          </figure>
-          <ArticleOpening
-            readingMinutes={readingMinutes}
-            className="sand-intro"
-            html={introduction}
-            author={author}
-          />
+          {hero}
+          <ArticleOpening className="sand-intro" html={introduction} />
           <div className="post">
             <div className="stage-col">
               <SandStage />

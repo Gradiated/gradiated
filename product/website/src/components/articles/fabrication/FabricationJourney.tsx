@@ -11,7 +11,6 @@ import type { CSSProperties, ReactNode } from "react";
 import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
-import { ChipLayersArtwork } from "../../sand-library/ChipLayersArtwork";
 import { siliconColours } from "./materials";
 import { CleanRoom, WholeWafer } from "./FabricationLab";
 import { PatterningModel, patterningCamera } from "./PatterningModel";
@@ -93,13 +92,7 @@ const initialPresentation: Presentation = {
   wiringOverview: 0,
 };
 
-export const FabricationJourney = ({
-  author,
-  readingMinutes,
-}: {
-  author?: string;
-  readingMinutes?: number;
-}) => {
+export const FabricationJourney = ({ hero }: { hero?: ReactNode }) => {
   const host = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
@@ -485,19 +478,9 @@ export const FabricationJourney = ({
           ))}
         </SectionFab>
         <div className="fab-main">
-          <a
-            className="fab-cover"
-            href="#fab-introduction"
-            aria-label="Begin How do we print a transistor onto silicon?"
-          >
-            <ChipLayersArtwork />
-          </a>
+          {hero}
           <header className="fab-introduction" id="fab-introduction">
-            <ArticleOpening
-              readingMinutes={readingMinutes}
-              html={introduction}
-              author={author}
-            />
+            <ArticleOpening html={introduction} />
           </header>
 
           <div className="fab-body">

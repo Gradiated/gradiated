@@ -6596,3 +6596,15 @@ a.gr-read-author-name:focus-visible {
     );
   }
 }
+
+/* -- a journey's opening ----------------------------------------------------
+   The article hero, then a rule before the journey's own flow. */
+.gr-journey-hero .gr-read-author-name {
+  color: var(--color-text);
+}
+
+.gr-journey-rule {
+  margin: calc(3 * var(--u)) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-rule);
+}

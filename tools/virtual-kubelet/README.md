@@ -494,6 +494,35 @@ previous, one unused verified bundle, and code referenced by live task/proxy
 workers are retained. This last exception preserves workers across successive
 agent updates.
 
+### Clearing a bundle marked failed by an unclean exit
+
+An unclean launcher exit, such as a container or host restart, marks the bundle
+that was running as `failed` in `/var/lib/gradiated-kubelet/host/status.json`,
+even one that had run for weeks. The host falls back to the previous bundle, or
+to the base's `recovery/` agent when there is none. The operator then fails the
+host's rollout at Verify with "The host rejected or rolled back bundle …", and
+`GpuHostUpdateFailed` holds the fleet. A new retry annotation alone fails again
+within seconds: the launcher drops any `pending` request for the digest it holds
+as `failed`, and it keeps that state in memory, so editing `status.json` while
+it runs changes nothing.
+
+It is this case, not a bad bundle, when `status.json` has `failed` set to the
+pinned `hostBundle.sha256` with the error "Unclean launcher exit, interrupted
+trial or invalid host bundle", and `gradiated_gpu_host_bundle_info` shows the
+host running that digest before the restart. The fix changes processes inside
+the provider pod, not the pod, so model workers and the reservation are
+untouched. Over Tailscale SSH on the host:
+
+1. `kill -STOP` the `gradiated-host` process, so it can't restart the launcher.
+2. `kill -TERM` the launcher (`supervise.py`) and wait for it to exit. TERM is a
+   clean shutdown, so its next start doesn't roll back again. The agent exits
+   with it; model workers keep running.
+3. Set `"failed": ""` in `status.json`.
+4. `kill -CONT` the `gradiated-host` process. It restarts the launcher within a
+   few seconds.
+5. Set `fleet.gradiated.com/retry` on the host in the infra repo's `hosts.yaml`
+   to a new value, so the operator sends the pinned bundle again.
+
 ### Rolling hosts onto the pins
 
 The `gpu-fleet` operator (`product/services/gpu-fleet`) moves hosts onto the pins

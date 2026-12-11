@@ -52,7 +52,7 @@ const envSchema = z.object({
   GRAD_MODELS_MIRROR: z.string().optional(),
   HF_TOKEN_FILE: z.string().optional(),
   STANDING_WORKERS: z.coerce.number().int().min(0).default(1),
-  MAX_BURST_WORKERS: z.coerce.number().int().min(0).max(200).default(100),
+  MAX_BURST_WORKERS: z.coerce.number().int().min(0).max(1000).default(512),
   MAX_LAUNCHES_PER_TICK: z.coerce.number().int().min(1).max(32).default(8),
   NEBIUS_REGIONS: csv("us-central1,eu-west1,eu-north1"),
   NEBIUS_PLATFORM: z.string().min(1).default("gpu-h200-sxm"),

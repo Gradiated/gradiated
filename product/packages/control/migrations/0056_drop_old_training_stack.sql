@@ -1,5 +1,12 @@
 -- The old product training stack is retired (Gradiated/gradiated#94).
--- The run foreign keys cascade, so they go before the tables they point at.
+-- Every Version from an old-stack run was deleted first; refuse to run otherwise.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM "task_versions" WHERE "training_run_id" IS NOT NULL) THEN
+    RAISE EXCEPTION 'task_versions still reference training_runs';
+  END IF;
+END $$;--> statement-breakpoint
+-- The foreign keys to training_runs go first, so the plain DROP TABLE succeeds.
 ALTER TABLE "task_versions" DROP CONSTRAINT "task_versions_run_task_fk";--> statement-breakpoint
 ALTER TABLE "task_versions" DROP CONSTRAINT "task_versions_training_run_id_training_runs_id_fk";--> statement-breakpoint
 ALTER TABLE "task_versions" DROP CONSTRAINT "task_versions_training_run_id_unique";--> statement-breakpoint

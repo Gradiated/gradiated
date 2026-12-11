@@ -49,8 +49,10 @@ def main() -> None:
     ap.add_argument("--convs", type=int, default=3)
     ap.add_argument("--models", default=DEFAULT_MODELS, help="name=weights,... with base, artifact:NAME@VER or checkpoint:ID")
     ap.add_argument("--max-cost", type=float, default=3.0)
+    ap.add_argument("--temps", default="", help="name=temperature;... (default 0 = greedy), e.g. stream_t1=1.0")
     args = ap.parse_args()
     models = dict(m.split("=", 1) for m in args.models.split(","))
+    temps = {n: 0.0 for n in models} | {k: float(v) for k, v in (x.split("=", 1) for x in args.temps.split(";") if "=" in x)}
     convs = pick(load(Path(args.dataset) / "eval.jsonl"), args.convs)
     prompts = [(ci, k) for ci, c in enumerate(convs) for k in calls(c)]
     print(f"{len(convs)} sequences, {len(prompts)} calls: {collections.Counter(c['turns'][k]['label'] for ci, c in enumerate(convs) for k in calls(c))}", flush=True)
@@ -59,12 +61,12 @@ def main() -> None:
     with client.trainers.open_sampler(model="qwen/qwen3.5-4b", max_cost_usd=args.max_cost, name="posthog-env-sim-replay") as sampler:
         sampler.wait_ready(timeout_s=3600)
         futs = {name: sampler.sample([{"messages": convs[ci]["messages"][: 2 + 2 * k]} for ci, k in prompts],
-                                     max_tokens=1024, temperature=0.0, thinking="off", weights=w)
+                                     max_tokens=1024, temperature=temps[name], seed=7, thinking="off", weights=w)
                 for name, w in models.items()}
         for name, fut in futs.items():
             mocks[name] = [(r.samples[0].text, r.samples[0].finish_reason) for r in fut.result().results]
         usage = dict(sampler.usage())
-    out = {"usage": usage, "models": models, "traces": []}
+    out = {"usage": usage, "models": models, "temperatures": temps, "traces": []}
     for ci, c in enumerate(convs):
         turns = []
         for j, (cj, k) in enumerate(prompts):

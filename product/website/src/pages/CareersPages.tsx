@@ -40,7 +40,7 @@ const locationOf = (job: Job): string =>
     ? `Remote, ${job.location}`
     : job.location;
 
-const TITLE = ["Come build models", "that beat the frontier"];
+const TITLE = ["Come beat", "the frontier"];
 
 const COLLAGE: CollageLayer[] = [
   {
@@ -502,10 +502,9 @@ export const CareersIndexPage = (): ReactElement => (
           ))}
         </h1>
         <p className="gr-body gr-muted">
-          Gradiated is a small research and engineering team helping companies
-          turn their production traces into open models that beat frontier
-          models on their own work, and running those models well at every
-          layer, from post-training to inference, chips, and the data center.
+          Gradiated is a small research and engineering team turning production
+          traces into open models that beat frontier models on real work, from
+          post-training down to silicon.
         </p>
         <div className="gr-page-hero-actions">
           <a className="gr-button gr-button--main" href="#open-roles">

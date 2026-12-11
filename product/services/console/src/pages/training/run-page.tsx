@@ -13,10 +13,6 @@ import { useId, useMemo, useState, type ReactNode } from "react";
 
 import { ModelLabel } from "@/components/model-label";
 import { Timestamp } from "@/components/timestamp";
-import {
-  ArtifactCard,
-  isDeployableArtifact,
-} from "@/components/training/artifact-card";
 import { CheckpointsTable } from "@/components/training/checkpoints-table";
 import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { DeployDialog } from "@/components/training/deploy-dialog";
@@ -66,7 +62,12 @@ import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
-import { canResumeRun, isTerminalRun, RECIPE_LABEL } from "@/lib/grad/labels";
+import {
+  canResumeRun,
+  DEPLOYABLE_FORMATS,
+  isTerminalRun,
+  RECIPE_LABEL,
+} from "@/lib/grad/labels";
 import { lossSeries } from "@/lib/grad/run-events";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
@@ -281,7 +282,9 @@ const RunDetail = ({ run }: { run: Run }) => {
                   )}
                   Download
                 </Button>
-                {canDeploy && isDeployableArtifact(artifact.data) ? (
+                {canDeploy &&
+                artifact.data.format &&
+                DEPLOYABLE_FORMATS.has(artifact.data.format) ? (
                   <Button onClick={() => setDialog("deploy")}>
                     <Rocket />
                     Deploy
@@ -412,12 +415,6 @@ const RunDetail = ({ run }: { run: Run }) => {
                   kind={run.recipeKind}
                   report={run.evalReport}
                   checkpointEvals={run.checkpointEvals}
-                />
-                <ArtifactCard
-                  artifact={artifact.data}
-                  loading={Boolean(run.artifactId) && artifact.isPending}
-                  failed={Boolean(run.artifactId) && artifact.isError}
-                  canDeploy={canDeploy}
                 />
                 <CheckpointsTable
                   checkpoints={checkpoints.data ?? []}

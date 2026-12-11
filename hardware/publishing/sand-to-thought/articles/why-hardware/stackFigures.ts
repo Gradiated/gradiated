@@ -1,5 +1,5 @@
 import { drawTaskEquation } from "./mathsWriting";
-import { drawStackOptions, drawStackRivers, modelInlets, originalOptions, overviewColumns } from "./stackOverview";
+import { drawStackOptions, drawStackRivers, modelInlets, originalOptions, overviewColumns, type RiverRouting } from "./stackOverview";
 
 type Canvas = CanvasRenderingContext2D;
 type Point = readonly [number, number];
@@ -662,7 +662,7 @@ export const drawStack = (
   palette: Palette,
   colours: readonly string[],
   mark: HTMLImageElement | undefined,
-  routingTime: number,
+  routing: RiverRouting,
   drawModel: DrawModel,
   drawConnectedModels: DrawConnectedModels,
 ): Model[] => {
@@ -689,7 +689,6 @@ export const drawStack = (
   const revealModels = phase(15.83, 16.11);
   const flow = phase(16.12, 16.86);
   const riverDepth = blend(2, 5, phase(18.01, 18.42));
-  const reroute = phase(19.00, 19.23);
   const pipeOpacity = pipes * (1 - phase(11.13, 11.33));
 
   const margin = Math.max(6, w * 0.035);
@@ -774,7 +773,7 @@ export const drawStack = (
   ctx.textBaseline = "middle";
 
   if (columns) {
-    drawStackRivers(ctx, { x: columns, y, top: modelTop, size: iconSize, depth: riverDepth }, colours, time, flow, reroute, routingTime);
+    drawStackRivers(ctx, { x: columns, y, top: modelTop, size: iconSize, depth: riverDepth }, colours, time, flow, routing);
     drawStackOptions(ctx, columns, y, iconSize, options, palette);
   }
 
@@ -937,7 +936,7 @@ export const drawStack = (
     );
     drawStackCircle(
       ctx, { w, top: split + gap, bottom: Math.min(h - 4, y[4] + h * 0.09), seam: blend(columns[2][0], columns[2][1], 0.5) },
-      phase(18.11, 18.46), 1 - reroute, palette.ink,
+      phase(18.11, 18.46), 1 - routing.amount, palette.ink,
     );
   }
 

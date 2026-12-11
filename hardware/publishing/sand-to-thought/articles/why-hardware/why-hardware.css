@@ -37,6 +37,15 @@
   text-wrap: balance;
 }
 
+.why-hardware-introduction h1 + p {
+  margin: 0.65rem 0 0;
+  font-size: clamp(var(--text-lede), 2.1vw, var(--text-lede-display));
+  font-weight: 500;
+  line-height: var(--leading-lede);
+  color: var(--color-text);
+  text-wrap: balance;
+}
+
 .why-hardware-introduction .why-hardware-byline {
   margin: 0.65rem 0 1.5rem;
   font-size: var(--text-note);
@@ -68,6 +77,30 @@
   display: block;
   width: 100%;
   height: 100%;
+}
+
+.why-hardware-chart-source {
+  position: absolute;
+  inset: 0 6px auto auto;
+  display: flex;
+  align-items: center;
+  min-height: 26px;
+  padding-inline: 2px;
+  color: var(--color-text-muted);
+  font: 500 12px/1.2 var(--font-body);
+  white-space: nowrap;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  opacity: 0;
+}
+
+.why-hardware-chart-source:hover {
+  color: var(--color-text);
+}
+
+.why-hardware-chart-source:focus-visible {
+  outline: 2px solid var(--color-interactive);
+  outline-offset: -2px;
 }
 
 .why-hardware-stage-caption {

@@ -1,5 +1,7 @@
 # Why hardware?
 
+From streamlining to flexibility
+
 <!-- scene: specialization-of-models -->
 
 ## The specialization of models
@@ -12,11 +14,11 @@ A massive frontier model behaves as an umbrella covering vast fields of knowledg
 
 <!-- scene: riemann -->
 
-Recently, a frontier model proved the Riemann hypothesis, a 167-year-old unsolved conjecture about the pattern of prime numbers.[@riemann-clay; @riemann-proof; @riemann-verification] This was arguably the holy grail of mathematics.
+Recently, a frontier model helped prove the Riemann hypothesis, a 167-year-old unsolved conjecture about the pattern of prime numbers.[@riemann-clay; @riemann-proof; @riemann-verification] This was arguably the holy grail of mathematics.
 
 <!-- scene: price-history -->
 
-At the same time, the same level of LLM performance is getting cheaper. Much cheaper. One study found that the price for a model at the same level of intelligence fell about 13× a year from 2023 to 2026. A separate study found a drop of 5–10× a year on its maths and science tests.[@epoch-price; @price-of-progress]
+At the same time, the same level of LLM performance is getting cheaper. Much cheaper. One study found that the price for a model at the same level of intelligence fell about 13× a year from 2023 to 2026, potentially the fastest decline ever for a transformative technology.[@epoch-price] A separate study found a drop of 5–10× a year on its maths and science tests.[@price-of-progress]
 
 <!-- scene: model-size -->
 

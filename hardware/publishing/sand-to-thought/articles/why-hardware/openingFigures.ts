@@ -3,6 +3,7 @@ import zetaTrace from "./zeta-critical-line.json";
 import { drawRocketAssembly } from "./rocketAssembly";
 import { drawStack, mixColour, type ModelShape } from "./stackFigures";
 import { drawSpecialistTasks, specialistCorners } from "./specialistTasks";
+import type { RiverRouting } from "./stackOverview";
 
 type Point = readonly number[];
 type Canvas = CanvasRenderingContext2D;
@@ -374,6 +375,15 @@ const pointAlongYears = (points: readonly Point[], progress: number) => {
   return [year, 10 ** -blend(logPrice(start[1]), logPrice(end[1]), amount)];
 };
 
+const chartHeadingY = (width: number) => width < 340 ? 36 : 13;
+
+const priceTicks = [
+  [1, "Start"],
+  [1e-3, "Thousandth"],
+  [1e-6, "Millionth"],
+  [1e-9, "Billionth"],
+] as const;
+
 const drawPrices = (
   ctx: Canvas,
   w: number,
@@ -383,8 +393,8 @@ const drawPrices = (
   { ink, grid, muted, paper }: Palette,
 ) => {
   const fontSize = Math.max(10, Math.min(15, w / 34));
-  const left = Math.max(47, fontSize * 4);
-  const top = Math.max(29, fontSize * 2.45);
+  const heading = chartHeadingY(w);
+  const top = heading + Math.max(16, fontSize * 1.6);
   const bottom = h - fontSize * 4;
   const yearsShown = 82;
   const sun = pointAlongYears(prices.ai, travel);
@@ -394,11 +404,12 @@ const drawPrices = (
   ctx.font = `500 ${fontSize}px sans-serif`;
   ctx.textBaseline = "middle";
   ctx.fillStyle = ink;
-  ctx.fillText("Relative price · log scale", left, 13);
+  ctx.fillText("Relative price · log scale", 8, heading);
 
+  const left = Math.ceil(Math.max(...priceTicks.map(([, label]) => ctx.measureText(label).width))) + 12;
   const widths = series.map(({ label }) => ctx.measureText(label).width);
   const electricityWidth = ctx.measureText(electricityPrice.label).width;
-  const right = w - 19 - electricityWidth;
+  const right = w - 14 - electricityWidth;
   const x = (year: number) => blend(left, right, year / yearsShown);
   const y = (price: number) => blend(top, bottom, logPrice(price) / 11.3);
 
@@ -408,7 +419,7 @@ const drawPrices = (
   ctx.fillStyle = muted;
   ctx.textAlign = "right";
 
-  for (const [price, label] of [[1, "Start"], [1e-3, "10⁻³"], [1e-6, "10⁻⁶"], [1e-9, "10⁻⁹"]] as const) {
+  for (const [price, label] of priceTicks) {
     drawLine(ctx, left, y(price), right, y(price));
     ctx.fillText(label, left - 8, y(price));
   }
@@ -417,7 +428,8 @@ const drawPrices = (
   drawLine(ctx, left, bottom, right, bottom);
   ctx.textAlign = "center";
 
-  for (const year of [0, 20, 40, 60, 80]) {
+  const years = right - left < 86 ? [0, 40, 80] : [0, 20, 40, 60, 80];
+  for (const year of years) {
     ctx.fillText(String(year), x(year), bottom + fontSize * 1.3);
   }
 
@@ -459,7 +471,7 @@ const drawPrices = (
     return {
       label, width: labelWidth,
       x: blend(rightOfLine, Math.max(8, underLine), tuckUnder),
-      y: y(price) + tuckUnder * (fontSize * 2.15 + 4),
+      y: blend(y(price), Math.min(y(price) + fontSize * 2.15 + 4, y(10 ** -7.5)), tuckUnder),
     };
   }).sort((a, b) => a.y - b.y);
 
@@ -514,9 +526,10 @@ const drawModelSizes = (
   ctx.fillStyle = palette.ink;
   const title = "Smallest models above 60% on MMLU";
   const wrap = ctx.measureText(title).width > w - 16;
-  ctx.fillText(wrap ? "Smallest models" : title, 8, 13);
-  if (wrap) ctx.fillText("Above 60% on MMLU", 8, 13 + font * 1.25);
-  const subtitle = 13 + font * (wrap ? 2.65 : 1.45);
+  const heading = chartHeadingY(w);
+  ctx.fillText(wrap ? "Smallest models" : title, 8, heading);
+  if (wrap) ctx.fillText("Above 60% on MMLU", 8, heading + font * 1.25);
+  const subtitle = heading + font * (wrap ? 2.65 : 1.45);
   ctx.fillStyle = palette.muted;
   ctx.fillText("Parameters · log scale", 8, subtitle);
 
@@ -717,7 +730,7 @@ const drawShards = (
 export const drawOpening = (
   ctx: Canvas, w: number, h: number, time: number, step: number, palette: Palette,
   specialistTime: number | null,
-  routingTime: number,
+  routing: RiverRouting,
   chipMark: HTMLImageElement | undefined,
 ) => {
   const progress = (from: number, to: number) => clamp((step - from) / (to - from));
@@ -790,7 +803,7 @@ export const drawOpening = (
       });
     }
     const stack = stackArrival > 0
-      ? drawStack(ctx, w, h, motionTime, step - 1, palette, shardColours, chipMark, routingTime, (x, y, radius, colour, opacity, shape) => {
+      ? drawStack(ctx, w, h, motionTime, step - 1, palette, shardColours, chipMark, routing, (x, y, radius, colour, opacity, shape) => {
         if (opacity === 0) return;
 
         ctx.save();
@@ -809,4 +822,6 @@ export const drawOpening = (
     drawGlow(ctx, x, y, size, orange);
     drawOrb(ctx, x, y, size, motionTime);
   }
+
+  return [priceHistory, sizeOpacity] as const;
 };

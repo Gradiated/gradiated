@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
 import { drawOpening, specialistReveal } from "./openingFigures";
+import references from "./script.references.json";
 
 export const openingFrames: Readonly<Record<string, { description: string; still: number }>> = {
   "specialization-of-models": {
@@ -93,6 +94,8 @@ const timeline = Object.keys(openingFrames);
 export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | null> }) => {
   const canvas = useRef<HTMLCanvasElement>(null);
   const caption = useRef<HTMLElement>(null);
+  const priceSource = useRef<HTMLAnchorElement>(null);
+  const sizeSource = useRef<HTMLAnchorElement>(null);
 
   useEffect(() => {
     const surface = canvas.current;
@@ -102,6 +105,7 @@ export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | 
 
     if (!surface || !content || !label || !ctx) return;
 
+    const chartSources = [priceSource.current, sizeSource.current];
     const scenes = [...content.querySelectorAll<HTMLElement>("[data-opening-scene]")];
     // A missing prose cue can merge two scenes without shifting the animation that follows.
     const sceneSteps = scenes.map(({ id }) => timeline.indexOf(id));
@@ -124,7 +128,9 @@ export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | 
     let scene = 0;
     let visible = false;
     let specialistStartedAt: number | undefined;
-    let routingStartedAt: number | undefined;
+    let lastRouteFrame: number | undefined;
+    let routingTime = 0;
+    let routingProgress = 0;
     const chipMark = new Image();
 
     const draw = (now: number) => {
@@ -138,14 +144,39 @@ export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | 
         specialistStartedAt ??= now;
       }
       const specialistTime = still ? null : (now - (specialistStartedAt ?? now)) / 1000;
-      if (!still && scenes[scene]?.id === "stack-changing-routes") {
-        routingStartedAt ??= now;
+
+      const changingRoutes = scenes[scene]?.id === "stack-changing-routes";
+      // A hidden tab or a slow frame should not skip part of a route change.
+      const elapsed = visible && lastRouteFrame !== undefined
+        ? Math.max(0, Math.min(0.05, (now - lastRouteFrame) / 1000))
+        : 0;
+      lastRouteFrame = visible && !still ? now : undefined;
+
+      const transition = elapsed / 0.36;
+      if (!still && changingRoutes) {
+        routingTime += elapsed;
+        routingProgress = Math.min(1, routingProgress + transition);
       } else {
-        routingStartedAt = undefined;
+        routingProgress = still ? 0 : Math.max(0, routingProgress - transition);
+        if (routingProgress === 0) routingTime = 0;
       }
-      const routingTime = still ? 2.6 : (now - (routingStartedAt ?? now)) / 1000;
+
+      const routing = {
+        seconds: still ? 2.6 : routingTime,
+        amount: still ? Number(changingRoutes) : routingProgress ** 2 * (3 - 2 * routingProgress),
+      };
       const mark = chipMark.complete && chipMark.naturalWidth > 0 ? chipMark : undefined;
-      drawOpening(ctx, width, height, still ? 0 : now / 1000, step, palette, specialistTime, routingTime, mark);
+      const chartOpacities = drawOpening(
+        ctx, width, height, still ? 0 : now / 1000, step, palette, specialistTime, routing, mark,
+      );
+      chartSources.forEach((link, index) => {
+        if (!link) return;
+
+        const opacity = Math.round(chartOpacities[index] * 1000) / 1000;
+        if (Number(link.style.opacity) !== opacity) link.style.opacity = String(opacity);
+        const inert = opacity < 0.1;
+        if (link.inert !== inert) link.inert = inert;
+      });
 
       if (visible && !still) frame = requestAnimationFrame(draw);
     };
@@ -206,6 +237,7 @@ export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | 
     const intersection = new IntersectionObserver(([entry]) => {
       visible = entry.isIntersecting;
       if (visible) readScroll();
+      else lastRouteFrame = undefined;
     });
     const sizeObserver = new ResizeObserver(resize);
     const themeObserver = new MutationObserver(() => {
@@ -235,6 +267,26 @@ export const OpeningStage = ({ journey }: { journey: RefObject<HTMLDivElement | 
   return (
     <figure className="why-hardware-stage">
       <canvas ref={canvas} aria-hidden="true" />
+      <a
+        ref={priceSource}
+        className="why-hardware-chart-source"
+        href={references["epoch-price"].url}
+        target="_blank"
+        rel="noopener noreferrer"
+        inert
+      >
+        Epoch AI, {references["epoch-price"].year}
+      </a>
+      <a
+        ref={sizeSource}
+        className="why-hardware-chart-source"
+        href={references["stanford-model-size"].url}
+        target="_blank"
+        rel="noopener noreferrer"
+        inert
+      >
+        Stanford AI Index, {references["stanford-model-size"].year}
+      </a>
       <figcaption className="why-hardware-stage-caption" ref={caption}>
         {openingFrames["specialization-of-models"].description}
       </figcaption>

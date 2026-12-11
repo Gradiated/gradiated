@@ -1,6 +1,7 @@
 type Canvas = CanvasRenderingContext2D;
 type Point = readonly [number, number];
 type Palette = { ink: string; muted: string; grid: string; paper: string };
+export type RiverRouting = { seconds: number; amount: number };
 
 const columns = [
   [0.135, 0.377, 0.626, 0.865],
@@ -301,16 +302,21 @@ const drawRiverPulses = (
   if (opacity === 0) return;
 
   const spacing = 0.91;
-  const first = position - Math.floor(position / spacing) * spacing - 0.18;
+  const length = 0.19;
+  const first = position - Math.floor(position / spacing) * spacing - 0.23;
   ctx.lineWidth = Math.max(1, size * 0.052);
-  ctx.globalAlpha = opacity * 0.7;
-  ctx.strokeStyle = "#fff5ed";
 
   for (let pulse = first; pulse < end; pulse += spacing) {
     const from = Math.max(0, pulse);
-    const to = Math.min(end, pulse + 0.14);
+    const to = Math.min(end, pulse + length);
     if (to <= from) continue;
 
+    const light = ctx.createLinearGradient(...riverPoint(points, from), ...riverPoint(points, to));
+    light.addColorStop(0, "#fff5ed00");
+    light.addColorStop(0.5, "#fff5ed");
+    light.addColorStop(1, "#fff5ed00");
+    ctx.strokeStyle = light;
+    ctx.globalAlpha = opacity * 0.58 * (to - from) / length;
     traceRiver(ctx, points, from, to);
     ctx.stroke();
   }
@@ -319,18 +325,15 @@ const drawRiverPulses = (
 export const drawStackRivers = (
   ctx: Canvas,
   { x, y, top, size, depth }: { x: number[][]; y: readonly number[]; top: number; size: number; depth: number },
-  colours: readonly string[], time: number, flow: number, reroute: number, routingTime: number,
+  colours: readonly string[], time: number, flow: number, routing: RiverRouting,
 ) => {
   if (flow === 0) return;
 
-  const duration = 3.2;
-  ctx.save();
-  ctx.lineCap = "round";
-  for (const [index, route] of routes.entries()) {
+  const duration = 4;
+  const moveSeconds = 1.7;
+  const rivers = routes.map((route, index) => {
     const end = Math.min(depth, Math.max(0, flow * (depth + 0.32) - index * 0.095));
-    if (end === 0) continue;
-
-    const elapsed = Math.max(0, routingTime - index * 0.20);
+    const elapsed = Math.max(0, routing.seconds - index * 0.20);
     const current = Math.floor(elapsed / duration) % routeLayouts.length;
     const next = (current + 1) % routeLayouts.length;
     const currentRoute = routeLayouts[current][index];
@@ -340,15 +343,20 @@ export const drawStackRivers = (
     const inlet: Point = [x[0][route[0]], top];
     const points: Point[] = [inlet, ...route.map((column, row): Point => {
       const delay = (route.length - 1 - row) * 0.065;
-      const progress = Math.max(0, Math.min(1, (travel - delay) / 1.05));
+      const progress = Math.max(0, Math.min(1, (travel - delay) / moveSeconds));
       const eased = progress * progress * (3 - 2 * progress);
       const from = x[row][currentRoute[row]];
       const to = x[row][nextRoute[row]];
       const position = from + (to - from) * eased;
       const original = x[row][column];
-      return [original + (position - original) * reroute + offset, y[row]];
+      return [original + (position - original) * routing.amount + offset, y[row]];
     })];
+    return { index, points, end };
+  }).filter(({ end }) => end > 0);
 
+  ctx.save();
+  ctx.lineCap = "round";
+  for (const { index, points, end } of rivers) {
     traceRiver(ctx, points, 0, end);
     ctx.strokeStyle = colours[index];
     ctx.lineWidth = Math.max(4, size * 0.31);
@@ -357,9 +365,12 @@ export const drawStackRivers = (
     ctx.lineWidth = Math.max(1.8, size * 0.105);
     ctx.globalAlpha = 0.77;
     ctx.stroke();
+  }
 
-    drawRiverPulses(ctx, points, end, size, time * 0.61 + index * 0.22, 1 - reroute);
-    drawRiverPulses(ctx, points, end, size, -time * 0.61 + index * 0.22, reroute);
+  for (const { index, points, end } of rivers) {
+    const offset = index * 0.22;
+    drawRiverPulses(ctx, points, end, size, time * 0.61 + offset, 1 - routing.amount);
+    drawRiverPulses(ctx, points, end, size, -routing.seconds * 0.75 + offset, routing.amount);
   }
   ctx.restore();
 };

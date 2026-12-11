@@ -961,6 +961,22 @@
   text-wrap: balance;
 }
 
+/* Phrases stay whole when they fit and wrap inside when they don't; the
+   size follows the header's width (cqi), so on phones each fits a line. */
+.gr-roadmap-head {
+  container-type: inline-size;
+}
+
+.gr-root .gr-roadmap-title {
+  font-size: min(clamp(2.25rem, 3.25vw, 3.5rem), max(1.5rem, 11.5cqi));
+  overflow-wrap: anywhere;
+}
+
+.gr-roadmap-title > span {
+  display: inline-block;
+  max-width: 100%;
+}
+
 .gr-roadmap {
   display: grid;
   gap: var(--u);

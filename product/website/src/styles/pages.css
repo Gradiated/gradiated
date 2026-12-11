@@ -5778,6 +5778,7 @@ a.gr-read-author-name:focus-visible {
 
 .gr-news-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
   gap: var(--u);

@@ -1701,10 +1701,12 @@ export const createRollouts = (deps: RolloutDependencies) => {
           (now().getTime() - Date.parse(rollout.stepStartedAt)) / 1000,
         );
       }
-      metrics.rolloutFailed.set(
-        { instance_id: id },
-        holding(host, pins) ? 1 : 0,
-      );
+      // Says the fleet is held, which an elastic host's failure never does.
+      if (!isElastic(host))
+        metrics.rolloutFailed.set(
+          { instance_id: id },
+          holding(host, pins) ? 1 : 0,
+        );
       metrics.rolloutBlocked.set(
         { instance_id: id },
         blocked?.host === host ? 1 : 0,
@@ -1712,13 +1714,15 @@ export const createRollouts = (deps: RolloutDependencies) => {
       const plan = plans.get(id);
       if (plan?.action === "start")
         metrics.planned.set({ instance_id: id, kind: plan.kind }, 1);
-      // A host never seen reports 0, so its stale-telemetry alert still fires.
-      metrics.lastSeen.set(
-        { instance_id: id },
-        observation.reachable
-          ? now().getTime() / 1000
-          : (Date.parse(host.status?.observed?.lastSeen ?? "") || 0) / 1000,
-      );
+      // A host never seen reports 0, so its stale-telemetry alert still fires,
+      // unless it is elastic: the serving autoscaler deletes it.
+      if (!isElastic(host) || host.status?.observed?.lastSeen)
+        metrics.lastSeen.set(
+          { instance_id: id },
+          observation.reachable
+            ? now().getTime() / 1000
+            : (Date.parse(host.status?.observed?.lastSeen ?? "") || 0) / 1000,
+        );
       if (observation.reachable) {
         metrics.bundleInfo.set(
           {

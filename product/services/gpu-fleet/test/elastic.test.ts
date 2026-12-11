@@ -15,6 +15,7 @@ import {
 import { createMetrics } from "../src/metrics.js";
 import type { Pins } from "../src/pins.js";
 import { createRollouts } from "../src/rollout.js";
+import { hostStatus } from "../src/status.js";
 import {
   NEW_BUNDLE,
   NEW_IMAGE,
@@ -197,6 +198,22 @@ describe("elastic hosts", () => {
     const fleet = simulate();
     await run(fleet, OLD, 20, { mode: "observe" });
     for (const id of ELASTIC) expect(rollout(fleet, id)).toBeUndefined();
+  });
+
+  it("are not Degraded while they boot", () => {
+    const fleet = simulate();
+    const phase = (id: string, lastSeen?: string) =>
+      hostStatus(
+        {
+          ...fleet.host(id),
+          status: { observed: { ...(lastSeen && { lastSeen }) } },
+        },
+        { observation: { reachable: false, error: "silent", silent: true } },
+        fleet.now(),
+      ).phase;
+    expect(phase(RUNPOD)).toBe("Pending");
+    expect(phase(FIXED)).toBe("Degraded");
+    expect(phase(RUNPOD, "2026-10-22T11:00:00Z")).toBe("Degraded");
   });
 
   it("need both the annotation and the instance ID prefix", () => {

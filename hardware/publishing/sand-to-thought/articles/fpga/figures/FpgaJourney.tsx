@@ -273,7 +273,7 @@ const scrollScenes = scenes.filter(
   (scene) => !closingSceneKeys.some((key) => key === scene.key),
 );
 
-export const FpgaJourney = ({ hero }: { hero?: ReactNode }) => {
+export const FpgaJourney = ({ hero }: { hero?: (intro?: ReactNode) => ReactNode }) => {
   const host = useRef<HTMLElement>(null);
   const { active, zoom } = useActiveScene(host, scrollScenes.length, experimentAnchors);
   const scene = scrollScenes[active];
@@ -303,7 +303,7 @@ export const FpgaJourney = ({ hero }: { hero?: ReactNode }) => {
           ))}
         </SectionFab>
         <div className="fpga-main">
-          {hero}
+          {hero?.()}
           <header className="fpga-introduction">
             <ArticleOpening html={introduction} />
           </header>

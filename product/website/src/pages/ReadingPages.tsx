@@ -1,4 +1,4 @@
-import type { ComponentType, ReactElement } from "react";
+import type { ComponentType, ReactElement, ReactNode } from "react";
 import {
   Band,
   Footer,
@@ -44,7 +44,7 @@ export const ArticleReadingPage = ({
       article.status === "draft" ? undefined : displayDate(article.publishedAt),
     bylineDateTime:
       article.status === "draft" ? undefined : article.publishedAt,
-    lede: article.description,
+    lede: article.lede ?? article.description,
     readingMinutes: article.readingMinutes,
     title: article.title,
   };
@@ -55,13 +55,14 @@ export const ArticleReadingPage = ({
         <Nav />
         <Content
           article={article}
-          hero={
+          hero={(intro?: ReactNode) => (
             <JourneyHero
               {...head}
               art={JOURNEY_ART[article.path]?.tall}
               illustration={<JourneyIllustration path={article.path} />}
+              intro={intro}
             />
-          }
+          )}
         />
         <Band>
           <Footer index={1} />

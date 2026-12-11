@@ -7,10 +7,12 @@ import type { ReadingHeadProps } from "./Reading";
 export const JourneyHero = ({
   art,
   illustration,
+  intro,
   ...head
 }: ReadingHeadProps & {
   art?: string;
   illustration?: ReactNode;
+  intro?: ReactNode;
 }): ReactElement => (
   <div className="gr-journey-hero">
     <div className="gr-read-grid">
@@ -25,6 +27,7 @@ export const JourneyHero = ({
       </aside>
       <div className="gr-read-body">
         <ReadingHead {...head} />
+        {intro}
       </div>
     </div>
     <hr className="gr-journey-rule" />

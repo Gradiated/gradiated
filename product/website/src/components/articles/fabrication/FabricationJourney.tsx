@@ -92,7 +92,11 @@ const initialPresentation: Presentation = {
   wiringOverview: 0,
 };
 
-export const FabricationJourney = ({ hero }: { hero?: ReactNode }) => {
+export const FabricationJourney = ({
+  hero,
+}: {
+  hero?: (intro?: ReactNode) => ReactNode;
+}) => {
   const host = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLElement>(null);
   const roomRef = useRef<HTMLDivElement>(null);
@@ -478,10 +482,11 @@ export const FabricationJourney = ({ hero }: { hero?: ReactNode }) => {
           ))}
         </SectionFab>
         <div className="fab-main">
-          {hero}
-          <header className="fab-introduction" id="fab-introduction">
-            <ArticleOpening html={introduction} />
-          </header>
+          {hero?.(
+            <div id="fab-introduction">
+              <ArticleOpening className="gr-prose" html={introduction} />
+            </div>,
+          )}
 
           <div className="fab-body">
             <aside

@@ -284,6 +284,11 @@
   opacity: 1;
 }
 
+/* The first scene follows the hero, so it starts at the top. */
+.sand-journey .scene-text:first-child {
+  align-content: start;
+}
+
 .sand-journey .scene-text h2 {
   font-family: var(--font-title);
   font-size: var(--text-section);

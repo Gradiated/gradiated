@@ -1,6 +1,5 @@
 import { memo, useMemo, useRef } from "react";
 import type { ReactElement, ReactNode } from "react";
-import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
 import article, {
@@ -21,15 +20,18 @@ const SandMarkup = memo(
   ),
 );
 
-const introductionEnd = article.indexOf("</header>") + "</header>".length;
-const introduction = article.slice(0, introductionEnd);
-const body = article.slice(introductionEnd);
+// The intro's title and lede are in the page's hero.
+const body = article.slice(article.indexOf("</header>") + "</header>".length);
 const chapters = [
   { id: "sand-introduction", label: "Introduction" },
   ...contents,
 ];
 
-export const SandJourney = ({ hero }: { hero?: ReactNode }): ReactElement => {
+export const SandJourney = ({
+  hero,
+}: {
+  hero?: (intro?: ReactNode) => ReactNode;
+}): ReactElement => {
   const hostRef = useRef<HTMLElement>(null);
   const subsections = useSandSubsections(hostRef, chapters);
   const headings = useMemo(
@@ -96,8 +98,7 @@ export const SandJourney = ({ hero }: { hero?: ReactNode }): ReactElement => {
           ))}
         </SectionFab>
         <div className="sand-main">
-          {hero}
-          <ArticleOpening className="sand-intro" html={introduction} />
+          <div id="sand-introduction">{hero?.()}</div>
           <div className="post">
             <div className="stage-col">
               <SandStage />

@@ -7,8 +7,10 @@ export const sendFeedback = async (
   message: string,
   user?: { name: string; email: string },
 ): Promise<string> => {
-  if (!posthogKey || !posthog.conversations.isAvailable()) {
-    throw new Error("Feedback is unavailable right now.");
+  if (!posthogKey) throw new Error("no_key");
+
+  if (!posthog.conversations.isAvailable()) {
+    throw new Error(posthog.conversations.getUnavailableReason() ?? "unknown");
   }
 
   // Each submission opens its own ticket instead of extending the last one.
@@ -18,7 +20,7 @@ export const sendFeedback = async (
     true,
   );
 
-  if (!sent) throw new Error("Feedback is unavailable right now.");
+  if (!sent) throw new Error("not_loaded");
 
   return sent.ticket_id;
 };

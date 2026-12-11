@@ -20,6 +20,7 @@ import {
 } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
+import { errorMessage } from "@/lib/errors";
 import {
   FEEDBACK_EMAIL,
   MAX_FEEDBACK_LENGTH,
@@ -55,7 +56,8 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
     const send = async ({ message }: { message: string }) => {
       try {
         await sendFeedback(message, user);
-      } catch {
+      } catch (error) {
+        console.error("feedback_failed", errorMessage(error, "unknown"));
         form.setError("root", { message: "Your feedback was not sent." });
         return;
       }
@@ -76,8 +78,7 @@ export const FeedbackDialog: FC<FeedbackDialogProps & NiceModalHocProps> =
             <DialogHeader>
               <DialogTitle>Feedback</DialogTitle>
               <DialogDescription>
-                Tell us what works, what doesn't, or what you're missing. We
-                reply by email.
+                Tell us what works, what doesn't, or what you're missing.
               </DialogDescription>
             </DialogHeader>
             <Field data-invalid={Boolean(form.formState.errors.message)}>

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const conversations = {
   isAvailable: vi.fn(() => true),
+  getUnavailableReason: vi.fn(() => "disabled_in_project"),
   sendMessage: vi.fn(),
 };
 
@@ -46,11 +47,13 @@ describe("sendFeedback", () => {
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 
-  it("fails when support has not loaded", async () => {
+  it("fails with the SDK's reason when support is unavailable", async () => {
     conversations.isAvailable.mockReturnValue(false);
     const { sendFeedback } = await load("phc_test");
 
-    await expect(sendFeedback("Hello", USER)).rejects.toThrow();
+    await expect(sendFeedback("Hello", USER)).rejects.toThrow(
+      "disabled_in_project",
+    );
     expect(conversations.sendMessage).not.toHaveBeenCalled();
   });
 

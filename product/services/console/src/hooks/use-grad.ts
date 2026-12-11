@@ -291,6 +291,27 @@ export const useTrainer = (id: string) => {
   });
 };
 
+export const useTrainerOps = (id: string, trainer?: Trainer) => {
+  const { workspaceId, session } = useGrad();
+
+  return useInfiniteQuery({
+    queryKey: gradKeys.trainerOps(workspaceId, id),
+    queryFn: ({ pageParam, signal }) =>
+      requireSession(session).listTrainerOps(
+        id,
+        { limit: LIST_LIMIT, ...(pageParam ? { cursor: pageParam } : {}) },
+        { signal },
+      ),
+    initialPageParam: "",
+    getNextPageParam: (page) => page.nextCursor ?? undefined,
+    enabled: Boolean(session && id),
+    refetchInterval: () => {
+      if (!trainer || isEndedTrainer(trainer)) return false;
+      return isBusyTrainer(trainer) ? 3_000 : false;
+    },
+  });
+};
+
 export const TRAINER_OP_HISTORY_MAX = 5_000;
 
 /** Every op of a trainer, oldest pages included, up to TRAINER_OP_HISTORY_MAX. */

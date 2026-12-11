@@ -41,6 +41,7 @@ import {
   useReleaseTrainerSnapshot,
   useTrainer,
   useTrainerOpHistory,
+  useTrainerOps,
   useTrainerSnapshots,
   TRAINER_OP_HISTORY_MAX,
 } from "@/hooks/use-grad";
@@ -126,6 +127,7 @@ const TrainerDetail = ({
   trainer: Trainer;
   onRefresh: () => void;
 }) => {
+  const ops = useTrainerOps(trainer.id, trainer);
   const history = useTrainerOpHistory(trainer.id, trainer);
   useRefreshTrainerDetail(trainer);
   const snapshots = useTrainerSnapshots(trainer.id, trainer);
@@ -140,7 +142,9 @@ const TrainerDetail = ({
   const ended = isEndedTrainer(trainer);
   const mode = trainer.mode ?? "train";
   const committed = trainer.usage.costUsd + trainer.reservedCostUsd;
-  const metricOps = history.data?.ops ?? [];
+  const firstOps = ops.data?.pages[0]?.data;
+  // The full history pages in one request at a time; the newest page stands in.
+  const metricOps = history.data?.ops ?? firstOps ?? [];
   const snapshotRows = snapshots.data ?? [];
 
   return (
@@ -256,7 +260,7 @@ const TrainerDetail = ({
         <TrainerMetricCharts
           trainer={trainer}
           ops={metricOps}
-          loading={history.isPending}
+          loading={history.isPending && !firstOps}
           failed={history.isError}
           retrying={history.isFetching}
           onRetry={() => void history.refetch()}

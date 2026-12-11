@@ -274,14 +274,15 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
                   value={candidate.id}
                   className="shrink-0 gap-2"
                 >
-                  {candidate.name}
                   {candidate.is_production ? (
                     <span
-                      aria-label="In production"
-                      title="In production"
-                      className="size-1.5 rounded-full bg-success"
-                    />
+                      title="Live: the version your model name points at"
+                      className="size-2 rounded-full bg-success ring-[3px] ring-success/25"
+                    >
+                      <span className="sr-only">Live:</span>
+                    </span>
                   ) : null}
+                  {candidate.name}
                 </TabsTrigger>
               ))}
             </TabsList>

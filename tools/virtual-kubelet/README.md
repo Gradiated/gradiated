@@ -532,7 +532,7 @@ when all of these hold:
   `False`. A missing directory is fine, because the launcher's cleanup can
   remove unused bundles and the agent downloads a missing digest again. So to
   replace a corrupt directory, first check that no process runs code from it:
-  `grep -l "/var/lib/gradiated-kubelet/[h]ost/<digest>/" /proc/[0-9]*/cmdline`
+  `grep -ls "/var/lib/gradiated-kubelet/[h]ost/<digest>/" /proc/[0-9]*/cmdline`
   must print nothing, or drain those workers first. Then move it aside with
   `mv /var/lib/gradiated-kubelet/host/<digest> /var/lib/gradiated-kubelet/host/<digest>.corrupt`
   and run the script again. Nothing cleans up `<digest>.corrupt`, so delete it
@@ -568,11 +568,17 @@ The script then stops without clearing `failed`, and the launcher's next start
 rolls that trial back. That puts the other digest in `failed` in place of the
 pinned one, so setting the retry is then enough for the pinned bundle. The
 other digest stays failed, which matters only if it is pinned again. Only a
-change to the launcher can close this. If a step fails or the session drops, it stops
-without clearing `failed` and resumes `gradiated-host`. A detached watchdog
-resumes `gradiated-host` after 120 seconds even if the script is killed
-outright. It must start within 5 seconds, before the script stops anything, or
-the script kills it and stops. The writer stops itself 15 seconds before the
+change to the launcher can close this. A staging that finishes once the launcher
+has had TERM writes `pending` that the stopping launcher doesn't read. The
+launcher stops the agent before it exits, so the script checks for `pending`
+again after that and refuses if it is there; the launcher's next start then
+tries that digest, and you can run the script again once it has. If a step
+fails or the session drops, the script stops without clearing `failed` and
+resumes `gradiated-host`. A detached watchdog stops `gradiated-host` itself and
+resumes it 120 seconds later, even if the script is killed outright, so its
+resume can't come before the stop. If it hasn't stopped `gradiated-host` within
+5 seconds, the script ends it and resumes `gradiated-host`. The writer stops
+itself 15 seconds before the
 watchdog fires and doesn't start with less than 10 seconds to go, so the
 watchdog doesn't resume `gradiated-host` under a write, unless the disk stalls:
 nothing can stop a write stuck in the kernel, and the watchdog still fires. Send
@@ -581,8 +587,9 @@ nothing can stop a write stuck in the kernel, and the watchdog still fires. Send
 watchdog bounds it at two minutes. The script waits for the launcher process to
 exit, which leaves it a zombie until `gradiated-host` resumes. Only then does it
 check that the launcher's last write left `running` and `trial` empty. If either
-is set, the launcher's next start would roll back what it ran, so the script
-stops. On the recovery agent `running` is empty before the stop too, so there
+is set, the launcher's next start rolls back what it ran and puts that digest in
+`failed` in place of the pinned one, so the script stops and says to set the
+retry once the launcher has restarted. On the recovery agent `running` is empty before the stop too, so there
 the script can't tell whether that last write landed, but nothing is left for
 the next start to roll back either. Right before it writes, the writer checks
 that `failed` and `error` are unchanged, `gradiated-host` is still stopped and
@@ -590,13 +597,13 @@ the launcher still a zombie, which catches a host resumed early by hand. The
 script stops at the start if it can't read `status.json`, and a read that fails
 later fails that check. Once the write starts, the script and the writer ignore
 interrupts and a dropped session. After the write, still holding its lock, it
-resumes `gradiated-host` and ends the watchdog, then lets go of the lock and
-reads `status.json` back. It reports what that holds, and exits non-zero unless
-the writer finished and `failed` reads empty. A read that hangs in the kernel
-then blocks no new run, and nothing the script does after letting go can resume
-`gradiated-host` under one. Once the watchdog may have fired, the script leaves
-`gradiated-host` and the watchdog's pid alone, so a run stuck past it can't
-signal a process that reused that pid.
+ends the watchdog, waits for it to exit and resumes `gradiated-host`, then lets
+go of the lock and reads `status.json` back. It reports what that holds, and
+exits non-zero unless the writer finished and `failed` reads empty. A read that
+hangs in the kernel then blocks no new run, and nothing the script does after
+letting go can resume `gradiated-host` under one. From 5 seconds before the
+watchdog fires, the script no longer signals `gradiated-host` or the watchdog,
+and leaves the resume to the watchdog.
 
 ```sh
 bash -s <pinned-digest> <<'EOF'
@@ -607,6 +614,7 @@ digest=${1:-}
 status=/var/lib/gradiated-kubelet/host/status.json
 host_dir=${status%/*}
 unclean='Unclean launcher exit, interrupted trial or invalid host bundle'
+late="the agent asked for a bundle update as the launcher stopped; run this again once the launcher has tried it"
 field() { timeout -s KILL 10 python3 -I -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1" 7<&- 8<&- 9>&- || echo '<unreadable>'; }
 proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
 exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
@@ -643,22 +651,22 @@ flock -n 7 || abort "the agent is downloading a bundle; run this again once it f
 read -r uptime _ < /proc/uptime
 deadline=$((${uptime%.*} + 105))
 ready=$(mktemp -d)
-setsid sh -c 'echo $$ > "$2/pid"; sleep 120; kill -CONT "$1"' watchdog "$host" "$ready" \
-  < /dev/null > /dev/null 2>&1 7<&- &
+setsid sh -c 'kill -STOP "$1" && echo $$ > "$2/pid" && sleep 120; kill -CONT "$1"' \
+  watchdog "$host" "$ready" < /dev/null > /dev/null 2>&1 7<&- &
 watchdog=$!
 release() {
   read -r uptime _ < /proc/uptime
-  [ "${uptime%.*}" -lt $((deadline + 14)) ] || return 0
+  [ "${uptime%.*}" -lt $((deadline + 10)) ] || return 0
+  kill -KILL -- "-$watchdog" 2> /dev/null || kill -KILL "$watchdog" 2> /dev/null || true
+  wait "$watchdog" 2> /dev/null || true
   kill -CONT "$host" 2> /dev/null || true
-  kill -- "-$watchdog" 2> /dev/null || kill "$watchdog" 2> /dev/null || true
 }
 trap release EXIT
 trap 'exit 1' HUP INT TERM PIPE
 for _ in $(seq 50); do [ "$(cat "$ready/pid" 2> /dev/null)" = "$watchdog" ] && break; sleep 0.1; done
 started=$(cat "$ready/pid" 2> /dev/null || true)
 rm -rf "$ready"
-[ "$started" = "$watchdog" ] || abort "the watchdog did not start"
-kill -STOP "$host"
+[ "$started" = "$watchdog" ] || abort "the watchdog did not stop gradiated-host"
 ! exited && [ "$(field launcher_pid)" = "$launcher" ] && [ "$(proc 20)" = "$birth" ] &&
   [ "$(proc 2)" = "$host" ] || abort "the launcher changed before gradiated-host stopped"
 exec 8< "${host_dir%/*}/config.lock" || abort "can't open config.lock"
@@ -668,8 +676,11 @@ kill -TERM "$launcher" || abort "can't signal the launcher"
 exec 7<&- 8<&-
 for _ in $(seq 60); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
-[ -z "$(field running)" ] && [ -z "$(field trial)" ] ||
-  abort "launcher did not save a clean stop, so its next start rolls back what it ran"
+[ ! -e "$host_dir/pending" ] || abort "$late"
+[ -z "$(field running)" ] && [ -z "$(field trial)" ] || {
+  echo "the launcher did not save a clean stop, so its next start rolls back what it ran and puts that in failed in place of $digest; set the retry once the launcher has restarted" >&2
+  exit 1
+}
 trap '' HUP INT TERM PIPE
 wrote=0
 python3 -I -B - "$status" "$digest" "$unclean" "$launcher" "$host" "$deadline" <<'PY' || wrote=$?
@@ -696,12 +707,15 @@ if (status.get('failed') != digest or status.get('error') != unclean or
     sys.exit(3)
 if state(host) != 'T' or state(launcher) != 'Z':
     sys.exit(4)
+if (path.parent / 'pending').exists():
+    sys.exit(6)
 status.update({'failed': '', 'error': ''})
 supervise.write(path, status)
 PY
 [ "$wrote" != 3 ] || abort "status.json changed or couldn't be read while the launcher stopped"
 [ "$wrote" != 4 ] || abort "gradiated-host was resumed early"
 [ "$wrote" != 5 ] || abort "too close to the watchdog to write"
+[ "$wrote" != 6 ] || abort "$late"
 release
 trap - EXIT
 exec 9>&-

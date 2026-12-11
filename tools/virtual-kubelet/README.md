@@ -523,21 +523,21 @@ when all of these hold:
   interrupted trial of a bad bundle, so check it yourself before running it. The
   launcher writes this error only as it starts, so the rollback happened at a
   launcher restart, which is when `gradiated_gpu_host_bundle_info` switched away
-  from the digest. Graph these two for the host:
+  from the digest. Graph the digests the operator saw on the host, counting a
+  sample only while the operator pod that exported it had seen the host within
+  120 seconds, the `GpuHostTelemetryStale` threshold:
 
   ```promql
-  gradiated_gpu_host_bundle_info{instance_id="<id>"} and on(pod) gradiated_gpu_fleet_leader == 1
-  time()-gradiated_gpu_host_last_seen_seconds{instance_id="<id>"} and on(pod) gradiated_gpu_fleet_leader == 1
+  count by (sha256) (gradiated_gpu_host_bundle_info{instance_id="<id>"} and on(pod) time()-gradiated_gpu_host_last_seen_seconds{instance_id="<id>"} < 120)
   ```
 
-  The first must show the host on that digest for hours up to the switch, well
-  past the 120-second trial. Over the same hours the second must stay under 120
-  seconds, the `GpuHostTelemetryStale` threshold. Both metrics keep their last
-  values while the operator's rollout passes fail before they report, so one
-  sighting on the digest could otherwise look like hours on it. A replica that
-  loses the operator's lease clears both, but one whose lease renewal hangs
-  keeps its last values next to the new leader's, so `and on(pod)` keeps only
-  the samples of the replica leading at the time. A digest seen only briefly may
+  It must show the host on that digest, and on no other, for hours up to the
+  switch, well past the 120-second trial. Gaps of a few minutes while operator
+  pods restart are normal. Each operator pod exports both metrics and keeps
+  their last values whenever it stops reporting, as when a rollout pass fails
+  before it reports or around a lease handoff. Pairing each digest with the same
+  pod's last-seen time keeps only samples from a recent sighting, so one old
+  sighting can't look like hours on the digest. A digest seen only briefly may
   be a bad bundle whose trial was cut short; leave it failed.
 - The bundle directory, if it is still there, verifies. The agent doesn't
   download a digest whose directory already exists, so a corrupt one would fail

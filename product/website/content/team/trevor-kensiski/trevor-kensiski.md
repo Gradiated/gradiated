@@ -30,7 +30,7 @@ above is shown as your bio. -->
 
 Hey, I'm Trevor. Jack of a lot of trades, master of a few. I like variety, and infrastructure has plenty: there's something new nearly every day. I also enjoy diving deep into things and understanding how they work.
 
-I started my career as a web developer building stuff on a LAMP stack, then became a backend software engineer at a few smaller companies, where I built all sorts of internal tooling and systems. Throughout that time I ended up constantly setting up new servers, and found I really enjoyed it more than building the software.
+I started my career as a web developer building stuff on a LAMP stack, then became a backend software engineer at a few smaller companies, where I built all sorts of internal tooling and systems. Throughout that time I ended up constantly setting up new servers, and found it more enjoyable than building websites.
 
 So I transitioned into a sysadmin role, which eventually turned into everything infra, DevOps, SRE and internal developer platforms at Twilio, LlamaIndex and HackerOne. I've worked on access and identity, security, networking, observability, and build and release: basically anything that lets product engineers do their jobs faster, more reliably and with confidence, without having to think about the underlying infrastructure.
 

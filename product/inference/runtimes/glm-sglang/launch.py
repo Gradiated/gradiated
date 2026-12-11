@@ -128,6 +128,7 @@ def main(environment=os.environ):
     # Startup probes must name the served model: with adapters enabled, any other
     # model name is resolved as an adapter and fails closed.
     base.MODEL = config['served_model_name']
+    base.SHAPES = config.get('warmup_shapes', base.SHAPES)
     original = base.handler
     base.handler = lambda supervisor: handler(supervisor, config)
     try:

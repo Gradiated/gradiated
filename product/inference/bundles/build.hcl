@@ -68,3 +68,33 @@ target "verify-qwen3-8b-sglang" {
   inherits = ["bundle"]
   dockerfile = "bundles/qwen3-8b-sglang/Dockerfile"
 }
+
+target "qwen35" {
+  inherits   = ["bundle"]
+  dockerfile = "bundles/qwen35-sglang/Dockerfile"
+}
+
+target "verify-qwen35-08b-sglang" {
+  inherits = ["qwen35"]
+  args     = { BUNDLE = "qwen35-08b-sglang" }
+}
+
+target "verify-qwen35-2b-sglang" {
+  inherits = ["qwen35"]
+  args     = { BUNDLE = "qwen35-2b-sglang" }
+}
+
+target "verify-qwen35-4b-sglang" {
+  inherits = ["qwen35"]
+  args     = { BUNDLE = "qwen35-4b-sglang" }
+}
+
+target "verify-qwen35-9b-sglang" {
+  inherits = ["qwen35"]
+  args     = { BUNDLE = "qwen35-9b-sglang" }
+}
+
+target "verify-qwen38-27b-sglang" {
+  inherits = ["qwen35"]
+  args     = { BUNDLE = "qwen38-27b-sglang" }
+}

@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
-const names = ["glm-5-3-flash-sglang", "deepseek-v4-1-flash-sglang", "kimi-k31-pro", "qwen3-8b-sglang"];
+const names = ["glm-5-3-flash-sglang", "deepseek-v4-1-flash-sglang", "kimi-k31-pro", "qwen3-8b-sglang", "qwen35-sglang"];
 const dockerfiles = names.map((name) => readFileSync(`product/inference/bundles/${name}/Dockerfile`, "utf8"));
 const compiler = (text) => text.slice(text.indexOf("FROM ubuntu:24.04", text.indexOf("AS dependencies")), text.indexOf("FROM dependencies AS router"));
 

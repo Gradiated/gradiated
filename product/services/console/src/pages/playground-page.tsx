@@ -1,7 +1,9 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 import { MessagesSquare, RotateCcw } from "@/components/pixel-icons";
 import { useEffect, useMemo, useRef } from "react";
 
+import { getTask } from "@/api/tasks";
 import { ModelIcon } from "@/components/model-label";
 import { ChatComposer } from "@/components/playground/chat-composer";
 import { ChatMessage } from "@/components/playground/chat-message";
@@ -19,7 +21,9 @@ import { usePlaygroundCredential } from "@/hooks/use-playground-credential";
 import { usePlaygroundMcp } from "@/hooks/use-playground-mcp";
 import { usePlaygroundModels } from "@/hooks/use-playground-models";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { useRouterCandidates } from "@/hooks/use-router-candidates";
+import { tasksKey } from "@/hooks/use-tasks";
 import {
   decisionRequest,
   decisionSnippet,
@@ -49,13 +53,43 @@ import { usePlaygroundStore } from "@/store/playground";
 export const PlaygroundPage = () => {
   const search = useSearch({ from: "/playground" });
   const navigate = useNavigate({ from: "/playground" });
+  const queryClient = useQueryClient();
   const apiKey = usePlaygroundCredential();
-  const { models, hosted, settled } = usePlaygroundModels(
+  const { models, hosted, tasks, settled } = usePlaygroundModels(
     search.model && search.task
       ? { name: search.model, task: search.task }
       : undefined,
   );
   const { workspaceId, user, selectedOrganization } = useProductContext();
+  const organizationSlug = selectedOrganization?.slug ?? "";
+  const requestedTask =
+    search.task ??
+    (search.model &&
+    organizationSlug &&
+    search.model.startsWith(`${organizationSlug}/`) &&
+    !hosted.data?.data.some((entry) => entry.id === search.model)
+      ? search.model.slice(organizationSlug.length + 1).split("/")[0]
+      : undefined);
+  const { resolving } = useSwitchToResourceWorkspace({
+    resourceKey: requestedTask ? `playground-task:${requestedTask}` : "",
+    missing: Boolean(
+      requestedTask &&
+      settled &&
+      !(tasks.data?.data ?? []).some((entry) => entry.name === requestedTask),
+    ),
+    probe: (candidateId, signal) =>
+      requestedTask
+        ? getTask(candidateId, requestedTask, signal)
+        : Promise.resolve(null),
+    onFound: (workspace, found) => {
+      if (!requestedTask) return;
+
+      queryClient.setQueryData(
+        [...tasksKey(workspace.id), "task", requestedTask],
+        found,
+      );
+    },
+  });
   const canRequestAccess = selectedOrganization?.status === "active";
   const celebrate = useFirstVisit("playground", user?.id);
   const stored = usePlaygroundStore(
@@ -80,13 +114,27 @@ export const PlaygroundPage = () => {
 
   // Wait for tasks too, or a saved task would be replaced by a hosted fallback.
   useEffect(() => {
-    if (settled && model?.available && modelId && modelId !== stored?.model) {
+    if (
+      settled &&
+      !resolving &&
+      model?.available &&
+      modelId &&
+      modelId !== stored?.model
+    ) {
       update(workspaceId, (conversation) => ({
         ...conversation,
         model: modelId,
       }));
     }
-  }, [settled, model?.available, modelId, stored?.model, update, workspaceId]);
+  }, [
+    settled,
+    resolving,
+    model?.available,
+    modelId,
+    stored?.model,
+    update,
+    workspaceId,
+  ]);
 
   const settings: PlaygroundSettings = {
     ...options,

@@ -1,5 +1,5 @@
 import { ModelLabel } from "@/components/model-label";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSearch } from "@tanstack/react-router";
 import {
   ChevronLeft,
@@ -14,6 +14,7 @@ import { useDeferredValue, useState } from "react";
 import {
   apiKeysQuery,
   generationLogsQuery,
+  listApiKeys,
   modelsQuery,
   type GenerationLog,
 } from "@/api/queries";
@@ -29,6 +30,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { formatLatency, formatNanoUsd } from "@/lib/format";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
 import {
@@ -73,12 +75,14 @@ const namedOptions = (
 
 export const LogsPage = () => {
   const context = useProductContext();
+  const queryClient = useQueryClient();
   const searchParams = useSearch({ from: "/logs" });
+  const requestedApiKeyId = searchParams.apiKeyId;
   const [rangeKey, setRangeKey] = useState<RangeKey>("24h");
   const [rangeEnd, setRangeEnd] = useState(() => new Date());
   const [status, setStatus] = useState<LogFilters["status"]>(ALL);
   const [model, setModel] = useState<string>(ALL);
-  const [apiKeyId, setApiKeyId] = useState(searchParams.apiKeyId ?? ALL);
+  const [apiKeyId, setApiKeyId] = useState(requestedApiKeyId ?? ALL);
   const [sort, setSort] = useState<LogFilters["sort"]>("newest");
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<GenerationLog | null>(null);
@@ -102,6 +106,28 @@ export const LogsPage = () => {
   const apiKeys = useQuery(
     apiKeysQuery(context.organizationId, context.workspaceId),
   );
+  const { resolving } = useSwitchToResourceWorkspace({
+    resourceKey: requestedApiKeyId ? `api-key:${requestedApiKeyId}` : "",
+    missing: Boolean(
+      requestedApiKeyId &&
+      apiKeyId === requestedApiKeyId &&
+      apiKeys.isSuccess &&
+      !apiKeys.data.data.some((key) => key.id === requestedApiKeyId),
+    ),
+    probe: async (candidateId, signal) => {
+      const list = await listApiKeys(candidateId, signal);
+
+      return list.data.some((key) => key.id === requestedApiKeyId)
+        ? list
+        : null;
+    },
+    onFound: (workspace, list) => {
+      queryClient.setQueryData(
+        apiKeysQuery(context.organizationId, workspace.id).queryKey,
+        list,
+      );
+    },
+  });
   const logs = useQuery({
     ...generationLogsQuery(
       context.organizationId,
@@ -202,7 +228,7 @@ export const LogsPage = () => {
             <RefreshCw className={logs.isFetching ? "animate-spin" : ""} />
           </Button>
         </div>
-        {logs.isLoading ? (
+        {logs.isLoading || resolving ? (
           <div className="grid min-h-80 place-items-center">
             <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
           </div>

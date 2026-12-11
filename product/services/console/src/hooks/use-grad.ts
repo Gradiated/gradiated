@@ -101,15 +101,20 @@ const sessionFor = (
   return session;
 };
 
+export const gradSessionFor = (
+  queryClient: QueryClient,
+  workspaceId: string,
+): GradSession | undefined =>
+  GRAD_API_URL && workspaceId
+    ? sessionFor(queryClient, GRAD_API_URL, workspaceId)
+    : undefined;
+
 // No session (so no token and no grad request) in a build without grad.
 export const useGrad = () => {
   const { workspaceId } = useProductContext();
   const queryClient = useQueryClient();
   const session = useMemo(
-    () =>
-      GRAD_API_URL && workspaceId
-        ? sessionFor(queryClient, GRAD_API_URL, workspaceId)
-        : undefined,
+    () => gradSessionFor(queryClient, workspaceId),
     [queryClient, workspaceId],
   );
 

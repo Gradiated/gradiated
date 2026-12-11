@@ -23,6 +23,7 @@ export const usePlaygroundModels = (version?: {
       selectedOrganization?.cyber_access ?? false,
     ),
     hosted,
+    tasks,
     settled: hosted.isSuccess && tasks.isSuccess,
   };
 };

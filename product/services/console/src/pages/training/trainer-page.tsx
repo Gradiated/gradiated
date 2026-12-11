@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -41,6 +42,8 @@ import {
 import { Skeleton } from "@/components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  gradKeys,
+  gradSessionFor,
   useCheckpoint,
   useCloseTrainer,
   useRefreshTrainerDetail,
@@ -52,6 +55,7 @@ import {
   TRAINER_OP_HISTORY_MAX,
 } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { formatCost, formatCount, formatTokens } from "@/lib/grad/format";
 import {
   adapterLabel,
@@ -60,23 +64,37 @@ import {
   trainerMetricSeries,
 } from "@/lib/grad/trainers";
 import type { Snapshot, Trainer } from "@/lib/grad/types";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
+
+const back = <BackLink to="/training/runs">Runs</BackLink>;
 
 export const TrainerPage = () => {
   const { workspaceId } = useProductContext();
   const { trainerId } = useParams({
     from: "/_training/training/trainers/$trainerId",
   });
+  const queryClient = useQueryClient();
+  const trainer = useTrainer(trainerId);
+  const { resolving, retry } = useSwitchToResourceWorkspace({
+    resourceKey: `trainer:${trainerId}`,
+    missing: isMissingGradResourceError(trainer.error),
+    found: Boolean(trainer.data),
+    probe: async (candidateId, signal) => {
+      const session = gradSessionFor(queryClient, candidateId);
+      if (!session) return null;
 
-  return <TrainerPageBody key={`${workspaceId}:${trainerId}`} id={trainerId} />;
-};
+      return session.grad.api.getTrainer(trainerId, { signal });
+    },
+    onFound: (workspace, found) => {
+      queryClient.setQueryData(
+        gradKeys.trainer(workspace.id, trainerId),
+        found,
+      );
+    },
+  });
 
-const back = <BackLink to="/training/runs">Runs</BackLink>;
-
-const TrainerPageBody = ({ id }: { id: string }) => {
-  const trainer = useTrainer(id);
-
-  if (trainer.isPending) {
+  if (trainer.isPending || resolving) {
     return (
       <ConsolePage page="training" title="Interactive run" back={back}>
         <div
@@ -97,7 +115,10 @@ const TrainerPageBody = ({ id }: { id: string }) => {
         <LoadFailed
           subject="this interactive run"
           retrying={trainer.isFetching}
-          onRetry={() => void trainer.refetch()}
+          onRetry={() => {
+            retry();
+            void trainer.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>
@@ -106,6 +127,7 @@ const TrainerPageBody = ({ id }: { id: string }) => {
 
   return (
     <TrainerDetail
+      key={`${workspaceId}:${trainerId}`}
       trainer={trainer.data}
       onRefresh={() => void trainer.refetch()}
     />

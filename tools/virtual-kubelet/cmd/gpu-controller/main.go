@@ -19,6 +19,7 @@ import (
 
 	"github.com/virtual-kubelet/virtual-kubelet/errdefs"
 	"github.com/virtual-kubelet/virtual-kubelet/node"
+	coordination "k8s.io/api/coordination/v1"
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -398,7 +399,12 @@ func nodeLabels(h host) map[string]string {
 	return labels
 }
 
+// runHost drives h's virtual node until ctx ends or a controller fails. It
+// returns only once its controllers and informers have ended, so the next
+// runHost for the same host never overlaps it.
 func runHost(ctx context.Context, client kubernetes.Interface, namespace string, h host, fence *hostFence) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	name := "gpu-" + h.InstanceID
 	resources := v1.ResourceList{v1.ResourceCPU: *resource.NewQuantity(h.CPU, resource.DecimalSI), v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)), v1.ResourcePods: resource.MustParse("16"), "nvidia.com/gpu": *resource.NewQuantity(h.GPUCount, resource.DecimalSI)}
 	labels := nodeLabels(h)
@@ -435,15 +441,28 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err != nil {
 		return err
 	}
+	var running sync.WaitGroup
+	defer func() {
+		cancel()
+		running.Wait()
+		factory.Shutdown()
+		resourcesFactory.Shutdown()
+	}()
 	factory.Start(ctx.Done())
 	resourcesFactory.Start(ctx.Done())
-	go reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	running.Add(3)
 	go func() {
+		defer running.Done()
+		reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	}()
+	go func() {
+		defer running.Done()
 		if err := pc.Run(ctx, 2); err != nil && ctx.Err() == nil {
 			log.Printf("pod controller %s failed: %v", name, err)
 		}
 	}()
 	go func() {
+		defer running.Done()
 		if err := nc.Run(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("node controller %s failed: %v", name, err)
 		}
@@ -455,6 +474,48 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 		return pc.Err()
 	case <-nc.Done():
 		return nc.Err()
+	}
+}
+
+// driveHost claims h for this leader, then configures it and runs its virtual
+// node until ctx ends.
+// lost is called once another controller holds the lease.
+func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, objects dynamic.Interface, lost func()) {
+	pause := func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+	var fence *hostFence
+	for fence == nil {
+		epoch, err := claimHost(ctx, client, namespace, identity, lease, term, h)
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, errLeadershipChanged) {
+			lost()
+			return
+		}
+		if err != nil {
+			log.Printf("host %s claim failed: %v", h.InstanceID, err)
+			pause()
+			continue
+		}
+		fence = leaderFence(client, namespace, identity, lease, term, h, epoch, lost)
+	}
+	var configuring sync.WaitGroup
+	defer configuring.Wait()
+	configuring.Add(1)
+	go func() {
+		defer configuring.Done()
+		configureHostEvery(ctx, objects, &provider{host: h, fence: fence}, 10*time.Second)
+	}()
+	for ctx.Err() == nil {
+		if err := runHost(ctx, client, namespace, h, fence); err != nil {
+			log.Printf("host %s controller failed: %v", h.InstanceID, err)
+		}
+		pause()
 	}
 }
 
@@ -588,59 +649,25 @@ func main() {
 				term := string(uuid.NewUUID())
 				// An unreadable fleet gives up the lease so another replica can
 				// try; an empty one runs no hosts until GpuHosts appear.
-				hosts, err := listHosts(leader, objects)
+				list := func(ctx context.Context) ([]host, error) {
+					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+					defer cancel()
+					hosts, err := listHosts(ctx, objects)
+					for index := range hosts {
+						hosts[index].Runtimes = config.Runtimes
+					}
+					return hosts, err
+				}
+				hosts, err := list(leader)
 				if err != nil {
 					log.Printf("GpuHost objects are unavailable, giving up leadership: %v", err)
 					cancel()
 					return
 				}
-				for index := range hosts {
-					hosts[index].Runtimes = config.Runtimes
-				}
-				registry := &hostRegistry{}
-				var group sync.WaitGroup
-				group.Add(2)
-				go func() { defer group.Done(); configureHosts(leader, objects, registry, 10*time.Second) }()
-				go func() { defer group.Done(); watchHosts(leader, objects, hosts, 30*time.Second, cancel) }()
-				for _, h := range hosts {
-					group.Add(1)
-					go func(h host) {
-						defer group.Done()
-						var fence *hostFence
-						for leader.Err() == nil {
-							if fence == nil {
-								epoch, claimErr := claimHost(leader, client, config.Namespace, identity, lease, term, h)
-								if claimErr != nil {
-									if errors.Is(claimErr, errLeadershipChanged) {
-										cancel()
-										return
-									}
-									log.Printf("host %s claim failed: %v", h.InstanceID, claimErr)
-									select {
-									case <-leader.Done():
-										return
-									case <-time.After(5 * time.Second):
-										continue
-									}
-								}
-								fence = leaderFence(client, config.Namespace, identity, lease, term, h, epoch, cancel)
-							}
-							registry.register(&provider{host: h, fence: fence, client: client.CoreV1()})
-							hostContext, stopHost := context.WithCancel(leader)
-							err := runHost(hostContext, client, config.Namespace, h, fence)
-							stopHost()
-							if err != nil {
-								log.Printf("host %s controller failed: %v", h.InstanceID, err)
-							}
-							select {
-							case <-leader.Done():
-								return
-							case <-time.After(5 * time.Second):
-							}
-						}
-					}(h)
-				}
-				group.Wait()
+				fleet := &hostFleet{run: func(ctx context.Context, h host) {
+					driveHost(ctx, client, config.Namespace, identity, lease, term, h, objects, cancel)
+				}}
+				fleet.follow(leader, hosts, list, 10*time.Second)
 			},
 			OnStoppedLeading: func() { cancel() },
 		},

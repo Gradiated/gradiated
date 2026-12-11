@@ -112,7 +112,11 @@ func claimHostBelow(ctx context.Context, client kubernetes.Interface, namespace,
 	if err != nil {
 		return 0, err
 	}
-	if ctx.Err() != nil || lease.UID != elected.UID || lease.Spec.AcquireTime == nil || elected.Spec.AcquireTime == nil || lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity != identity || !lease.Spec.AcquireTime.Equal(elected.Spec.AcquireTime) {
+	if ctx.Err() != nil {
+		// A request that timed out or was cancelled says nothing about the lease.
+		return 0, ctx.Err()
+	}
+	if lease.UID != elected.UID || lease.Spec.AcquireTime == nil || elected.Spec.AcquireTime == nil || lease.Spec.HolderIdentity == nil || *lease.Spec.HolderIdentity != identity || !lease.Spec.AcquireTime.Equal(elected.Spec.AcquireTime) {
 		return 0, errLeadershipChanged
 	}
 	var claimed struct {

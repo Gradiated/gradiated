@@ -477,9 +477,10 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	}
 }
 
-// driveHost claims h for this leader and runs its virtual node until ctx ends.
+// driveHost claims h for this leader, then configures it and runs its virtual
+// node until ctx ends.
 // lost is called once another controller holds the lease.
-func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, registry *hostRegistry, lost func()) {
+func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, objects dynamic.Interface, lost func()) {
 	pause := func() {
 		select {
 		case <-ctx.Done():
@@ -503,9 +504,13 @@ func driveHost(ctx context.Context, client kubernetes.Interface, namespace, iden
 		}
 		fence = leaderFence(client, namespace, identity, lease, term, h, epoch, lost)
 	}
-	p := &provider{host: h, fence: fence, client: client.CoreV1()}
-	registry.register(p)
-	defer registry.unregister(p)
+	var configuring sync.WaitGroup
+	defer configuring.Wait()
+	configuring.Add(1)
+	go func() {
+		defer configuring.Done()
+		configureHostEvery(ctx, objects, &provider{host: h, fence: fence}, 10*time.Second)
+	}()
 	for ctx.Err() == nil {
 		if err := runHost(ctx, client, namespace, h, fence); err != nil {
 			log.Printf("host %s controller failed: %v", h.InstanceID, err)
@@ -645,6 +650,8 @@ func main() {
 				// An unreadable fleet gives up the lease so another replica can
 				// try; an empty one runs no hosts until GpuHosts appear.
 				list := func(ctx context.Context) ([]host, error) {
+					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+					defer cancel()
 					hosts, err := listHosts(ctx, objects)
 					for index := range hosts {
 						hosts[index].Runtimes = config.Runtimes
@@ -657,15 +664,10 @@ func main() {
 					cancel()
 					return
 				}
-				registry := &hostRegistry{}
-				var group sync.WaitGroup
-				group.Add(1)
-				go func() { defer group.Done(); configureHosts(leader, objects, registry, 10*time.Second) }()
 				fleet := &hostFleet{run: func(ctx context.Context, h host) {
-					driveHost(ctx, client, config.Namespace, identity, lease, term, h, registry, cancel)
+					driveHost(ctx, client, config.Namespace, identity, lease, term, h, objects, cancel)
 				}}
 				fleet.follow(leader, hosts, list, 10*time.Second)
-				group.Wait()
 			},
 			OnStoppedLeading: func() { cancel() },
 		},

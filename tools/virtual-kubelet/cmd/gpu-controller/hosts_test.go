@@ -293,8 +293,11 @@ func TestAChangedHostWaitsForItsPreviousWorker(t *testing.T) {
 		t.Fatal(err)
 	}
 	time.Sleep(50 * time.Millisecond)
-	record.expect(t, first, 1, 1)
+	started, running := record.counts(first)
 	close(record.hold)
+	if started != 1 || running != 1 {
+		t.Fatalf("host started %d times with %d running before its previous worker ended", started, running)
+	}
 	record.expect(t, first, 2, 1)
 }
 
@@ -314,21 +317,6 @@ func TestAnEmptyFleetStartsHostsWhenTheyAppear(t *testing.T) {
 		t.Fatal(err)
 	}
 	record.expect(t, first, 1, 1)
-}
-
-func TestAReplacedProviderIsNotUnregisteredByItsPredecessor(t *testing.T) {
-	registry := &hostRegistry{}
-	before, after := &provider{host: host{InstanceID: first}}, &provider{host: host{InstanceID: first}}
-	registry.register(before)
-	registry.register(after)
-	registry.unregister(before)
-	if got := registry.snapshot(); len(got) != 1 || got[0] != after {
-		t.Fatalf("providers = %v", got)
-	}
-	registry.unregister(after)
-	if got := registry.snapshot(); len(got) != 0 {
-		t.Fatalf("providers = %v", got)
-	}
 }
 
 func TestInventoryAndFaultDomainLabelsFollowTheGpuHostOnAnExistingNode(t *testing.T) {

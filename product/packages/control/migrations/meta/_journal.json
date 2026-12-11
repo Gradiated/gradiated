@@ -393,6 +393,13 @@
       "when": 1796938539823,
       "tag": "0055_restrict_training_prices",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1797015924680,
+      "tag": "0056_drop_old_training_stack",
+      "breakpoints": true
     }
   ]
 }

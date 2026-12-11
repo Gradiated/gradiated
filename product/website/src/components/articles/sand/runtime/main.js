@@ -596,8 +596,10 @@ export const mountSandScenes = (host) => {
 
     d2.tl.time(p, true);
     for (const fn of d2.afterRender) fn();
+    // The step being read: its text is lit and its loop plays.
+    const idx = state.active ?? Math.round(p);
     for (const l of d2.loops) {
-      const on = Math.round(p) === l.scene && !inTransition;
+      const on = idx === l.scene && !inTransition;
       if (on && l.tween.paused()) {
         if (suspendedLoops.has(l.tween)) l.tween.resume();
         else l.tween.restart(true);
@@ -610,7 +612,6 @@ export const mountSandScenes = (host) => {
 
     suspendedLoops.clear();
 
-    const idx = state.active ?? Math.round(p);
     if (idx !== activeIdx) {
       sections.forEach((s, i) => s.classList.toggle("is-active", i === idx));
       activeIdx = idx;

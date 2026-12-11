@@ -591,6 +591,11 @@ html:has(.sand-journey) {
   margin-top: 1.1em;
 }
 
+/* A subheading under a chapter heading or a paragraph. */
+.sand-journey .scene-text > * + h3 {
+  margin-top: 0.8em;
+}
+
 .sand-journey #d2 .timing-paper {
   fill: var(--paper);
   stroke: none;

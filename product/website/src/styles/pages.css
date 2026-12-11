@@ -5785,12 +5785,11 @@ a.gr-read-author-name:focus-visible {
 }
 
 /* On phones the link goes under the heading. */
-@media (max-width: 40rem) {
-  .gr-news-head {
-    flex-direction: column;
-    align-items: flex-start;
-    gap: calc(0.5 * var(--u));
-  }
+.gr-root[data-tier="narrow"] .gr-news-head,
+.gr-root[data-tier="compact"] .gr-news-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: calc(0.5 * var(--u));
 }
 
 /* On the homepage the cards are teasers under a heading that already frames

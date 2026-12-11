@@ -961,16 +961,21 @@
   text-wrap: balance;
 }
 
-/* Lines break between the title's phrases, never inside one. */
-.gr-roadmap-title > span {
-  white-space: nowrap;
+/* On phones each phrase starts its own line, sized from the header's width
+   so "by the community," fits; a phrase still wraps if it can't. */
+.gr-root[data-tier="narrow"] .gr-roadmap-head,
+.gr-root[data-tier="compact"] .gr-roadmap-head {
+  container-type: inline-size;
 }
 
-/* On phones the type follows the screen so "by the community," fits. */
-@media (max-width: 30rem) {
-  .gr-root .gr-roadmap-title {
-    font-size: min(2.25rem, 7.5vw);
-  }
+.gr-root[data-tier="narrow"] .gr-roadmap-title,
+.gr-root[data-tier="compact"] .gr-roadmap-title {
+  font-size: clamp(1.5rem, 11.5cqi, 2.25rem);
+}
+
+.gr-root[data-tier="narrow"] .gr-roadmap-title > span,
+.gr-root[data-tier="compact"] .gr-roadmap-title > span {
+  display: block;
 }
 
 .gr-roadmap {

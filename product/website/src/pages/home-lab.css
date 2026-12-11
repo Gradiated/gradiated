@@ -961,6 +961,18 @@
   text-wrap: balance;
 }
 
+/* Lines break between the title's phrases, never inside one. */
+.gr-roadmap-title > span {
+  white-space: nowrap;
+}
+
+/* On phones the type follows the screen so "by the community," fits. */
+@media (max-width: 30rem) {
+  .gr-root .gr-roadmap-title {
+    font-size: min(2.25rem, 7.5vw);
+  }
+}
+
 .gr-roadmap {
   display: grid;
   gap: var(--u);

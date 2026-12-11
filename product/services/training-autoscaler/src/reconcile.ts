@@ -102,6 +102,18 @@ const isErrorState = (vm: BurstVm): boolean => {
 
 // grad-trainer appends a random "-<6hex>" suffix to GRAD_WORKER_ID on each
 // container start, so match both exact vm.name and `${vm.name}-*` entries.
+const isWorkerActiveInSet = (
+  activeWorkerIds: ReadonlySet<string>,
+  vmName: string,
+): boolean => {
+  if (activeWorkerIds.has(vmName)) return true;
+  const prefix = `${vmName}-`;
+  for (const id of activeWorkerIds) {
+    if (id.startsWith(prefix)) return true;
+  }
+  return false;
+};
+
 const workerPhaseFor = (
   workerPhases: ReadonlyMap<string, string>,
   vmName: string,
@@ -403,6 +415,23 @@ export const createReconciler = (
     d.workerPhases.size > 0;
   const isPoolCompletelyIdle = (d: DemandSnapshot): boolean =>
     d.open === 0 && (d.busyWorkers ?? 0) === 0;
+  const isIdleByActiveWorkers = (
+    d: DemandSnapshot,
+    vmName: string,
+  ): boolean => {
+    if (d.activeWorkerIds === undefined || d.queued > 0) return false;
+    if (d.activeWorkerIds.size < (d.busyWorkers ?? 0)) return false;
+    return !isWorkerActiveInSet(d.activeWorkerIds, vmName);
+  };
+  const isAggregateIdle = (d: DemandSnapshot, vmName: string): boolean => {
+    if (
+      d.activeWorkerIds !== undefined &&
+      isWorkerActiveInSet(d.activeWorkerIds, vmName)
+    ) {
+      return false;
+    }
+    return isPoolCompletelyIdle(d) || isIdleByActiveWorkers(d, vmName);
+  };
 
   const teardownOne = async (
     vm: BurstVm,
@@ -437,7 +466,7 @@ export const createReconciler = (
           return undefined;
         }
       } else {
-        if (mode === "idle" && !isPoolCompletelyIdle(fresh)) {
+        if (mode === "idle" && !isAggregateIdle(fresh, vm.name)) {
           idleSince.delete(vm.id);
           log({
             event: "teardown_aborted_worker_busy",
@@ -637,7 +666,7 @@ export const createReconciler = (
                   const p = workerPhaseFor(demand.workerPhases, vm.name);
                   return !p || p === "idle";
                 })()
-              : isPoolCompletelyIdle(demand);
+              : isAggregateIdle(demand, vm.name);
             // Delete once confirmed not active (idle or offline), or after
             // 2m drain grace if a pre-revoke job is checkpointing.
             if (drainIdle || now - drainState.sinceMs >= 2 * 60 * 1000) {
@@ -663,7 +692,7 @@ export const createReconciler = (
 
           if (!phase) {
             if (!hasPerWorkerPhases(demand)) {
-              if (isPoolCompletelyIdle(demand)) {
+              if (isAggregateIdle(demand, vm.name)) {
                 // Aggregate-metrics mode (grad_worker_phase has no worker_id):
                 // zero open jobs and zero busy workers means every burst VM is idle.
                 if (ageMs >= config.maxVmAgeMs) {

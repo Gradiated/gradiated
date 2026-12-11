@@ -774,4 +774,48 @@ describe("training-autoscaler reconciler", () => {
     expect(r.launched[0]?.region).toBe("eu-north1");
     expect(r.launched[0]?.name).toMatch(/^grad-worker-h100-burst-/);
   });
+
+  it("scales down idle burst VMs via activeWorkerIds even when other workers are busy", async () => {
+    let now = 20_000_000;
+    const mocks = makeMocks();
+    const reconciler = createReconciler(baseConfig, {
+      ...mocks,
+      now: () => now,
+    });
+    const idleVm: BurstVm = {
+      id: "vm-idle",
+      name: "grad-worker-h200-burst-idle",
+      region: "eu-north1",
+      state: "RUNNING",
+      createdAtMs: now - 10 * 60 * 1000,
+      leaseId: "lease-idle",
+    };
+    const busyVm: BurstVm = {
+      id: "vm-busy",
+      name: "grad-worker-h200-burst-busy",
+      region: "eu-north1",
+      state: "RUNNING",
+      createdAtMs: now - 10 * 60 * 1000,
+      leaseId: "lease-busy",
+    };
+    const demand: DemandSnapshot = {
+      queued: 0,
+      open: 2,
+      busyWorkers: 2,
+      onlineWorkers: 3,
+      workerPhases: new Map(),
+      activeWorkerIds: new Set([
+        "grad-worker-us-h200-1-8f4e1b",
+        `${busyVm.name}-abc123`,
+      ]),
+    };
+
+    const r1 = await reconciler.reconcile(demand, [idleVm, busyVm]);
+    expect(r1.deleted).toHaveLength(0);
+
+    now += 5 * 60 * 1000 + 1_000;
+    const r2 = await reconciler.reconcile(demand, [idleVm, busyVm]);
+    expect(r2.deleted.map((d) => d.id)).toEqual(["vm-idle"]);
+    expect(mocks.revoked).toEqual(["lease-idle"]);
+  });
 });

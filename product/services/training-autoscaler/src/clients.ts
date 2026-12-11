@@ -4,6 +4,9 @@ export type DemandSnapshot = {
   // Map of worker_id -> active phase ("idle", "running", "setup", etc.) when
   // per-worker labels are exported; empty when only aggregate gauges exist.
   workerPhases: Map<string, string>;
+  // Active leased worker_ids from grad-server (/internal/v1/workers/active),
+  // enabling exact per-worker idle scale-down when Prometheus only has aggregate gauges.
+  activeWorkerIds?: ReadonlySet<string> | undefined;
   // Aggregate counts from grad_worker_phase{phase!="idle"} and grad_workers_online.
   busyWorkers?: number;
   onlineWorkers?: number;
@@ -22,6 +25,7 @@ export interface GradInternalClient {
     expiresAt: string;
   }): Promise<{ token: string }>;
   revokeWorkerToken(leaseId: string): Promise<void>;
+  listActiveWorkerIds?: () => Promise<string[] | undefined>;
 }
 
 export interface TailscaleClient {
@@ -226,6 +230,27 @@ export const createGradInternalClient = (options: {
           `grad revoke worker token ${leaseId} failed (${res.status}): ${text.slice(0, 300)}`,
         );
       }
+    },
+
+    async listActiveWorkerIds() {
+      const key = await options.orchestratorKey();
+      const res = await fetchFn(`${base}/internal/v1/workers/active`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${key}` },
+        signal: AbortSignal.timeout(10_000),
+      });
+      if (res.status === 404) return undefined;
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(
+          `grad list active workers failed (${res.status}): ${text.slice(0, 300)}`,
+        );
+      }
+      const data = (await res.json()) as { worker_ids?: unknown };
+      if (!Array.isArray(data.worker_ids)) return undefined;
+      return data.worker_ids.filter(
+        (id): id is string => typeof id === "string",
+      );
     },
   };
 };

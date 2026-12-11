@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"regexp"
+	"slices"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -54,6 +55,38 @@ func targetBundle(ctx context.Context, objects dynamic.Interface, instanceID str
 		return nil, fmt.Errorf("GpuHost gpu-%s names an invalid host bundle", instanceID)
 	}
 	return &hostBundle{SHA256: bundle.SHA256, BaseID: bundle.BaseID}, nil
+}
+
+// runtimesFor returns the runtimes a host with this GPU should hold. A runtime
+// that lists gpu_products is staged only on those GPUs, so one model's bundles
+// don't take disk and download time on hosts that never run it. A runtime
+// without the list, or with one that can't be read, is staged on every host.
+// With no runtime left the host is not configured and keeps what it holds,
+// because its agent refuses an empty catalogue.
+func runtimesFor(catalogue json.RawMessage, gpuProduct string) json.RawMessage {
+	var runtimes map[string]json.RawMessage
+	if err := json.Unmarshal(catalogue, &runtimes); err != nil {
+		return catalogue
+	}
+	for digest, profile := range runtimes {
+		var only struct {
+			GPUProducts []string `json:"gpu_products"`
+		}
+		if json.Unmarshal(profile, &only) != nil {
+			continue
+		}
+		if len(only.GPUProducts) > 0 && !slices.Contains(only.GPUProducts, gpuProduct) {
+			delete(runtimes, digest)
+		}
+	}
+	if len(runtimes) == 0 {
+		return nil
+	}
+	filtered, err := json.Marshal(runtimes)
+	if err != nil {
+		return catalogue
+	}
+	return filtered
 }
 
 // configureHost stages the pod runtimes and, if the operator chose one, the

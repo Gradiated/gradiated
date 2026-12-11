@@ -690,7 +690,7 @@ func main() {
 					defer cancel()
 					hosts, err := listHosts(ctx, objects)
 					for index := range hosts {
-						hosts[index].Runtimes = config.Runtimes
+						hosts[index].Runtimes = runtimesFor(config.Runtimes, hosts[index].GPUProduct)
 					}
 					return hosts, err
 				}

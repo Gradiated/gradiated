@@ -87,6 +87,20 @@ class RenderTests(unittest.TestCase):
             with patch.object(renderer, 'RUNTIMES', catalogue), self.assertRaisesRegex(ValueError, 'no bundle for the pinned base'):
                 renderer.render()
 
+    def test_a_pool_runs_only_on_the_gpus_its_runtime_is_staged_on(self):
+        pool = {'runtime': 'qwen', 'gpu': 'H200', 'max_replicas': 1, 'progress_deadline_seconds': 60}
+        for products in (None, ['H200'], ['H200', 'B300']):
+            self.synthetic({'pool': pool}, qwen={'active_requests': 32, **({'gpu_products': products} if products else {})})
+        with self.assertRaisesRegex(ValueError, 'gpu_products leaves out'):
+            self.synthetic({'pool': pool}, qwen={'active_requests': 32, 'gpu_products': ['B300']})
+        runtimes = json.loads(renderer.RUNTIMES.read_text())
+        base = json.loads((renderer.GPU / 'pins.json').read_text())['hostBundle']['baseId']
+        release = next(iter(runtimes))
+        renderer.validate_bundles({**runtimes, release: {**runtimes[release], 'gpu_products': ['H200']}}, base)
+        for products in ('H200', [], [None], ['']):
+            with self.subTest(products=products), self.assertRaisesRegex(ValueError, 'must list GPU products'):
+                renderer.validate_bundles({**runtimes, release: {**runtimes[release], 'gpu_products': products}}, base)
+
     def test_template_and_ops_mcp_take_the_pinned_image_and_bundle(self):
         pins = {'image': '873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/inference:gpu-base-inputs-' + 'c' * 64,
                 'imageDigest': 'sha256:' + 'd' * 64,

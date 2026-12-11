@@ -33,6 +33,28 @@ the pod's processes in a cgroup with CPU, memory and process limits. It refuses
 a GPU that already has a compute process. Tensor-parallel and single-GPU
 workloads can share a host without sharing a GPU claim.
 
+### Shared GPUs
+
+Small models can share a GPU by time-slicing. Mark their runtime profile
+`"shared_gpu": true` (it must use one GPU) and set the host's
+`spec.inventory.gpuSlots` (1 to 8, default 1) to the pods each GPU should hold.
+The node then offers `gpuCount × gpuSlots` as `nvidia.com/gpu`, and each pod
+still requests one; the `nvidia.com/gpu.count` label stays the physical count.
+
+A shared pod joins the least-used GPU that only shared pods use, up to eight per
+GPU. It takes the GPU's lock shared where other pods take it exclusively, so
+neither kind can start on the other's GPU, even after an agent restart. A pod
+keeps the claim it was admitted with; changing `shared_gpu` affects new pods.
+
+- **Nothing limits GPU memory.** Each runtime must bound its own.
+- **Only the first pod on a shared GPU checks it for stray compute processes.**
+  Hosts are containers, where `nvidia-smi` cannot tell another pod's process
+  from a stray one, so a pod that joins others skips the check.
+- **A host with `gpuSlots` above 1 must have one GPU and carry a
+  `gradiated.com/reserved` taint.** Kubernetes counts slots, not claims, so it
+  could otherwise place an exclusive pod there or crowd one GPU. The controller
+  skips a host that breaks this, and offers no GPUs until its agent can share.
+
 `product/inference/gpu/runtimes.json` pins the supported bundles and their execution settings. The
 agent accepts one runtime container per pod and rejects commands, environment
 overrides, mounts and host networking. Models run as `runtime`; their Desmond
@@ -106,13 +128,14 @@ references, never key values.
 The controller reads its hosts only from the `GpuHost` objects, when it becomes
 leader; an invalid object is skipped and the operator marks it Degraded. If the
 objects cannot be listed, the leader gives up the lease so another replica tries.
-When any `GpuHost` changes (added, removed or edited), the leader steps down and
-the next leader restarts every host's virtual node, not just the changed one.
-Heartbeats pause for about a minute; serving processes on the hosts keep running,
-as they did when a host list change restarted the controller. Each node
-carries `gradiated.com/provider` from the `GpuHost` (`runpod` or `aws`) and
-`gradiated.com/fault-domain`, the host's RunPod machine ID or EC2 availability
-zone, for topology spread and anti-affinity. The `gpu-fleet` operator
+The leader then follows them: adding, removing or editing a `GpuHost` starts,
+stops or restarts only that host's virtual node and leaves every other host's
+heartbeats alone. An edited host's node restarts once its previous worker has
+finished, usually within a minute. Serving processes on the hosts keep
+running. Each node
+carries `gradiated.com/provider` from the `GpuHost` (`runpod`, `aws` or `nebius`)
+and `gradiated.com/fault-domain`, the host's RunPod machine ID, EC2 availability
+zone or Nebius region, for topology spread and anti-affinity. The `gpu-fleet` operator
 (`product/services/gpu-fleet`) keeps each host's private Service, reports its
 health in its `GpuHost` status, and holds a deleted `GpuHost` until no pods run on
 it; see the retirement steps in the [instance setup plan](../../docs/INSTANCE_SETUP_PLAN.md).
@@ -121,7 +144,7 @@ All production serving replicas and training Jobs use Kubernetes. Existing
 RunPod containers retain a suspended legacy main process only to preserve their
 reservation; it has no jobs or cluster access. New hosts use the GPU base image.
 
-Use Go 1.26.11, matching the compiler pinned in CI and the controller builder
+Use Go 1.26.12, matching the compiler pinned in CI and the controller builder
 image. Run the local adapter checks with:
 
 ```sh
@@ -222,7 +245,7 @@ traffic in proportion to their slots.
 }
 ```
 
-A pool may set `runtime`, `gpu`, `gpu_count`, `reservation`, `spread`
+A pool may set `runtime`, `gpu`, `gpu_count`, `reservation`, `elastic`, `spread`
 (`required` or `preferred` one replica per host), `slots`, `max_replicas`,
 `mode`, `replicas`, `progress_deadline_seconds`, `max_surge`, `max_unavailable`,
 `rolling_update`, `labels` and `annotations`. The renderer rejects anything
@@ -325,6 +348,10 @@ so adding a host to a reservation is a `hosts.yaml` change. Kimi K3.1 Pro
 reserves both eight-B300 hosts as `kimi-k31`; every other host is shared. A
 tensor-parallel replica needs all its GPUs on one host; `gpu_count` selects
 hosts by size.
+
+A pool with `"elastic": true` runs instead on machines the serving autoscaler
+rents, which are not in `hosts.yaml`. It names the reservation those machines
+carry, which no listed host may have, and takes no `provider`.
 
 Training runs opportunistically on shared capacity. Training Jobs use the
 `gpu-training` PriorityClass, below the default priority of model pods, so a

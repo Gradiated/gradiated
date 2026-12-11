@@ -61,6 +61,16 @@ export const fakeKubernetes = () => {
     objects.set(path, stored);
     return clone(stored);
   };
+  // Deletion as the API server does it: immediate without finalizers,
+  // otherwise only marked until they are removed.
+  const remove = (path: string) => {
+    const item = objects.get(path);
+    if (!item) return;
+    if (!(item.metadata.finalizers as string[] | undefined)?.length)
+      return objects.delete(path);
+    item.metadata.deletionTimestamp ??= new Date().toISOString();
+    item.metadata.resourceVersion = String(++version);
+  };
   const missing = (path: string) =>
     new KubernetesError(404, `Kubernetes ${path} returned 404`);
 
@@ -142,6 +152,10 @@ export const fakeKubernetes = () => {
       item.metadata.uid = current.metadata.uid;
       return store(path, item);
     },
+    async delete(request) {
+      calls.push({ method: "DELETE", path: request });
+      remove(request.split("?")[0]!);
+    },
   };
 
   return {
@@ -158,16 +172,7 @@ export const fakeKubernetes = () => {
           ...clone(item.metadata),
         },
       }),
-    // Deletion as the API server does it: immediate without finalizers,
-    // otherwise only marked until they are removed.
-    delete: (path: string) => {
-      const item = objects.get(path);
-      if (!item) return;
-      if (!(item.metadata.finalizers as string[] | undefined)?.length)
-        return objects.delete(path);
-      item.metadata.deletionTimestamp ??= new Date().toISOString();
-      item.metadata.resourceVersion = String(++version);
-    },
+    delete: remove,
     read: (path: string) => {
       const item = objects.get(path);
       return item && clone(item);

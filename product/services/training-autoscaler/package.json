@@ -3,6 +3,20 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
+  "exports": {
+    "./cloud-init": {
+      "types": "./dist/cloud-init.d.ts",
+      "default": "./dist/cloud-init.js"
+    },
+    "./nebius": {
+      "types": "./dist/nebius.d.ts",
+      "default": "./dist/nebius.js"
+    },
+    "./runpod": {
+      "types": "./dist/runpod.d.ts",
+      "default": "./dist/runpod.js"
+    }
+  },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "check": "tsc --noEmit && vitest run",

@@ -67,7 +67,7 @@ which every collaborator has through the `Restricted` group: it creates the
 profile if needed and opens an AWS sign-in when the session has expired. Rerun it when that secret changes; it keeps any
 variables only your `.env` has under a local-only section.
 
-`pnpm dev` first stops stale application listeners (3000–3004, 9003–9004,
+`pnpm dev` first stops stale application listeners (3000–3004, 3008, 9003–9004,
 8233, 9464–9465, and 30000), then launches mprocs. It leaves datastore ports alone. Prefer it over
 invoking `mprocs` directly so a process left behind by an earlier crash cannot
 block startup.
@@ -86,6 +86,7 @@ provider. Management requests still go to the API on 3001.
 | Service                      | Local endpoint                      |
 | ---------------------------- | ----------------------------------- |
 | Console                      | `http://localhost:3000`             |
+| Admin portal                 | `http://localhost:3008`             |
 | Management API               | `http://127.0.0.1:3001`             |
 | Gateway (internal inference) | `http://127.0.0.1:3002`             |
 | Proxy (client inference)     | `http://127.0.0.1:3003`             |
@@ -198,12 +199,13 @@ listeners before it starts one persistent SSH session. Press `Control-C` to
 stop all forwarded ports. Visit `http://gradiated-dev.test:3000` for port 3000
 and use the same pattern for the other ports.
 
-In production, the console is hosted at `https://console.gradiated.com` and the
-API at `https://api.gradiated.com`. Set `VITE_API_URL` when building the console,
+In production, the console is hosted at `https://console.gradiated.com`, the
+staff admin portal at `https://admin.gradiated.com`, and the API at
+`https://api.gradiated.com`. Set `VITE_API_URL` when building the console,
 `BETTER_AUTH_URL` to the API origin, and `CONSOLE_URL` to the console origin.
-`TRUSTED_ORIGINS` must contain the exact console and website origins. Local
-development leaves `VITE_API_URL` unset and uses the configured console and
-website ports.
+`TRUSTED_ORIGINS` must contain the exact console, admin portal, and website
+origins. Local development leaves `VITE_API_URL` unset and uses the configured
+console, admin, and website ports.
 
 Training, task pages, custom LoRA uploads and production task models in the
 playground are available to every signed-in workspace member, subject to their

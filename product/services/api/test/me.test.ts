@@ -102,3 +102,33 @@ it("reports staff access from the resolved session", async () => {
   expect(response.status).toBe(200);
   await expect(response.json()).resolves.toMatchObject({ is_staff: true });
 });
+
+it("rejects browser session requests whose X-Gradiated-Session-Identity header does not match", async () => {
+  const app = createTestApp({
+    auth: {
+      ...authenticated,
+      resolveSession: async () => ({
+        ...user,
+        isStaff: true,
+        impersonatedBy: null,
+      }),
+    },
+    services: { organizations: { listForUser: async () => [] } },
+  });
+
+  const matching = await app.request("/api/v1/me", {
+    headers: { "X-Gradiated-Session-Identity": `${user.id}:` },
+  });
+  expect(matching.status).toBe(200);
+
+  const mismatched = await app.request("/api/v1/me", {
+    headers: {
+      "X-Gradiated-Session-Identity": `other-user:${user.id}`,
+    },
+  });
+  await expectProblem(mismatched, {
+    status: 409,
+    code: "session_identity_mismatch",
+    type: "session-identity-mismatch",
+  });
+});

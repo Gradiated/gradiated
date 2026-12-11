@@ -25,6 +25,7 @@ on:
       - product/inference/runtimes/glm-sglang/**
       - product/inference/runtimes/deepseek-sglang/**
       - product/inference/runtimes/qwen3-sglang/**
+      - product/inference/runtimes/qwen35-sglang/**
       - product/inference/runtimes/kimi-k31/**
       - product/inference/runtimes/energy/**
       - product/inference/lora/**
@@ -92,6 +93,7 @@ jobs:
           python3 -m unittest discover -s product/inference/runtimes/glm-sglang -p test_config.py
           python3 -m unittest discover -s product/inference/runtimes/deepseek-sglang -p test_config.py
           python3 -m unittest discover -s product/inference/runtimes/qwen3-sglang -p test_config.py
+          python3 -m unittest discover -s product/inference/runtimes/qwen35-sglang -p 'test_*.py'
           python3 -m unittest discover -s product/inference/runtimes/kimi-k31 -p test_config.py
           python3 -m unittest discover -s product/inference/bundles/kimi-k31-pro/tests -p test_verify_environment.py
           python3 -m unittest discover -s product/inference/bundles/glm-5-3-flash-sglang/tests -p 'test_*.py'
@@ -161,7 +163,9 @@ jobs:
         with:
           project: ${{ vars.DEPOT_PROJECT_ID }}
           context: ${{ matrix.bundle == 'host' && '.' || 'product/inference' }}
-          file: ${{ format('product/inference/bundles/{0}/Dockerfile', matrix.bundle) }}
+          # The five Qwen3.5 bundles share one Dockerfile.
+          file: ${{ format('product/inference/bundles/{0}/Dockerfile', (startsWith(matrix.bundle, 'qwen35-') || startsWith(matrix.bundle, 'qwen38-')) && 'qwen35-sglang' || matrix.bundle) }}
+          build-args: BUNDLE=${{ matrix.bundle }}
           platforms: linux/amd64
           build-contexts: runtime-base=docker-image://${{ env.BASE_IMAGE }}
           target: artifact

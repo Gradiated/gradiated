@@ -15,6 +15,7 @@ import { DELETION_COST, PAUSED_REPLICAS } from "../../src/cluster.js";
 import { uncordonIfReturned } from "../../src/drain.js";
 import { createEnrollment } from "../../src/enroll.js";
 import {
+  ELASTIC_ANNOTATION,
   GPU_HOSTS,
   LEASE_ANNOTATION,
   NODES,
@@ -60,6 +61,9 @@ export type HostSpec = {
   untagged?: boolean;
   ownerAccount?: string;
   gpuProduct?: string;
+  // Rented by the serving autoscaler, booting with its bootstrap key. A Nebius
+  // VM's podId is the name it boots with.
+  elastic?: "runpod" | "nebius";
 };
 
 export const AWS_ACCOUNT = "111122223333";
@@ -214,14 +218,20 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
   for (const spec of hosts) {
     const host: Host = {
       ...spec,
-      state: spec.enrolled === false ? "silent" : "enrolled",
+      state: spec.elastic
+        ? "booting"
+        : spec.enrolled === false
+          ? "silent"
+          : "enrolled",
       image: spec.image ?? OLD_IMAGE,
       bundle: spec.bundle ?? OLD_BUNDLE,
       failed: "",
       outage: false,
       desiredStatus: "RUNNING",
       lastStartedAt: new Date(clock - 86_400_000).toISOString(),
-      env: {},
+      env: spec.elastic
+        ? { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: mint("tag:gpu-bootstrap").key }
+        : {},
       rejects: new Set(),
       resets: 0,
       ec2State: "running",
@@ -239,6 +249,9 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
       metadata: {
         name: `gpu-${spec.instanceId}`,
         creationTimestamp: new Date(clock - 86_400_000).toISOString(),
+        ...(spec.elastic && {
+          annotations: { [ELASTIC_ANNOTATION]: "true" },
+        }),
       },
       spec: {
         instanceId: spec.instanceId,
@@ -251,7 +264,14 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
                 availabilityZone: "us-east-1b",
                 ec2InstanceId: spec.podId,
               }
-            : { name: "runpod", accountId: "user_test", podId: spec.podId },
+            : spec.elastic === "nebius"
+              ? {
+                  name: "nebius",
+                  accountId: "project-test",
+                  region: "us-central1",
+                  nebiusInstanceId: "computeinstance-test",
+                }
+              : { name: "runpod", accountId: "user_test", podId: spec.podId },
         inventory: {
           gpuProduct: spec.gpuProduct ?? "B300",
           gpuCount: spec.gpus,

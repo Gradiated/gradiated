@@ -18,6 +18,30 @@ export const shared = [
   "product/inference/images/gpu-base/base-id",
   "tools/models/release.mjs",
 ];
+// One Dockerfile builds every Qwen3.5 training base; the bundle's name picks the model.
+export const qwen35Bundles = [
+  "qwen35-08b-sglang",
+  "qwen35-2b-sglang",
+  "qwen35-4b-sglang",
+  "qwen35-9b-sglang",
+  "qwen38-27b-sglang",
+];
+const qwen35Inputs = [
+  "product/inference/bundles/qwen35-sglang",
+  "product/inference/runtimes/qwen35-sglang",
+  "product/inference/runtimes/glm-sglang/launch.py",
+  "product/inference/runtimes/glm-sglang/service.py",
+  "product/inference/runtimes/glm/warmup-supervisor.py",
+  "product/inference/runtimes/energy",
+  "product/inference/bundles/glm-5-3-flash-sglang/requirements.txt",
+  "product/inference/bundles/glm-5-3-flash-sglang/patches",
+  "product/inference/bundles/glm-5-3-flash-sglang/patches.json",
+  "product/inference/bundles/glm-5-3-flash-sglang/apply-patches.py",
+  "product/inference/bundles/glm-5-3-flash-sglang/smg-build-requirements.txt",
+  "product/inference/bundles/glm-5-3-flash-sglang/smg-patches.json",
+  "product/inference/bundles/glm-5-3-flash-sglang/smg-lora",
+  "product/inference/lora",
+];
 export const bundles = {
   host: [
     "product/inference/bundles/host",
@@ -93,6 +117,7 @@ export const bundles = {
     "product/inference/bundles/glm-5-3-flash-sglang/jit-cache-requirements.txt",
     "product/inference/lora",
   ],
+  ...Object.fromEntries(qwen35Bundles.map((bundle) => [bundle, qwen35Inputs])),
   "decider-27b": [
     "product/inference/bundles/decider-27b",
     "product/inference/runtimes/decider",
@@ -167,6 +192,7 @@ export const manifest = ({
       ? { runtimeProfiles: ["b300-tp4"] }
       : {}),
     ...(bundle === "qwen3-8b-sglang" ? { runtimeProfiles: ["b300-tp1"] } : {}),
+    ...(qwen35Bundles.includes(bundle) ? { runtimeProfiles: ["h200-tp1"] } : {}),
     source,
     baseImage,
     baseId,

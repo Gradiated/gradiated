@@ -209,22 +209,25 @@ healthy. S3 versioning keeps previous entry points for recovery.
   (Gitleaks secret scanning, scan-policy checks and report-only Semgrep; see
   `.github/workflows/security.yml`). It also requires one approving review,
   from the `gradiated-review` app or a person with write access who is not the
-  author. `.github/workflows/ai-review-gate.yml` (backed by the shared
+  author, and every review thread resolved.
+  `.github/workflows/ai-review-gate.yml` (backed by the shared
   `Gradiated/ai-review` reusable workflow) still posts an informational
   `AI review passed` status, which is no longer required. The same workflow runs
   Claude Code (`/code-review`) and Codex (`codex exec review`) in parallel via
   the tailnet Internal AI Gateway (`tag:ai-review` -> `tag:internal-ai-gateway:8317`)
   and reviews each PR as the `gradiated-review` GitHub App (app id 5394141).
   Each reviewer comments immediately upon finishing; the gate approves once both
-  Claude and Codex pass without blocking P0/P1 findings (P2/P3 findings and
-  unresolved P2/P3 comments do not block approval), every earlier P0/P1
-  finding was addressed (followed by a clean review, or withdrawn/downgraded by
-  a reply re-check) or had its thread resolved by a collaborator with write
-  access, and neither reviewer failed on the latest commit. Otherwise it leaves
-  a comment review listing what is outstanding. Comment `@gradiated-review` (or
-  `/review`) with write access to re-check immediately, or `/rereview`
-  (`/review --force`) to force both reviewers to re-run even when threads are
-  resolved.
+  Claude and Codex pass without blocking P0/P1 findings (P2/P3 findings do not
+  block approval, though their threads must be resolved to merge), every
+  earlier P0/P1 finding was addressed (followed by a clean review, or
+  withdrawn/downgraded by a reply re-check) or had its thread resolved by a
+  collaborator with write access, and neither reviewer failed on the latest
+  commit. Otherwise it leaves a comment review listing what is outstanding.
+  `AGENTS.md` ("Pull request reviews") describes how findings, threads,
+  re-checks and that comment work.
+  Comment `@gradiated-review` (or `/review`) with write access to re-check
+  immediately, or `/rereview` (`/review --force`) to force both reviewers to
+  re-run even when threads are resolved.
   GitHub cannot send review requests to apps. The rule is documented at the top
   of the workflow. The app's private key (`AI_REVIEW_APP_PRIVATE_KEY`) and
   gateway bearer key (`INTERNAL_AI_GATEWAY_API_KEY`) live in the

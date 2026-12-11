@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { bundles } from "./release.mjs";
+import { bundles, qwen35Bundles } from "./release.mjs";
 import { bundlesToVerify, workflowRequiresVerification } from "./verify-inputs.mjs";
 
 const every = Object.keys(bundles);
@@ -25,7 +25,7 @@ test("trigger-only edits keep verification scoped to actual runtime inputs", () 
     ".github/workflows/model-deployment.yml",
     "product/inference/runtimes/energy/middleware.py",
   ], { triggerOnly: true }), [
-    "glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang",
+    "glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang", ...qwen35Bundles,
   ]);
   assert.deepEqual(bundlesToVerify([".github/workflows/model-deployment.yml"], { triggerOnly: true }), []);
 });
@@ -64,6 +64,7 @@ test("a bundle's own inputs verify only that bundle", () => {
     "glm-5-3-flash-sglang",
     "deepseek-v4-1-flash-sglang",
     "qwen3-8b-sglang",
+    ...qwen35Bundles,
   ]);
 });
 test("router runtime changes verify only its bundle", () => {
@@ -72,6 +73,7 @@ test("router runtime changes verify only its bundle", () => {
     "glm-5-3-flash-sglang",
     "deepseek-v4-1-flash-sglang",
     "qwen3-8b-sglang",
+    ...qwen35Bundles,
     "router-1",
   ]);
 });
@@ -148,6 +150,7 @@ test("shared SGLang build and service changes verify GLM, DeepSeek and Qwen3", (
       "deepseek-v4-1-flash-sglang",
       "glm-5-3-flash-sglang",
       "qwen3-8b-sglang",
+      ...qwen35Bundles,
     ]);
   }
   assert.deepEqual(
@@ -158,12 +161,16 @@ test("shared SGLang build and service changes verify GLM, DeepSeek and Qwen3", (
     bundlesToVerify(["product/inference/runtimes/qwen3-sglang/config.py"]),
     ["qwen3-8b-sglang"],
   );
+  assert.deepEqual(
+    bundlesToVerify(["product/inference/runtimes/qwen35-sglang/config.py"]),
+    qwen35Bundles,
+  );
 });
 
 test("shared warmup changes verify GLM and Kimi runtimes", () => {
   assert.deepEqual(
     bundlesToVerify(["product/inference/runtimes/glm/warmup-supervisor.py"]),
-    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang"],
+    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang", ...qwen35Bundles],
   );
 });
 
@@ -176,7 +183,7 @@ test("Kimi changes verify its isolated runtime and shared SMG fixes verify both 
     bundlesToVerify([
       "product/inference/bundles/glm-5-3-flash-sglang/smg-patches.json",
     ]),
-    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang"],
+    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang", ...qwen35Bundles],
   );
 });
 
@@ -184,6 +191,6 @@ test("Kimi changes verify its isolated runtime and shared SMG fixes verify both 
 test("shared energy attribution changes verify all SGLang bundles", () => {
   assert.deepEqual(
     bundlesToVerify(["product/inference/runtimes/energy/middleware.py"]),
-    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang"],
+    ["glm-5-3-flash-sglang", "kimi-k31-pro", "deepseek-v4-1-flash-sglang", "qwen3-8b-sglang", ...qwen35Bundles],
   );
 });

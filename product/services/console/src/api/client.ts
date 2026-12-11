@@ -1,5 +1,10 @@
 import createClient from "openapi-fetch";
 
+import {
+  getActiveTabIdentity,
+  SESSION_IDENTITY_HEADER,
+  verifyIdentityBeforeWrite,
+} from "@/lib/session-sync";
 import type { components, paths } from "./schema";
 
 type ProblemField = keyof Pick<
@@ -13,9 +18,40 @@ interface FetchResult<T> {
   response: Response;
 }
 
+const IDENTITY_EXEMPT_PATHS = new Set([
+  "/api/v1/admin/impersonations/stop",
+  "/api/v1/invitations/preview",
+]);
+
 export const api = createClient<paths>({
   baseUrl: import.meta.env.VITE_API_URL ?? "",
   credentials: "include",
+});
+
+api.use({
+  async onRequest({ request }) {
+    if (request.method === "GET" || request.method === "HEAD") return request;
+    if (request.headers.has("authorization")) return request;
+
+    const origin =
+      typeof window !== "undefined"
+        ? window.location.origin
+        : "http://127.0.0.1";
+    const pathname = new URL(request.url, origin).pathname;
+    if (
+      !pathname.startsWith("/api/v1/") ||
+      IDENTITY_EXEMPT_PATHS.has(pathname)
+    ) {
+      return request;
+    }
+
+    await verifyIdentityBeforeWrite();
+    const expectedIdentity = getActiveTabIdentity();
+    if (expectedIdentity) {
+      request.headers.set(SESSION_IDENTITY_HEADER, expectedIdentity);
+    }
+    return request;
+  },
 });
 
 export class ApiError extends Error {
@@ -67,3 +103,8 @@ export const needsStaffSessionRecovery = (error: unknown) =>
   error instanceof ApiError &&
   error.status === 401 &&
   error.code === "staff_session_recovery_required";
+
+export const isSessionIdentityMismatch = (error: unknown) =>
+  error instanceof ApiError &&
+  error.status === 409 &&
+  error.code === "session_identity_mismatch";

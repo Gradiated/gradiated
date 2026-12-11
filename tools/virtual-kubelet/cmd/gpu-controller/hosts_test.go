@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -14,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/dynamic"
 	dynamicfake "k8s.io/client-go/dynamic/fake"
 	"k8s.io/client-go/kubernetes/fake"
 	k8stesting "k8s.io/client-go/testing"
@@ -103,7 +106,7 @@ func TestControllerReadsTheFleetFromGpuHosts(t *testing.T) {
 	want := host{InstanceID: first, Provider: "runpod", Endpoint: "http://gpu-" + first + ".tailscale-inference.svc.cluster.local:8888/_kubelet",
 		TokenFile: "/var/run/gradiated-host-keys/" + first, GPUCount: 4, CPU: 64, MemoryGiB: 896, GPUProduct: "B300",
 		FaultDomain: "machine01a0"}
-	if hostsSignature(hosts[:1]) != hostsSignature([]host{want}) {
+	if !reflect.DeepEqual(hosts[0], want) {
 		t.Fatalf("host = %+v, want %+v", hosts[0], want)
 	}
 }
@@ -141,16 +144,70 @@ func TestAnAwsHostIsLabelledWithItsProviderAndZone(t *testing.T) {
 	}
 }
 
+func slottedHostObject(id string, gpus int64, slots any) *unstructured.Unstructured {
+	object := gpuHostObject(id, gpus)
+	object.Object["spec"].(map[string]any)["inventory"].(map[string]any)["gpuSlots"] = slots
+	object.Object["spec"].(map[string]any)["extraTaints"] = []any{map[string]any{"key": reservedTaint, "value": "qwen-small", "effect": "NoSchedule"}}
+	return object
+}
+
+func TestGPUSlotsMultiplyTheAdvertisedGPUsButNotThePhysicalCount(t *testing.T) {
+	for name, c := range map[string]struct {
+		object *unstructured.Unstructured
+		gpus   string
+	}{
+		"no slots":   {gpuHostObject(first, 4), "4"},
+		"one slot":   {slottedHostObject(first, 4, int64(1)), "4"},
+		"four slots": {slottedHostObject(first, 1, int64(4)), "4"},
+	} {
+		h, err := hostFromObject(c.object.Object)
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		resources := nodeResources(h, true)
+		gpu := resources["nvidia.com/gpu"]
+		if gpu.String() != c.gpus {
+			t.Errorf("%s: node offers %s GPUs, want %s", name, gpu.String(), c.gpus)
+		}
+		if resources.Cpu().String() != "64" || resources.Memory().String() != "896Gi" || resources.Pods().String() != "16" {
+			t.Errorf("%s: resources = %v", name, resources)
+		}
+		if got, want := nodeLabels(h)["nvidia.com/gpu.count"], fmt.Sprint(h.GPUCount); got != want {
+			t.Errorf("%s: gpu.count label = %s, want %s", name, got, want)
+		}
+	}
+}
+
+func TestANebiusHostIsLabelledWithItsProviderAndRegion(t *testing.T) {
+	object := slottedHostObject(first, 1, int64(4))
+	object.Object["spec"].(map[string]any)["provider"] = map[string]any{"name": "nebius", "accountId": "project-test",
+		"region": "eu-north1", "nebiusInstanceId": "computeinstance-test"}
+	hosts, err := listHosts(context.Background(), fleetClient(object))
+	if err != nil || len(hosts) != 1 {
+		t.Fatalf("hosts = %+v, err %v", hosts, err)
+	}
+	labels := nodeLabels(hosts[0])
+	if labels[providerLabel] != "nebius" || labels[faultDomainLabel] != "eu-north1" {
+		t.Fatalf("labels = %v", labels)
+	}
+}
+
 func TestAnInvalidGpuHostIsSkippedNotTheWholeFleet(t *testing.T) {
 	misnamed := gpuHostObject(first, 4)
 	misnamed.SetName("gpu-other")
 	unknown := gpuHostObject(first, 4)
 	unknown.Object["spec"].(map[string]any)["provider"].(map[string]any)["name"] = "elsewhere"
+	unreserved := slottedHostObject(first, 1, int64(4))
+	delete(unreserved.Object["spec"].(map[string]any), "extraTaints")
 	for name, object := range map[string]*unstructured.Unstructured{
-		"misnamed":         misnamed,
-		"too many GPU":     gpuHostObject(first, 9),
-		"no GPUs":          gpuHostObject(first, 0),
-		"unknown provider": unknown,
+		"misnamed":          misnamed,
+		"too many GPU":      gpuHostObject(first, 9),
+		"no GPUs":           gpuHostObject(first, 0),
+		"unknown provider":  unknown,
+		"too many slots":    slottedHostObject(first, 1, int64(9)),
+		"negative slots":    slottedHostObject(first, 4, int64(-1)),
+		"unreserved slots":  unreserved,
+		"slots on two GPUs": slottedHostObject(first, 2, int64(4)),
 	} {
 		hosts, err := listHosts(context.Background(), fleetClient(object, gpuHostObject(second, 8)))
 		if err != nil || len(hosts) != 1 || hosts[0].InstanceID != second {
@@ -170,55 +227,151 @@ func TestAFleetThatCannotBeListedIsAnErrorNotAnEmptyFleet(t *testing.T) {
 	}
 }
 
-func TestLeaderStepsDownOnlyWhenTheFleetChanges(t *testing.T) {
-	client := fleetClient(gpuHostObject(first, 4))
-	current, _ := listHosts(context.Background(), client)
-	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	var changed atomic.Int32
-	done := make(chan struct{})
-	go func() {
-		watchHosts(ctx, client, current, 5*time.Millisecond, func() { changed.Add(1) })
-		close(done)
-	}()
-	time.Sleep(50 * time.Millisecond)
-	if changed.Load() != 0 {
-		t.Fatal("the leader stepped down without a fleet change")
+// fleetRun records which hosts' workers run and how often each has started.
+type fleetRun struct {
+	mu      sync.Mutex
+	started map[string]int
+	running map[string]int
+	// hold keeps a stopped worker from ending.
+	hold chan struct{}
+}
+
+func (r *fleetRun) run(ctx context.Context, h host) {
+	r.mu.Lock()
+	if r.started == nil {
+		r.started, r.running = map[string]int{}, map[string]int{}
 	}
-	if _, err := client.Resource(gpuHosts).Update(ctx, gpuHostObject(first, 2), metav1.UpdateOptions{}); err != nil {
-		t.Fatal(err)
+	r.started[h.InstanceID]++
+	r.running[h.InstanceID]++
+	r.mu.Unlock()
+	<-ctx.Done()
+	if r.hold != nil {
+		<-r.hold
 	}
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the leader did not step down after a GpuHost changed")
-	}
-	if changed.Load() != 1 {
-		t.Fatalf("changed called %d times", changed.Load())
+	r.mu.Lock()
+	r.running[h.InstanceID]--
+	r.mu.Unlock()
+}
+
+func (r *fleetRun) counts(id string) (started, running int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.started[id], r.running[id]
+}
+
+func (r *fleetRun) expect(t *testing.T, id string, started, running int) {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		s, n := r.counts(id)
+		if s == started && n == running {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("host %s started %d times with %d running, want %d and %d", id, s, n, started, running)
+		}
+		time.Sleep(time.Millisecond)
 	}
 }
 
-func TestALeaderWithAnEmptyFleetStepsDownWhenHostsAppear(t *testing.T) {
-	client := fleetClient()
-	hosts, err := listHosts(context.Background(), client)
-	if err != nil || len(hosts) != 0 {
-		t.Fatalf("hosts = %+v, err %v", hosts, err)
-	}
+// followFleet follows client's GpuHosts until the test ends.
+func followFleet(t *testing.T, client dynamic.Interface, record *fleetRun) (list func(error)) {
+	t.Helper()
 	ctx, stop := context.WithCancel(context.Background())
-	defer stop()
-	done := make(chan struct{})
-	go func() {
-		watchHosts(ctx, client, hosts, 5*time.Millisecond, func() {})
-		close(done)
-	}()
-	if _, err := client.Resource(gpuHosts).Create(ctx, gpuHostObject(first, 4), metav1.CreateOptions{}); err != nil {
+	var failure atomic.Pointer[error]
+	hosts, err := listHosts(ctx, client)
+	if err != nil {
 		t.Fatal(err)
 	}
-	select {
-	case <-done:
-	case <-time.After(2 * time.Second):
-		t.Fatal("the leader kept an empty fleet after GpuHosts appeared")
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		(&hostFleet{run: record.run}).follow(ctx, hosts, func(ctx context.Context) ([]host, error) {
+			if err := failure.Load(); err != nil && *err != nil {
+				return nil, *err
+			}
+			return listHosts(ctx, client)
+		}, 5*time.Millisecond)
+	}()
+	t.Cleanup(func() {
+		stop()
+		select {
+		case <-done:
+		case <-time.After(2 * time.Second):
+			t.Error("the fleet did not stop with its context")
+		}
+	})
+	return func(err error) { failure.Store(&err) }
+}
+
+func TestAddingChangingOrRemovingOneHostLeavesTheOthersRunning(t *testing.T) {
+	client, record, ctx := fleetClient(gpuHostObject(first, 4)), &fleetRun{}, context.Background()
+	followFleet(t, client, record)
+	record.expect(t, first, 1, 1)
+
+	if _, err := client.Resource(gpuHosts).Create(ctx, gpuHostObject(second, 8), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
 	}
+	record.expect(t, second, 1, 1)
+
+	if _, err := client.Resource(gpuHosts).Update(ctx, gpuHostObject(second, 2), metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	record.expect(t, second, 2, 1)
+
+	if err := client.Resource(gpuHosts).Delete(ctx, "gpu-"+second, metav1.DeleteOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	record.expect(t, second, 2, 0)
+
+	if _, err := client.Resource(gpuHosts).Create(ctx, gpuHostObject(second, 2), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	record.expect(t, second, 3, 1)
+	record.expect(t, first, 1, 1)
+}
+
+func TestAFleetThatCannotBeListedKeepsItsHostsRunning(t *testing.T) {
+	client, record := fleetClient(gpuHostObject(first, 4)), &fleetRun{}
+	fail := followFleet(t, client, record)
+	record.expect(t, first, 1, 1)
+	fail(errors.New("the API server is unavailable"))
+	time.Sleep(50 * time.Millisecond)
+	record.expect(t, first, 1, 1)
+}
+
+func TestAChangedHostWaitsForItsPreviousWorker(t *testing.T) {
+	client, record := fleetClient(gpuHostObject(first, 4)), &fleetRun{hold: make(chan struct{})}
+	followFleet(t, client, record)
+	record.expect(t, first, 1, 1)
+	if _, err := client.Resource(gpuHosts).Update(context.Background(), gpuHostObject(first, 2), metav1.UpdateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(50 * time.Millisecond)
+	started, running := record.counts(first)
+	close(record.hold)
+	if started != 1 || running != 1 {
+		t.Fatalf("host started %d times with %d running before its previous worker ended", started, running)
+	}
+	record.expect(t, first, 2, 1)
+}
+
+func TestEquivalentGpuHostsAreTheSameHost(t *testing.T) {
+	if !sameHost(host{InstanceID: first}, host{InstanceID: first, ExtraTaints: hostTaints{}}) {
+		t.Fatal("an empty extraTaints must not restart a host")
+	}
+	if sameHost(host{InstanceID: first, GPUCount: 1}, host{InstanceID: first, GPUCount: 2}) {
+		t.Fatal("a different inventory must restart a host")
+	}
+}
+
+func TestAnEmptyFleetStartsHostsWhenTheyAppear(t *testing.T) {
+	client, record := fleetClient(), &fleetRun{}
+	followFleet(t, client, record)
+	if _, err := client.Resource(gpuHosts).Create(context.Background(), gpuHostObject(first, 4), metav1.CreateOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	record.expect(t, first, 1, 1)
 }
 
 func TestInventoryAndFaultDomainLabelsFollowTheGpuHostOnAnExistingNode(t *testing.T) {

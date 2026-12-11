@@ -1,4 +1,9 @@
-import type { Condition, GpuHost, HostStatus } from "./hosts.js";
+import {
+  isElastic,
+  type Condition,
+  type GpuHost,
+  type HostStatus,
+} from "./hosts.js";
 import type { Observation } from "./observe.js";
 
 // A host may miss pings this long before it is reported Degraded, so a brief
@@ -44,6 +49,9 @@ const problem = (
       message: `The host agent reports instance ${observation.instanceId}`,
     };
   if (observation.reachable) return;
+  // A rented machine takes a while to boot and enroll, and the serving
+  // autoscaler deletes one that does not.
+  if (isElastic(host) && !lastSeen) return;
   const since = Math.max(
     ...[lastSeen ?? host.metadata.creationTimestamp, findings.leadingSince]
       .map((time) => Date.parse(time ?? ""))

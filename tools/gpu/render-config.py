@@ -37,8 +37,9 @@ def set_infra_root(infra_root):
 
 # The Virtual Kubelet node label gradiated.com/provider of each GpuHost
 # spec.provider.name, and the field naming the host at that provider.
-PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId'}
+PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId', 'nebius': 'nebiusInstanceId'}
 INDEPENDENT_MANAGEMENT_KEY = 'fleet.gradiated.com/independent-management-key'
+ELASTIC_HOST_KEYS = 'gpu-elastic-host-keys'
 
 
 # Field bounds are checked against the GpuHost CRD schema by
@@ -113,7 +114,7 @@ RESERVED = 'gradiated.com/reserved'
 PROMETHEUS = 'http://observability-kube-prometh-prometheus.observability.svc:9090'
 REPLICA_RULES = KUBE / 'workloads/observability/model-replica-rules.yaml'
 NAME = re.compile(r'[a-z](?:[a-z0-9-]*[a-z0-9])?')
-POOL_FIELDS = {'runtime', 'gpu', 'gpu_count', 'provider', 'reservation', 'spread', 'slots', 'max_replicas', 'mode', 'replicas',
+POOL_FIELDS = {'runtime', 'gpu', 'gpu_count', 'provider', 'reservation', 'elastic', 'spread', 'slots', 'max_replicas', 'mode', 'replicas',
                'utilization', 'hold_minutes',
                'progress_deadline_seconds', 'max_surge', 'max_unavailable', 'rolling_update', 'pause_before_promotion', 'labels', 'annotations'}
 SERVING_ANNOTATIONS = {'gradiated.com/model-id', 'gradiated.com/release',
@@ -192,13 +193,26 @@ def plan(models, runtimes, hosts):
             hold = pool.get('hold_minutes', HOLD_MINUTES)
             if not count(hold, 10) or hold > 120:
                 raise ValueError(f'Pool {name} hold_minutes must be an integer from 10 to 120')
-            if 'reservation' in pool and not reserved.get(pool['reservation']):
+            # An elastic pool runs on machines the serving autoscaler rents, from any
+            # provider. They are not in hosts.yaml; their reservation is the pool's.
+            elastic = pool.get('elastic', False)
+            if type(elastic) is not bool:
+                raise ValueError(f'Pool {name} elastic must be a boolean')
+            if elastic and ('reservation' not in pool or 'provider' in pool):
+                raise ValueError(f'Elastic pool {name} needs a reservation and takes no provider')
+            if elastic and (not NAME.fullmatch(str(pool['reservation'])) or pool['reservation'] in reserved):
+                raise ValueError(f'Elastic pool {name} needs a DNS label reservation no host in hosts.yaml has')
+            # Its pods choose hosts by GPU type, so an open host of that type would take them.
+            if elastic and any(host.get('gpu_product') == pool.get('gpu') and not any(
+                    taint['key'] == RESERVED for taint in host.get('extra_taints', [])) for host in hosts):
+                raise ValueError(f'Elastic pool {name} would also run on an unreserved {pool["gpu"]} host in hosts.yaml')
+            if not elastic and 'reservation' in pool and not reserved.get(pool['reservation']):
                 raise ValueError(f'Pool {name} needs a host in hosts.yaml reserved for {pool["reservation"]!r}')
             # The hosts a pool runs on: RunPod unless it names another provider.
             provider = pool.get('provider', 'runpod')
             if provider not in PROVIDERS:
                 raise ValueError(f'Pool {name} provider must be one of {sorted(PROVIDERS)}')
-            if 'reservation' in pool and any(providers[host] != provider for host in reserved[pool['reservation']]):
+            if not elastic and 'reservation' in pool and any(providers[host] != provider for host in reserved[pool['reservation']]):
                 raise ValueError(f'Pool {name} runs on {provider} hosts, but a host reserved for '
                                  f'{pool["reservation"]!r} is not one')
             pools[name] = {**pool, 'model': model_id, 'mode': mode, 'slots': slots, 'floor': floor,
@@ -267,13 +281,17 @@ def rollout(name, pool, runtimes):
         # revisions become stable at once; once max_replicas is raised the worker
         # still routes only pods that pass their own SDK qualification.
         steps = []
-    selector = {'gradiated.com/provider': pool.get('provider', 'runpod'), 'nvidia.com/gpu.product': pool['gpu']}
+    elastic = pool.get('elastic', False)
+    selector = {} if elastic else {'gradiated.com/provider': pool.get('provider', 'runpod')}
+    selector['nvidia.com/gpu.product'] = pool['gpu']
     if 'gpu_count' in pool:
         if not count(pool['gpu_count'], 1):
             raise ValueError('gpu_count must be a positive integer')
         selector['nvidia.com/gpu.count'] = str(pool['gpu_count'])
     tolerations = [{'key': 'gradiated.com/gpu', 'operator': 'Equal', 'value': 'true', 'effect': 'NoSchedule'}]
     affinity = {}
+    if elastic:
+        tolerations.append({'key': RESERVED, 'operator': 'Equal', 'value': pool['reservation'], 'effect': 'NoSchedule'})
     if pool['hosts']:
         # A reservation both admits the pool to its hosts and keeps it on them.
         tolerations.append({'key': RESERVED, 'operator': 'Equal', 'value': pool['reservation'], 'effect': 'NoSchedule'})
@@ -485,7 +503,8 @@ def replica_rules(pools):
     """Per-pool replica targets for the model availability alerts."""
     rules = []
     for name, pool in pools.items():
-        serving = pool['mode'] == 'production' and pool['maximum']
+        production = pool['mode'] == 'production'
+        serving = production and pool['maximum']
         # A rollout may take max_unavailable replicas below the floor while it
         # replaces them, but a pool with a floor always needs one ready replica.
         minimum = max(pool['floor'] - pool.get('max_unavailable', 0), min(pool['floor'], 1)) if serving else 0
@@ -495,9 +514,11 @@ def replica_rules(pools):
              'expr': f'{desired_replicas(name)} or vector({pool["floor"]})' if serving else 'vector(0)'},
             {'record': 'gradiated_model_minimum_replicas', 'labels': dict(labels),
              'expr': f'vector({minimum})'},
-            # The slots ready replicas offer, for dashboards of slot utilization.
+            # The slots ready replicas offer, for dashboards of slot utilization. A
+            # switched-off pool keeps reporting replicas its Rollout still counts as
+            # available; a pod stops counting once it starts draining.
             {'record': 'gradiated_model_ready_slots', 'labels': dict(labels),
-             'expr': f'({ready_replicas(name)} or vector(0)) * {pool["slots"]}' if serving else 'vector(0)'}]
+             'expr': f'({ready_replicas(name)} or vector(0)) * {pool["slots"]}' if production else 'vector(0)'}]
     return {'apiVersion': 'monitoring.coreos.com/v1', 'kind': 'PrometheusRule',
             'metadata': {'name': 'gradiated-model-replicas', 'labels': {'release': 'observability'}},
             'spec': {'groups': [{'name': 'gradiated.models.desired', 'rules': rules}]}}
@@ -582,9 +603,10 @@ def pinned_copies(pins):
 
 def management_key_volume(credentials):
     shared = credentials[1]['spec']['target']['name']
-    if len(credentials) == 2:
-        return {'name': 'keys', 'secret': {'secretName': shared, 'defaultMode': 288}}
-    sources = [{'secret': {'name': shared}}]
+    # First, so a fixed host's key always wins over one the serving autoscaler
+    # wrote: every elastic host's key is in this Secret, so a new machine never
+    # changes a pod template.
+    sources = [{'secret': {'name': ELASTIC_HOST_KEYS, 'optional': True}}, {'secret': {'name': shared}}]
     sources.extend({'secret': {'name': resource['spec']['target']['name'], 'optional': True}}
                    for resource in credentials[2:])
     return {'name': 'keys', 'projected': {'defaultMode': 288, 'sources': sources}}
@@ -611,13 +633,15 @@ def render(retire=()):
     pins = json.loads((GPU / 'pins.json').read_text())
     validate_pins(pins)
     validate_bundles(runtimes, pins['hostBundle']['baseId'])
-    # Controllers now read hosts from GpuHost objects. The list stays for the
-    # controller image running before the release that reads them; removing it
-    # in the same change would crash that controller before its successor starts.
-    encoded = json.dumps({'namespace': 'gpu-inference', 'hosts': hosts, 'runtimes': runtimes},
-                         separators=(',', ':'))
-    controller[0]['data']['hosts.json'] = encoded + '\n'
-    controller[1]['spec']['template']['metadata']['annotations']['gradiated.com/host-inventory'] = hashlib.sha256(encoded.encode()).hexdigest()
+    # The controller reads its hosts from GpuHost objects; the list here is for a
+    # controller old enough to need it. Only the runtime catalogue is hashed into
+    # the pod template, so a change to the host list does not roll the controller.
+    def encode(value):
+        return json.dumps(value, separators=(',', ':'))
+    controller[0]['data']['hosts.json'] = encode(
+        {'namespace': 'gpu-inference', 'hosts': hosts, 'runtimes': runtimes}) + '\n'
+    controller[1]['spec']['template']['metadata']['annotations']['gradiated.com/host-inventory'] = hashlib.sha256(
+        encode(runtimes).encode()).hexdigest()
     rbac = list(yaml.safe_load_all((GPU / 'rbac.yaml').read_text()))
     credentials = list(yaml.safe_load_all((GPU / 'credentials.yaml').read_text()))
     # Retiring has two steps. Removing a host from hosts.yaml stops Argo wanting

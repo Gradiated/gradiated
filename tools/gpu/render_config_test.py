@@ -264,14 +264,12 @@ class RenderTests(unittest.TestCase):
             deployment = next(doc for doc in resources if doc['kind'] == 'Deployment')
             volumes = deployment['spec']['template']['spec']['volumes']
             keys = next(volume for volume in volumes if volume['name'] == 'keys')
-            if not independent:
-                self.assertEqual(keys, {'name': 'keys', 'secret': {'secretName': 'gpu-controller', 'defaultMode': 288}})
-                continue
             sources = [source['secret'] for source in keys['projected']['sources']]
-            self.assertEqual(sources[0], {'name': 'gpu-controller'})
-            optional = {source['name'] for source in sources[1:] if source.get('optional')}
+            # First, so that no elastic host's key can replace a fixed host's.
+            self.assertEqual(sources[:2], [{'name': 'gpu-elastic-host-keys', 'optional': True}, {'name': 'gpu-controller'}])
+            optional = {source['name'] for source in sources[2:] if source.get('optional')}
             self.assertEqual(independent.keys(), optional)
-            self.assertEqual(len(sources), 1 + len(optional))
+            self.assertEqual(len(sources), 2 + len(optional))
 
     def test_argo_never_deletes_the_crd_or_a_gpuhost(self):
         options = self.definition['metadata']['annotations']['argocd.argoproj.io/sync-options'].split(',')
@@ -534,6 +532,28 @@ class RenderTests(unittest.TestCase):
                 self.synthetic({'pool': pool}, public={'active_requests': 12},
                                private={'active_requests': 3, 'model_id': 'test/model-staged'})
 
+    def test_an_elastic_pool_runs_on_rented_machines_of_any_provider(self):
+        pool = {'runtime': 'qwen', 'gpu': 'H200', 'reservation': 'qwen-small', 'elastic': True, 'max_replicas': 1,
+                'progress_deadline_seconds': 60}
+        pools, catalogue = self.synthetic({'qwen': pool}, qwen={'active_requests': 32})
+        spec = renderer.rollout('qwen', pools['qwen'], catalogue)['spec']['template']['spec']
+        # No rented machine is in hosts.yaml, so the pod names neither hosts nor a provider.
+        self.assertEqual(spec['nodeSelector'], {'nvidia.com/gpu.product': 'H200'})
+        self.assertNotIn('affinity', spec)
+        self.assertIn({'key': 'gradiated.com/reserved', 'operator': 'Equal', 'value': 'qwen-small', 'effect': 'NoSchedule'},
+                      spec['tolerations'])
+        taken = [{'instance_id': '019d5a4a-0000-7000-8000-000000000001', 'extra_taints': [
+            {'key': 'gradiated.com/reserved', 'value': 'qwen-small', 'effect': 'NoSchedule'}]}]
+        for invalid, hosts, message in (
+                ({key: value for key, value in pool.items() if key != 'reservation'}, (), 'needs a reservation'),
+                ({**pool, 'provider': 'runpod'}, (), 'takes no provider'),
+                ({**pool, 'elastic': 'yes'}, (), 'must be a boolean'),
+                ({**pool, 'reservation': 'Qwen small'}, (), 'DNS label'),
+                (pool, taken, 'no host in hosts.yaml'),
+                (pool, [{'instance_id': '019d5a4a-0000-7000-8000-000000000001', 'gpu_product': 'H200'}], 'unreserved H200')):
+            with self.subTest(pool=invalid), self.assertRaisesRegex(ValueError, message):
+                self.synthetic({'qwen': invalid}, hosts=hosts, qwen={'active_requests': 32})
+
     def test_a_reservation_admits_a_pool_to_its_hosts_and_keeps_it_there(self):
         reserved = self.host()
         reserved['spec']['extraTaints'] = [{'key': 'gradiated.com/reserved', 'value': 'kimi-k31', 'effect': 'NoSchedule'}]
@@ -586,6 +606,15 @@ class RenderTests(unittest.TestCase):
         unknown['spec']['provider']['name'] = 'elsewhere'
         with self.assertRaisesRegex(ValueError, 'provider must be one of'):
             renderer.inventory([unknown])
+
+        nebius = self.host('019d5a4a-0000-7000-8000-000000000005')
+        nebius['spec']['provider'] = {'name': 'nebius', 'accountId': 'project-test', 'region': 'eu-north1',
+                                      'nebiusInstanceId': 'computeinstance-test'}
+        rendered = renderer.inventory([nebius])[0]
+        self.assertEqual(rendered[0]['provider'], 'nebius')
+        # The controller reads gpuSlots from the GpuHost, so it changes nothing rendered.
+        nebius['spec']['inventory'] = {**nebius['spec']['inventory'], 'gpuSlots': 4}
+        self.assertEqual(renderer.inventory([nebius])[0], rendered)
 
         pool = {'runtime': 'private', 'gpu': 'L4', 'provider': 'aws', 'reservation': 'posthog', 'max_replicas': 1,
                 'progress_deadline_seconds': 60}
@@ -889,7 +918,9 @@ class RenderTests(unittest.TestCase):
         self.assertEqual(single['spec']['groups'][0]['rules'][1]['expr'], 'vector(1)')
         self.assertEqual(by_rollout['glm-dealign-sglang-h200'], {
             'gradiated_model_desired_replicas': 'vector(0)', 'gradiated_model_minimum_replicas': 'vector(0)',
-            'gradiated_model_ready_slots': 'vector(0)'})
+            # Replicas of a switched-off pool that have not stopped yet still count.
+            'gradiated_model_ready_slots':
+                '(max(rollout_info_replicas_available{namespace="gpu-inference",name="glm-dealign-sglang-h200"}) or vector(0)) * 3'})
         rendered = yaml.safe_load(renderer.REPLICA_RULES.read_text().split('\n', 1)[1])
         self.assertEqual(rendered, renderer.replica_rules(pools))
 

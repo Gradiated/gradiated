@@ -1,0 +1,15 @@
+--- a/sglang/srt/models/qwen3_5.py
++++ b/sglang/srt/models/qwen3_5.py
+@@ -2583,6 +2583,12 @@
+             self._load_joint_head()
+             loaded_params.update(
+                 f"pooler.head.{name}" for name, _ in self.pooler.head.named_parameters()
++            )
++        # A checkpoint whose names match nothing would otherwise serve uninitialised weights.
++        missing = sorted(set(dict(self.named_parameters())) - loaded_params)
++        if missing:
++            raise RuntimeError(
++                f"The checkpoint left {len(missing)} parameters unloaded, such as {missing[:3]}"
+             )
+         return loaded_params
+ 

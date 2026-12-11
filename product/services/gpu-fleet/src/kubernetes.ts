@@ -8,6 +8,8 @@ export interface Kubernetes {
   create(path: string, body: unknown): Promise<unknown>;
   mergePatch(path: string, body: unknown): Promise<unknown>;
   replace(path: string, body: unknown): Promise<unknown>;
+  // Resolves when the object is already gone.
+  delete(path: string): Promise<void>;
 }
 
 export class KubernetesError extends Error {
@@ -79,17 +81,21 @@ export const inClusterKubernetes = (): Kubernetes => {
       req.end(payload);
     });
 
+  const unlessMissing = (error: unknown) => {
+    if (error instanceof KubernetesError && error.status === 404)
+      return undefined;
+    throw error;
+  };
+
   return {
-    get: (path) =>
-      call("GET", path).catch((error: unknown) => {
-        if (error instanceof KubernetesError && error.status === 404)
-          return undefined;
-        throw error;
-      }),
+    get: (path) => call("GET", path).catch(unlessMissing),
     list: async (path) =>
       ((await call("GET", path)) as { items?: unknown[] }).items ?? [],
     create: (path, body) => call("POST", path, body),
     mergePatch: (path, body) => call("PATCH", path, body),
     replace: (path, body) => call("PUT", path, body),
+    delete: async (path) => {
+      await call("DELETE", path).catch(unlessMissing);
+    },
   };
 };

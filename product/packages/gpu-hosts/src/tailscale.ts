@@ -34,6 +34,7 @@ const singleUseKey = async (
   description: string,
   request: typeof fetch,
   credentials: OAuthCredentials,
+  ephemeral = false,
 ) => {
   const token = await accessToken(request, credentials);
   const headers = {
@@ -48,7 +49,7 @@ const singleUseKey = async (
         devices: {
           create: {
             reusable: false,
-            ephemeral: false,
+            ephemeral,
             preauthorized: true,
             tags: [tag],
           },
@@ -109,17 +110,20 @@ export const tailscaleAuthKey = async (
     credentials,
   );
 
-// For a RunPod pod or an EC2 instance, by its provider instance ID.
+// For a RunPod pod or an EC2 instance, by its provider instance ID. Tailscale
+// removes an ephemeral key's device by itself once it goes offline.
 export const bootstrapAuthKey = async (
   instanceId: string,
   request: typeof fetch = fetch,
   credentials: OAuthCredentials,
+  ephemeral = false,
 ) =>
   singleUseKey(
     "tag:gpu-bootstrap",
     `GPU bootstrap ${providerInstanceId.parse(instanceId)}`,
     request,
     credentials,
+    ephemeral,
   );
 
 const deviceSchema = z.object({

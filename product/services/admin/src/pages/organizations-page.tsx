@@ -1,33 +1,65 @@
-import NiceModal from "@ebay/nice-modal-react";
 import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate } from "@tanstack/react-router";
-import { Plus } from "@/components/pixel-icons";
+import { Link } from "@tanstack/react-router";
+import { Plus } from "lucide-react";
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 
-import { createStaffOrganization, listStaffOrganizations } from "@/api/queries";
+import {
+  createStaffOrganization,
+  listStaffOrganizations,
+  type CurrentUser,
+} from "@/api/queries";
+import { AdminShell } from "@/components/admin-shell";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Table,
-  TableHeader,
-  TableHead,
   TableBody,
-  TableRow,
   TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
 } from "@/components/ui/table";
-import {
-  useProductContext,
-  useScopeCreation,
-} from "@/hooks/use-product-context";
-import { ConsolePage } from "@/pages/console-page";
 
-export const AdminPage = () => {
-  const { user } = useProductContext();
+export const OrganizationsPage = () => {
+  const [createOpen, setCreateOpen] = useState(false);
+
+  return (
+    <AdminShell
+      title="Admin portal"
+      actions={
+        <Button onClick={() => setCreateOpen(true)}>
+          <Plus />
+          Create organization
+        </Button>
+      }
+    >
+      {(user) => (
+        <OrganizationsContent
+          user={user}
+          createOpen={createOpen}
+          onCreateOpenChange={setCreateOpen}
+        />
+      )}
+    </AdminShell>
+  );
+};
+
+const OrganizationsContent = ({
+  user,
+  createOpen,
+  onCreateOpenChange,
+}: {
+  user: CurrentUser;
+  createOpen: boolean;
+  onCreateOpenChange: (open: boolean) => void;
+}) => {
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
   const [offset, setOffset] = useState(0);
+
   useEffect(() => {
     const nextQuery = search.trim();
     if (nextQuery === query) return;
@@ -36,40 +68,20 @@ export const AdminPage = () => {
       setQuery(nextQuery);
       setOffset(0);
     }, 300);
+
     return () => clearTimeout(timer);
   }, [search, query]);
+
   const results = useQuery({
     queryKey: ["staff-organizations", query, offset],
     queryFn: () => listStaffOrganizations(query, offset),
-    enabled: !!user?.is_staff && user.email_verified,
+    enabled: user.is_staff && user.email_verified,
   });
-  const { organizationCreated } = useScopeCreation();
-
-  if (!user) return null;
-  if (!user.is_staff || !user.email_verified)
-    return <Navigate to="/api-keys" />;
 
   const organizations = results.data?.data ?? [];
-  const create = () =>
-    void NiceModal.show(CreateOrganizationDialog, {
-      title: "Prepare a customer organization",
-      submit: async (organization) => {
-        await organizationCreated(await createStaffOrganization(organization));
-        await results.refetch();
-      },
-    });
 
   return (
-    <ConsolePage
-      page="admin"
-      title="Admin portal"
-      actions={
-        <Button onClick={create}>
-          <Plus />
-          Create organization
-        </Button>
-      }
-    >
+    <>
       <section className="rounded-lg border bg-card">
         <div className="border-b px-5 py-4">
           <h2 className="font-medium">All organizations</h2>
@@ -87,7 +99,7 @@ export const AdminPage = () => {
           />
         </div>
         {results.isError ? (
-          <div className="p-4">
+          <div className="p-4 text-sm">
             Could not load organizations.{" "}
             <Button variant="link" onClick={() => void results.refetch()}>
               Retry
@@ -105,13 +117,13 @@ export const AdminPage = () => {
             <TableBody>
               {results.isPending ? (
                 <TableRow>
-                  <TableCell colSpan={3} role="status">
+                  <TableCell colSpan={3} role="status" className="pl-5">
                     Loading organizations…
                   </TableCell>
                 </TableRow>
               ) : organizations.length === 0 ? (
                 <TableRow>
-                  <TableCell colSpan={3} className="p-4">
+                  <TableCell colSpan={3} className="p-4 pl-5">
                     {query
                       ? "No organizations match your search."
                       : "No organizations found."}
@@ -122,7 +134,7 @@ export const AdminPage = () => {
                   <TableRow key={organization.id}>
                     <TableCell className="py-2 pl-5">
                       <Link
-                        to="/admin/organizations/$organizationId"
+                        to="/organizations/$organizationId"
                         params={{ organizationId: organization.id }}
                         className="font-medium hover:underline"
                       >
@@ -167,6 +179,16 @@ export const AdminPage = () => {
           </div>
         </div>
       </section>
-    </ConsolePage>
+
+      <CreateOrganizationDialog
+        open={createOpen}
+        onOpenChange={onCreateOpenChange}
+        onSubmit={async (organization) => {
+          const created = await createStaffOrganization(organization);
+          toast.success(`Created ${created.name}.`);
+          await results.refetch();
+        }}
+      />
+    </>
   );
 };

@@ -207,6 +207,17 @@ const rolloutPass = async () => {
   }
 };
 
+// Not awaited: one host's enrollment may run for half an hour, and the next
+// pass skips a host still being enrolled.
+const elasticPass = async () => {
+  void rollouts.elasticPass().catch((error: unknown) => {
+    log({
+      event: "gpu_elastic_pass_failed",
+      error: (error as Error).message,
+    });
+  });
+};
+
 const lease = createLease({
   api,
   namespace: config.NAMESPACE,
@@ -271,5 +282,6 @@ await Promise.all([
   renew(),
   every(config.RECONCILE_SECONDS, fleet.reconcile),
   every(config.ROLLOUT_SECONDS, rolloutPass),
+  every(config.ROLLOUT_SECONDS, elasticPass),
   every(config.SYNC_SECONDS, fleet.syncDatabase),
 ]);

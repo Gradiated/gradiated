@@ -14,11 +14,13 @@ import (
 	"os/signal"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
 	"github.com/virtual-kubelet/virtual-kubelet/errdefs"
 	"github.com/virtual-kubelet/virtual-kubelet/node"
+	coordination "k8s.io/api/coordination/v1"
 	v1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/resource"
@@ -41,17 +43,19 @@ import (
 )
 
 type host struct {
-	Runtimes    json.RawMessage `json:"-"`
-	InstanceID  string          `json:"instance_id"`
-	Provider    string          `json:"provider"`
-	Endpoint    string          `json:"endpoint"`
-	TokenFile   string          `json:"token_file"`
-	GPUCount    int64           `json:"gpu_count"`
-	CPU         int64           `json:"cpu"`
-	MemoryGiB   int64           `json:"memory_gib"`
-	GPUProduct  string          `json:"gpu_product"`
-	FaultDomain string          `json:"fault_domain,omitempty"`
-	ExtraTaints hostTaints      `json:"extra_taints,omitempty"`
+	Runtimes   json.RawMessage `json:"-"`
+	InstanceID string          `json:"instance_id"`
+	Provider   string          `json:"provider"`
+	Endpoint   string          `json:"endpoint"`
+	TokenFile  string          `json:"token_file"`
+	GPUCount   int64           `json:"gpu_count"`
+	// Pods that may share each GPU; 0 means 1.
+	GPUSlots    int64      `json:"gpu_slots,omitempty"`
+	CPU         int64      `json:"cpu"`
+	MemoryGiB   int64      `json:"memory_gib"`
+	GPUProduct  string     `json:"gpu_product"`
+	FaultDomain string     `json:"fault_domain,omitempty"`
+	ExtraTaints hostTaints `json:"extra_taints,omitempty"`
 }
 
 // Hosts and their host bundles come from GpuHost objects; the ConfigMap
@@ -68,6 +72,8 @@ type provider struct {
 	mu     sync.Mutex
 	pods   map[string]*v1.Pod
 	node   *v1.Node
+	// Whether the host's agent said, when last pinged, that pods can share a GPU.
+	sharesGPUs atomic.Bool
 }
 
 type statusPods struct{ typedv1.PodInterface }
@@ -341,6 +347,7 @@ func (p *provider) NotifyPods(ctx context.Context, callback func(*v1.Pod)) {
 func (p *provider) Ping(ctx context.Context) error {
 	var result struct {
 		InstanceID string `json:"instance_id"`
+		SharedGPU  bool   `json:"shared_gpu"`
 	}
 	if err := p.call(ctx, "ping", "", nil, &result); err != nil {
 		return err
@@ -348,6 +355,7 @@ func (p *provider) Ping(ctx context.Context) error {
 	if result.InstanceID != p.host.InstanceID {
 		return fmt.Errorf("host identity mismatch")
 	}
+	p.sharesGPUs.Store(result.SharedGPU)
 	return nil
 }
 func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)) {
@@ -367,6 +375,8 @@ func (p *provider) NotifyNodeStatus(ctx context.Context, callback func(*v1.Node)
 				if p.Ping(ctx) != nil {
 					ready = v1.ConditionFalse
 				}
+				// The agent may have changed since the node was created.
+				p.offer(copy)
 				copy.Status.Conditions = []v1.NodeCondition{{Type: v1.NodeReady, Status: ready, LastHeartbeatTime: metav1.Now(), LastTransitionTime: metav1.Now()}}
 				callback(copy)
 			}
@@ -389,7 +399,7 @@ func (p *provider) startupParts(ctx context.Context) ([]string, error) {
 }
 
 // nodeLabels are the labels a host's node is created with. The provider label
-// comes from the GpuHost, so a workload can select runpod or aws hosts.
+// comes from the GpuHost, so a workload can select one provider's hosts.
 func nodeLabels(h host) map[string]string {
 	labels := map[string]string{"type": "virtual-kubelet", "kubernetes.io/hostname": "gpu-" + h.InstanceID, providerLabel: h.Provider, "gradiated.com/instance-id": h.InstanceID, "nvidia.com/gpu.product": h.GPUProduct, "nvidia.com/gpu.count": fmt.Sprint(h.GPUCount)}
 	if h.FaultDomain != "" {
@@ -398,9 +408,40 @@ func nodeLabels(h host) map[string]string {
 	return labels
 }
 
+// nodeResources is what a host's node offers the scheduler. Each GPU counts
+// once per slot, so shared pods can each request one. An agent that cannot
+// share GPUs would claim a shared pod's GPU for it alone, so until it can, a
+// host with several slots offers none; its running pods stay.
+func nodeResources(h host, sharesGPUs bool) v1.ResourceList {
+	gpus := h.GPUCount
+	if h.GPUSlots > 1 {
+		gpus = 0
+		if sharesGPUs {
+			gpus = h.GPUCount * h.GPUSlots
+		}
+	}
+	return v1.ResourceList{
+		v1.ResourceCPU:    *resource.NewQuantity(h.CPU, resource.DecimalSI),
+		v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)),
+		v1.ResourcePods:   resource.MustParse("16"),
+		"nvidia.com/gpu":  *resource.NewQuantity(gpus, resource.DecimalSI),
+	}
+}
+
+// offer sets what the host's node offers, given what its agent last said.
+func (p *provider) offer(node *v1.Node) {
+	node.Status.Capacity = nodeResources(p.host, p.sharesGPUs.Load())
+	node.Status.Allocatable = node.Status.Capacity.DeepCopy()
+}
+
+// runHost drives h's virtual node until ctx ends or a controller fails. It
+// returns only once its controllers and informers have ended, so the next
+// runHost for the same host never overlaps it.
 func runHost(ctx context.Context, client kubernetes.Interface, namespace string, h host, fence *hostFence) error {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	name := "gpu-" + h.InstanceID
-	resources := v1.ResourceList{v1.ResourceCPU: *resource.NewQuantity(h.CPU, resource.DecimalSI), v1.ResourceMemory: resource.MustParse(fmt.Sprintf("%dGi", h.MemoryGiB)), v1.ResourcePods: resource.MustParse("16"), "nvidia.com/gpu": *resource.NewQuantity(h.GPUCount, resource.DecimalSI)}
+	resources := nodeResources(h, false)
 	labels := nodeLabels(h)
 	if err := labelNode(ctx, client, h); err != nil {
 		return err
@@ -420,6 +461,7 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err := p.Ping(ctx); err != nil {
 		return err
 	}
+	p.offer(spec)
 	broadcaster := record.NewBroadcaster()
 	defer broadcaster.Shutdown()
 	broadcaster.StartRecordingToSink(&typedv1.EventSinkImpl{Interface: client.CoreV1().Events(namespace)})
@@ -435,15 +477,28 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 	if err != nil {
 		return err
 	}
+	var running sync.WaitGroup
+	defer func() {
+		cancel()
+		running.Wait()
+		factory.Shutdown()
+		resourcesFactory.Shutdown()
+	}()
 	factory.Start(ctx.Done())
 	resourcesFactory.Start(ctx.Done())
-	go reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	running.Add(3)
 	go func() {
+		defer running.Done()
+		reconcileStartupLabelsEvery(ctx, client, name, p.startupParts, time.Minute)
+	}()
+	go func() {
+		defer running.Done()
 		if err := pc.Run(ctx, 2); err != nil && ctx.Err() == nil {
 			log.Printf("pod controller %s failed: %v", name, err)
 		}
 	}()
 	go func() {
+		defer running.Done()
 		if err := nc.Run(ctx); err != nil && ctx.Err() == nil {
 			log.Printf("node controller %s failed: %v", name, err)
 		}
@@ -455,6 +510,48 @@ func runHost(ctx context.Context, client kubernetes.Interface, namespace string,
 		return pc.Err()
 	case <-nc.Done():
 		return nc.Err()
+	}
+}
+
+// driveHost claims h for this leader, then configures it and runs its virtual
+// node until ctx ends.
+// lost is called once another controller holds the lease.
+func driveHost(ctx context.Context, client kubernetes.Interface, namespace, identity string, lease *coordination.Lease, term string, h host, objects dynamic.Interface, lost func()) {
+	pause := func() {
+		select {
+		case <-ctx.Done():
+		case <-time.After(5 * time.Second):
+		}
+	}
+	var fence *hostFence
+	for fence == nil {
+		epoch, err := claimHost(ctx, client, namespace, identity, lease, term, h)
+		if ctx.Err() != nil {
+			return
+		}
+		if errors.Is(err, errLeadershipChanged) {
+			lost()
+			return
+		}
+		if err != nil {
+			log.Printf("host %s claim failed: %v", h.InstanceID, err)
+			pause()
+			continue
+		}
+		fence = leaderFence(client, namespace, identity, lease, term, h, epoch, lost)
+	}
+	var configuring sync.WaitGroup
+	defer configuring.Wait()
+	configuring.Add(1)
+	go func() {
+		defer configuring.Done()
+		configureHostEvery(ctx, objects, &provider{host: h, fence: fence}, 10*time.Second)
+	}()
+	for ctx.Err() == nil {
+		if err := runHost(ctx, client, namespace, h, fence); err != nil {
+			log.Printf("host %s controller failed: %v", h.InstanceID, err)
+		}
+		pause()
 	}
 }
 
@@ -588,59 +685,25 @@ func main() {
 				term := string(uuid.NewUUID())
 				// An unreadable fleet gives up the lease so another replica can
 				// try; an empty one runs no hosts until GpuHosts appear.
-				hosts, err := listHosts(leader, objects)
+				list := func(ctx context.Context) ([]host, error) {
+					ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+					defer cancel()
+					hosts, err := listHosts(ctx, objects)
+					for index := range hosts {
+						hosts[index].Runtimes = config.Runtimes
+					}
+					return hosts, err
+				}
+				hosts, err := list(leader)
 				if err != nil {
 					log.Printf("GpuHost objects are unavailable, giving up leadership: %v", err)
 					cancel()
 					return
 				}
-				for index := range hosts {
-					hosts[index].Runtimes = config.Runtimes
-				}
-				registry := &hostRegistry{}
-				var group sync.WaitGroup
-				group.Add(2)
-				go func() { defer group.Done(); configureHosts(leader, objects, registry, 10*time.Second) }()
-				go func() { defer group.Done(); watchHosts(leader, objects, hosts, 30*time.Second, cancel) }()
-				for _, h := range hosts {
-					group.Add(1)
-					go func(h host) {
-						defer group.Done()
-						var fence *hostFence
-						for leader.Err() == nil {
-							if fence == nil {
-								epoch, claimErr := claimHost(leader, client, config.Namespace, identity, lease, term, h)
-								if claimErr != nil {
-									if errors.Is(claimErr, errLeadershipChanged) {
-										cancel()
-										return
-									}
-									log.Printf("host %s claim failed: %v", h.InstanceID, claimErr)
-									select {
-									case <-leader.Done():
-										return
-									case <-time.After(5 * time.Second):
-										continue
-									}
-								}
-								fence = leaderFence(client, config.Namespace, identity, lease, term, h, epoch, cancel)
-							}
-							registry.register(&provider{host: h, fence: fence, client: client.CoreV1()})
-							hostContext, stopHost := context.WithCancel(leader)
-							err := runHost(hostContext, client, config.Namespace, h, fence)
-							stopHost()
-							if err != nil {
-								log.Printf("host %s controller failed: %v", h.InstanceID, err)
-							}
-							select {
-							case <-leader.Done():
-								return
-							case <-time.After(5 * time.Second):
-							}
-						}
-					}(h)
-				}
-				group.Wait()
+				fleet := &hostFleet{run: func(ctx context.Context, h host) {
+					driveHost(ctx, client, config.Namespace, identity, lease, term, h, objects, cancel)
+				}}
+				fleet.follow(leader, hosts, list, 10*time.Second)
 			},
 			OnStoppedLeading: func() { cancel() },
 		},

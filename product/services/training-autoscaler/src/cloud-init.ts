@@ -26,6 +26,32 @@ const tailscalePeerName = (rawUrl: string): string | null => {
   }
 };
 
+// Installs Docker and the NVIDIA Container Toolkit where the image lacks them.
+export const INSTALL_DOCKER_NVIDIA: readonly string[] = [
+  "NEED_DOCKER_RESTART=0",
+  "if ! command -v docker >/dev/null 2>&1; then",
+  "  apt-get update -qq",
+  "  apt-get install -y -qq docker.io",
+  "  NEED_DOCKER_RESTART=1",
+  "fi",
+  "if ! command -v nvidia-ctk >/dev/null 2>&1; then",
+  "  apt-get update -qq",
+  "  apt-get install -y -qq gnupg curl",
+  "  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg",
+  "  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \\",
+  "    sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' > /etc/apt/sources.list.d/nvidia-container-toolkit.list",
+  "  apt-get update -qq",
+  "  apt-get install -y -qq nvidia-container-toolkit",
+  "  NEED_DOCKER_RESTART=1",
+  "fi",
+  "if [ ! -f /etc/docker/daemon.json ] || ! grep -q nvidia /etc/docker/daemon.json; then",
+  "  nvidia-ctk runtime configure --runtime=docker",
+  "  NEED_DOCKER_RESTART=1",
+  "fi",
+  "systemctl enable --now docker",
+  'if [ "$NEED_DOCKER_RESTART" = "1" ]; then systemctl restart docker; fi',
+];
+
 /**
  * Cloud-init (#cloud-config) for an ephemeral Nebius H200 training burst VM.
  *
@@ -131,28 +157,7 @@ export const renderCloudInit = (input: CloudInitInput): string => {
     "unset TOKEN RESP BOOTSTRAP_PAYLOAD",
     "",
     "# 4. Ensure Docker + NVIDIA Container Toolkit are installed and configured",
-    "NEED_DOCKER_RESTART=0",
-    "if ! command -v docker >/dev/null 2>&1; then",
-    "  apt-get update -qq",
-    "  apt-get install -y -qq docker.io",
-    "  NEED_DOCKER_RESTART=1",
-    "fi",
-    "if ! command -v nvidia-ctk >/dev/null 2>&1; then",
-    "  apt-get update -qq",
-    "  apt-get install -y -qq gnupg curl",
-    "  curl -fsSL https://nvidia.github.io/libnvidia-container/gpgkey | gpg --batch --yes --dearmor -o /usr/share/keyrings/nvidia-container-toolkit-keyring.gpg",
-    "  curl -fsSL https://nvidia.github.io/libnvidia-container/stable/deb/nvidia-container-toolkit.list | \\",
-    "    sed 's#deb https://#deb [signed-by=/usr/share/keyrings/nvidia-container-toolkit-keyring.gpg] https://#g' > /etc/apt/sources.list.d/nvidia-container-toolkit.list",
-    "  apt-get update -qq",
-    "  apt-get install -y -qq nvidia-container-toolkit",
-    "  NEED_DOCKER_RESTART=1",
-    "fi",
-    "if [ ! -f /etc/docker/daemon.json ] || ! grep -q nvidia /etc/docker/daemon.json; then",
-    "  nvidia-ctk runtime configure --runtime=docker",
-    "  NEED_DOCKER_RESTART=1",
-    "fi",
-    "systemctl enable --now docker",
-    'if [ "$NEED_DOCKER_RESTART" = "1" ]; then systemctl restart docker; fi',
+    ...INSTALL_DOCKER_NVIDIA,
     "",
     "# 5. Prepare local NVMe/SSD base-model and Triton kernel cache (preserve pre-warmed weights if present)",
     "install -d -m 0755 /var/cache/grad-models",

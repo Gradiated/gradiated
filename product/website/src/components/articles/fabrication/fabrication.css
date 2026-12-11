@@ -92,19 +92,6 @@
 .fab-main {
   min-width: 0;
 }
-.fab-cover {
-  display: block;
-  position: relative;
-  height: clamp(240px, 28vw, 340px);
-  overflow: hidden;
-  border-radius: var(--radius);
-}
-.fab-introduction {
-  max-width: var(--module-w);
-  padding: var(--u) 0 5rem;
-  margin: calc(2 * var(--u)) auto 0;
-  scroll-margin-top: calc(var(--nav-h) + var(--u));
-}
 .fab-kicker {
   display: flex;
   flex-direction: column;
@@ -123,24 +110,6 @@
   border-radius: 3px;
   font-size: 0.65rem;
   letter-spacing: 0.1em;
-}
-.fab-introduction h1 {
-  font-family: var(--font-title, "Instrument Sans", sans-serif);
-  /* The system's hero register — shared with the sand journey. */
-  font-size: var(--text-hero);
-  letter-spacing: var(--tracking-hero);
-  line-height: var(--leading-hero);
-  font-weight: var(--weight-heading);
-  margin: 0 0 2rem;
-  max-width: 900px;
-  text-wrap: balance;
-}
-.fab-introduction p {
-  font-size: var(--text-lede);
-  line-height: 1.6;
-  max-width: 760px;
-  color: var(--fab-prose);
-  margin: 1.2rem 0;
 }
 .fab-body {
   display: grid;
@@ -596,12 +565,6 @@
   .fab-article .fab-side {
     display: none;
   }
-  .fab-introduction {
-    padding-bottom: 3rem;
-  }
-  .fab-introduction h1 {
-    font-size: clamp(2.4rem, 7vw, 3.5rem);
-  }
   .fab-body {
     display: block;
   }
@@ -838,9 +801,8 @@ html:has(.fab-article) {
   .fab-article {
     padding-top: calc(1.5 * var(--u));
   }
+}
 
-  .fab-introduction {
-    padding-top: 0;
-    margin-top: 0;
-  }
+#fab-introduction {
+  scroll-margin-top: calc(var(--nav-h) + var(--u));
 }

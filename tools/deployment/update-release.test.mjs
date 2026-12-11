@@ -50,6 +50,12 @@ async function fixture() {
     path.join(training, "training-autoscaler.yaml"),
     "image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:training-autoscaler-release-required\n",
   );
+  const admin = path.join(workloads, "admin");
+  await mkdir(admin, { recursive: true });
+  await writeFile(
+    path.join(admin, "workload.yaml"),
+    "image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:admin-release-required\n",
+  );
   await writeFile(
     path.join(workloads, "kustomization.yaml"),
     "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n# deployment-images:start\n# deployment-images:end\n",
@@ -144,6 +150,11 @@ test("updates one complete production release", async () => {
     "utf8",
   );
   assert.match(fleet, new RegExp(`product@${PRODUCT_DIGEST}`));
+  const admin = await readFile(
+    path.join(workloads, "admin/workload.yaml"),
+    "utf8",
+  );
+  assert.match(admin, new RegExp(`product@${PRODUCT_DIGEST}`));
   assert.match(gateway, new RegExp(`gateway@${GATEWAY_DIGEST}`));
   assert.match(proxy, new RegExp(`proxy@${PROXY_DIGEST}`));
   assert.match(collector, new RegExp(`collector@${COLLECTOR_DIGEST}`));

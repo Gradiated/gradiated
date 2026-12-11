@@ -513,21 +513,20 @@ or invalid host bundle", for an unclean exit, an interrupted trial and a bundle
 that fails verification, so the error alone is not proof. Clear `failed` only
 when all of these hold:
 
-- `failed` is the pinned `hostBundle.sha256`.
-- The bundle had passed its trial: `gradiated_gpu_host_bundle_info` shows the
-  host on that digest for hours before the restart, well past the 120-second
-  trial. A digest seen only briefly may be a bad bundle whose trial was cut
-  short.
-- The bundle directory still verifies. The agent doesn't download a digest whose
-  directory already exists, so a corrupt one would fail again. As root on the
-  host, this runs the launcher's own check and must print `True`:
-
-  ```sh
-  python3 -B -c 'import sys; sys.path.insert(0, "/opt/gradiated/kubelet"); import supervise as s; print(s.verified(s.ROOT, sys.argv[1], s.BASE_ID.read_text().strip()))' <digest>
-  ```
-
-  If it prints `False`, stop: the directory needs replacing, and model workers
-  may still run code from it.
+- `failed` is the pinned `hostBundle.sha256`. The script takes that digest as its
+  argument and refuses if `failed` holds anything else.
+- The bundle had passed its trial. The launcher writes this error only as it
+  starts, so the rollback happened at a launcher restart, which is when
+  `gradiated_gpu_host_bundle_info` switched away from the digest. The metric
+  must show the host on that digest for hours up to the switch, well past the
+  120-second trial. A digest seen only briefly may be a bad bundle whose trial
+  was cut short.
+- The bundle directory, if it is still there, verifies. The agent doesn't
+  download a digest whose directory already exists, so a corrupt one would fail
+  again. The script runs the launcher's own `verified()` on it and refuses on
+  `False`: the directory needs replacing, and model workers may still run code
+  from it. A missing directory is fine, because the launcher's cleanup can
+  remove unused bundles and the agent downloads a missing digest again.
 - No trial is running: `trial` in `status.json` is empty. A launcher stopped
   mid-trial rolls that trial back on its next start and marks it `failed`.
 
@@ -535,25 +534,38 @@ The fix changes processes inside the provider pod, not the pod, so model workers
 and the reservation are untouched. Run it in one go as root over Tailscale SSH;
 don't do the steps by hand. The script stops `gradiated-host` so it can't
 restart the launcher, stops the launcher cleanly so its next start doesn't roll
-back again, and clears `failed` with the launcher's own `write()`. It refuses to
-start unless `launcher_pid` is the running `supervise.py` (its start time
-matches `launcher_birth`) and its parent is `gradiated-host`, or while a trial
-runs. If a step fails or the session drops, it stops without clearing `failed`;
-either way it resumes `gradiated-host`. While `gradiated-host` is stopped it
-supervises nothing (launcher, control bridge, Tailscale), so this takes seconds,
-not minutes. The script waits for the launcher process to exit, which leaves it
-a zombie until `gradiated-host` resumes. Only then does it check that the
-launcher's last write left `running` and `trial` empty. `running` alone isn't
-proof, because it is already empty while the host runs the recovery agent.
+back again, and clears `failed` and its `error` with the launcher's own
+`write()`. It refuses to start unless `launcher_pid` is the running
+`supervise.py` (its start time matches `launcher_birth`) and its parent is
+`gradiated-host`, or while a trial runs. If a step fails or the session drops,
+it stops without clearing `failed`; either way it resumes `gradiated-host`.
+While `gradiated-host` is stopped it supervises nothing (launcher, control
+bridge, Tailscale), so this takes seconds, not minutes. The script waits for the
+launcher process to exit, which leaves it a zombie until `gradiated-host`
+resumes. Only then does it check that the launcher's last write left `running`
+and `trial` empty and `failed` unchanged. `running` alone isn't proof, because
+it is already empty while the host runs the recovery agent.
 
 ```sh
-bash -s <<'EOF'
+bash -s <pinned-digest> <<'EOF'
 set -eu
+digest=${1:-}
 status=/var/lib/gradiated-kubelet/host/status.json
 field() { python3 -c 'import json, sys; print(json.load(open(sys.argv[1])).get(sys.argv[2], ""))' "$status" "$1"; }
 proc() { sed 's/.*) //' "/proc/$launcher/stat" 2>/dev/null | cut -d' ' -f"$1"; }
 exited() { case $(proc 1) in '' | Z) return 0 ;; *) return 1 ;; esac; }
 abort() { echo "$1; failed left as is" >&2; exit 1; }
+printf %s "$digest" | grep -Eqx '[0-9a-f]{64}' || abort "pass the pinned digest as the argument"
+[ "$(field failed)" = "$digest" ] || abort "failed is not $digest"
+python3 -B - "$status" "$digest" <<'PY' || abort "bundle $digest is on disk but fails verification"
+import os, sys
+from pathlib import Path
+sys.path.insert(0, '/opt/gradiated/kubelet')
+import supervise
+root, digest = Path(sys.argv[1]).parent, sys.argv[2]
+sys.exit(os.path.lexists(root / digest) and
+         not supervise.verified(root, digest, supervise.BASE_ID.read_text().strip()))
+PY
 launcher=$(field launcher_pid)
 birth=$(field launcher_birth)
 [ -n "$launcher" ] && [ -n "$birth" ] && [ "$(proc 20)" = "$birth" ] &&
@@ -570,16 +582,16 @@ kill -TERM "$launcher"
 for _ in $(seq 30); do exited && break; sleep 1; done
 exited || abort "launcher did not stop"
 [ -z "$(field running)" ] && [ -z "$(field trial)" ] || abort "launcher did not stop cleanly"
-python3 -B - "$status" <<'PY'
+python3 -B - "$status" "$digest" <<'PY'
 import sys
 from pathlib import Path
 sys.path.insert(0, '/opt/gradiated/kubelet')
 import supervise
-path = Path(sys.argv[1])
+path, digest = Path(sys.argv[1]), sys.argv[2]
 state = supervise.read(path)
-if not state:
-    sys.exit(f'{path} is unreadable; failed left as is')
-state['failed'] = ''
+if state.get('failed') != digest:
+    sys.exit(f'failed changed to {state.get("failed")!r} while the launcher stopped; failed left as is')
+state.update({'failed': '', 'error': ''})
 supervise.write(path, state)
 PY
 echo "failed cleared; gradiated-host restarts the launcher within seconds"

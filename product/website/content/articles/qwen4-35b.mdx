@@ -1,6 +1,6 @@
 ---
 title: "Qwen 4 35B"
-description: "The latest local agent model."
+description: "The latest Qwen and N-grams."
 author: Charley Carriero
 path: /library/qwen-4-35b/
 category: notes
@@ -52,7 +52,7 @@ It's hard to know what domain a given expert covers. The way models represent an
 
 There are other components to this model apart from the listed parameter count. Qwen 4 35B also has an N-gram table. This is part of the architecture that is unique to the Qwen 4 family.
 
-The concept here is that models that look up tokens one token at a time will need to re-derive known facts. For example, in Qwen 4 35B's vocabulary there are separate tokens for "New", "York" and "City". N-grams work by looking up an embedding that represents the token and N previous tokens together. This Qwen model looks for bigrams and trigrams, meaning it looks up a vector that represents two-token or three-token phrases.
+The concept here is that models that look up tokens one token at a time will need to re-derive known facts. For example, in Qwen 4 35B's vocabulary there are separate tokens for "New", "York" and "City". Looking at these tokens together can communicate more context without more compute. N-grams work by looking up an embedding that represents the token and N previous tokens together. This Qwen model looks for bigrams and trigrams, meaning it looks up a vector that represents two-token or three-token phrases.
 
 <NgramLookup />
 

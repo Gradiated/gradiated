@@ -28,6 +28,7 @@ release_paths=(
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/release-metadata.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/recovery/cronjobs.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/rollout-analysis.yaml"
+  "${prefix}environments/prod/us-east-1/kubernetes/workloads/admin/workload.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/api.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/clickhouse-migrate.yaml"
   "${prefix}environments/prod/us-east-1/kubernetes/workloads/gateway.yaml"

@@ -48,8 +48,7 @@ export const AppShell = ({
     | "tasks"
     | "training"
     | "usage"
-    | "settings"
-    | "admin";
+    | "settings";
   pageTitle: string;
   children: ReactNode;
 }) => {

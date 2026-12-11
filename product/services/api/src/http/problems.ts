@@ -12,6 +12,7 @@ import { HTTPException } from "hono/http-exception";
 
 import {
   RefreshTokenAsBearer,
+  SessionIdentityMismatch,
   StaffSessionRecoveryRequired,
 } from "../auth/errors.js";
 import { BillingPaymentsError } from "../billing/payments.js";
@@ -63,6 +64,14 @@ export const problems = {
     detail:
       "The impersonation ended. Restore the retained staff session before continuing.",
     code: "staff_session_recovery_required",
+  },
+  sessionIdentityMismatch: {
+    type: problemType("session-identity-mismatch"),
+    title: "Session identity changed",
+    status: 409,
+    detail:
+      "The active session identity no longer matches the tab that sent this request.",
+    code: "session_identity_mismatch",
   },
   forbidden: (detail: string): ProblemBody => ({
     type: problemType("forbidden"),
@@ -317,6 +326,8 @@ export const requireUser = async (context: {
   } catch (error) {
     if (error instanceof StaffSessionRecoveryRequired)
       throw new ApiProblem(problems.staffSessionRecovery);
+    if (error instanceof SessionIdentityMismatch)
+      throw new ApiProblem(problems.sessionIdentityMismatch);
     if (error instanceof RefreshTokenAsBearer)
       throw new ApiProblem(problems.refreshTokenAsBearer);
 

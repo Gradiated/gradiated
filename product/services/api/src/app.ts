@@ -8,6 +8,7 @@ import {
   registerAuthTestRoutes,
   type AuthTestMailbox,
 } from "./auth/test-routes.js";
+import { SessionIdentityMismatch } from "./auth/errors.js";
 import { problemResponse, problems, toApiProblem } from "./http/problems.js";
 import { apiRateLimit } from "./http/request-limits.js";
 import { requestLogFields, serviceLog } from "./logging.js";
@@ -188,14 +189,24 @@ export const createApp = ({
     context.set("resolveUser", () => {
       session ??= auth
         .resolveSession(context.req.raw.headers)
-        .then(
-          (user) =>
-            user ??
-            resolveCredentialUser(credentials, {
-              headers: context.req.raw.headers,
-              path: context.req.path,
-            }),
-        )
+        .then((user) => {
+          if (user) {
+            const expected = context.req.header("x-gradiated-session-identity");
+            if (
+              expected !== undefined &&
+              expected !== `${user.id}:${user.impersonatedBy ?? ""}`
+            ) {
+              throw new SessionIdentityMismatch();
+            }
+
+            return user;
+          }
+
+          return resolveCredentialUser(credentials, {
+            headers: context.req.raw.headers,
+            path: context.req.path,
+          });
+        })
         .then((user) => {
           if (user) context.set("sessionUser", user);
 

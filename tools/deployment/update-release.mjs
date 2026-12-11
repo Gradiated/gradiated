@@ -19,6 +19,7 @@ export const IMAGES = [
       "rollout-analysis.yaml",
       "clickhouse-migrate.yaml",
       "worker.yaml",
+      "admin/workload.yaml",
       "../operations/ops-mcp/workload.yaml",
       "../gpu-inference/gpu-fleet.yaml",
       "../training/training-autoscaler.yaml",

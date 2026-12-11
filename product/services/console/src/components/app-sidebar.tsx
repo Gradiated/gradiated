@@ -9,7 +9,6 @@ import {
   MessagesSquare,
   Plus,
   Rocket,
-  ShieldCheck,
   type LucideIcon,
 } from "@/components/pixel-icons";
 import { useState } from "react";
@@ -219,17 +218,6 @@ export const AppSidebar = ({
       </SidebarContent>
 
       <SidebarFooter>
-        {user?.is_staff && user.email_verified ? (
-          <NavSection
-            className="px-0"
-            group={{
-              label: "Staff",
-              items: [
-                { to: "/admin", label: "Admin portal", icon: ShieldCheck },
-              ],
-            }}
-          />
-        ) : null}
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu open={accountOpen} onOpenChange={setAccountOpen}>

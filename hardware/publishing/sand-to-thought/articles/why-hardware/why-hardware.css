@@ -176,6 +176,11 @@
     scroll-margin-top: calc(var(--stage-top) + var(--stage-height) + 1rem);
   }
 
+  .why-hardware-body .article-citation a[id] {
+    /* Fragment scrolling also applies the document's 120px scroll padding. */
+    scroll-margin-top: calc(var(--stage-top) + var(--stage-height) + 1rem - 120px);
+  }
+
   .why-hardware-body > #stack-data-centres,
   .why-hardware-body > #stack-power {
     padding-block-start: 3rem;

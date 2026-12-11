@@ -24,12 +24,12 @@ At the same time, the same level of LLM performance is getting cheaper. Much che
 
 As intelligence gets cheaper, smaller models are reaching levels of performance that once took much larger ones.[@stanford-model-size]
 
-For now, one billion paramter LLMs are still only as good as high school students [@violetto; @aime-scores] If these trajectories hold, it may soon be possible to solve millenium problems for 1/10th the cost and on 1/10th the hardware. Perhaps a model small enough to run on a phone may one day prove something on the scale of the Riemann hypothesis.
+For now, one billion parameter LLMs are still only as good as high school students.[@violetto; @aime-scores] If these trajectories hold, it may soon be possible to solve millennium problems for 1/10th the cost and on 1/10th the hardware. Perhaps a model small enough to run on a phone may one day prove something on the scale of the Riemann hypothesis.
 
 <!-- scene: specialists -->
 
 
-But most tasks do not require something that can solve the Riemann hypothesis, nor has memorised all the works of Shakespeare - these excess cognitive abilities and stores of knowledge are generally unecessary.
+But most tasks do not require something that can solve the Riemann hypothesis, nor has memorised all the works of Shakespeare - these excess cognitive abilities and stores of knowledge are generally unnecessary.
 
 <!-- scene: specialist-tasks -->
 
@@ -39,11 +39,11 @@ We believe that the more sensible approach is to break these frontier models apa
 
 ## The stack
 
-With this belief, let's now set our target, or rather, our unreachable limit: to lower the cost and energy of intelligence to zero. What is our path to this target, and what else must we optimise for? Speed? How long someone waits for the first token? Or perhaps we must to make sure that we can be as flexible as possible in the future, knowing that LLMs, supply chains and requirements are always changing?
+With this belief, let's now set our target, or rather, our unreachable limit: to lower the cost and energy of intelligence to zero. What is our path to this target, and what else must we optimise for? Speed? How long someone waits for the first token? Or perhaps we must make sure that we can be as flexible as possible in the future, knowing that LLMs, supply chains and requirements are always changing?
 
 <!-- scene: stack-layers -->
 
-We are going explore this problem from the top down. We begin at the top of the AI stack, by looking carefully at each task required.
+We are going to explore this problem from the top down. We begin at the top of the AI stack, by looking carefully at each task required.
 
 <!-- scene: stack-task -->
 
@@ -87,7 +87,7 @@ This is why we have to go all the way down to power. Squeezing out the highest e
 
 <!-- scene: stack-changing-routes -->
 
-As models and requirements at the top of the stack change, so can the optimal routes downwards. Having a hand in every layer gives us more knobs to turn, more room to manouvre, and leaves us with a funamentally more resilient structure. We need to carefully plan for maximum flexibility in the future, which will be crucial in this fast paced environment, whilst minimizing any trade-offs for our energy efficiency target.
+As models and requirements at the top of the stack change, so can the optimal routes downwards. Having a hand in every layer gives us more knobs to turn, more room to manoeuvre, and leaves us with a fundamentally more resilient structure. We need to carefully plan for maximum flexibility in the future, which will be crucial in this fast paced environment, whilst minimizing any trade-offs for our energy efficiency target.
 
 Our inference business lets us see which jobs are growing, which model architectures customers use and how/when inference performs best. Most importantly, it will tell us if any jobs are worth building hardware around. Our own inference service will be the only customer for any hardware we build, enabling our top-layer understanding to be utilized to its full potential.
 

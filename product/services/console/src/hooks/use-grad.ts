@@ -101,15 +101,20 @@ const sessionFor = (
   return session;
 };
 
+export const gradSessionFor = (
+  queryClient: QueryClient,
+  workspaceId: string,
+): GradSession | undefined =>
+  GRAD_API_URL && workspaceId
+    ? sessionFor(queryClient, GRAD_API_URL, workspaceId)
+    : undefined;
+
 // No session (so no token and no grad request) in a build without grad.
 export const useGrad = () => {
   const { workspaceId } = useProductContext();
   const queryClient = useQueryClient();
   const session = useMemo(
-    () =>
-      GRAD_API_URL && workspaceId
-        ? sessionFor(queryClient, GRAD_API_URL, workspaceId)
-        : undefined,
+    () => gradSessionFor(queryClient, workspaceId),
     [queryClient, workspaceId],
   );
 
@@ -846,12 +851,19 @@ export const useDataset = (
 
   // A version published elsewhere also changes the page's versions and imports.
   const version = dataset.data?.version;
-  const seen = useRef<{ name: string; version: number } | undefined>(undefined);
+  const seen = useRef<
+    { workspaceId: string; name: string; version: number } | undefined
+  >(undefined);
   useEffect(() => {
     if (!watch || version === undefined) return;
     const previous = seen.current;
-    seen.current = { name, version };
-    if (previous?.name !== name || version <= previous.version) return;
+    seen.current = { workspaceId, name, version };
+    if (
+      previous?.workspaceId !== workspaceId ||
+      previous.name !== name ||
+      version <= previous.version
+    )
+      return;
     void queryClient.invalidateQueries({
       queryKey: datasetKeys(workspaceId, name).versions,
     });

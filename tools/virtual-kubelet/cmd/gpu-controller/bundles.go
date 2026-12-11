@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"log"
 	"regexp"
-	"sync"
 	"time"
 
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -57,31 +56,6 @@ func targetBundle(ctx context.Context, objects dynamic.Interface, instanceID str
 	return &hostBundle{SHA256: bundle.SHA256, BaseID: bundle.BaseID}, nil
 }
 
-// hostRegistry tracks the providers this leader has claimed.
-type hostRegistry struct {
-	mu        sync.Mutex
-	providers map[string]*provider
-}
-
-func (h *hostRegistry) register(p *provider) {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	if h.providers == nil {
-		h.providers = map[string]*provider{}
-	}
-	h.providers[p.host.InstanceID] = p
-}
-
-func (h *hostRegistry) snapshot() []*provider {
-	h.mu.Lock()
-	defer h.mu.Unlock()
-	providers := make([]*provider, 0, len(h.providers))
-	for _, p := range h.providers {
-		providers = append(providers, p)
-	}
-	return providers
-}
-
 // configureHost stages the pod runtimes and, if the operator chose one, the
 // host bundle. Only the controller holds the fencing epoch configure needs.
 func configureHost(ctx context.Context, objects dynamic.Interface, p *provider) error {
@@ -96,24 +70,21 @@ func configureHost(ctx context.Context, objects dynamic.Interface, p *provider) 
 	return p.fenced(ctx, payload, &response)
 }
 
-func configureHosts(ctx context.Context, objects dynamic.Interface, registry *hostRegistry, every time.Duration) {
-	ticker := time.NewTicker(every)
-	defer ticker.Stop()
+// configureHostEvery configures p's host now and then every interval until ctx ends.
+func configureHostEvery(ctx context.Context, objects dynamic.Interface, p *provider, every time.Duration) {
+	if len(p.host.Runtimes) == 0 {
+		return
+	}
 	for {
-		for _, p := range registry.snapshot() {
-			if len(p.host.Runtimes) == 0 {
-				continue
-			}
-			request, cancel := context.WithTimeout(ctx, 30*time.Second)
-			if err := configureHost(request, objects, p); err != nil {
-				log.Printf("host %s configure: %v", p.host.InstanceID, err)
-			}
-			cancel()
+		request, cancel := context.WithTimeout(ctx, 30*time.Second)
+		if err := configureHost(request, objects, p); err != nil && ctx.Err() == nil {
+			log.Printf("host %s configure: %v", p.host.InstanceID, err)
 		}
+		cancel()
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-time.After(every):
 		}
 	}
 }

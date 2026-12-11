@@ -6,10 +6,13 @@ import {
   oauthConsentHandlers,
   oauthConsentQuery,
   oauthDeviceHandlers,
+  oauthIncompleteQuickstartUser,
   oauthOrganizationsUser,
   oauthSameNameUser,
+  oauthSingleWorkspaceWorkspaces,
   oauthSuspendedUser,
 } from "@/stories/handlers";
+import { gradHandlers } from "@/stories/grad-handlers";
 
 const meta = { ...pageMeta, title: "Pages/OAuth consent" } satisfies Meta<
   typeof Page
@@ -89,5 +92,43 @@ export const DeviceApproved: PageStory = {
     await expect(
       canvas.getByRole("link", { name: "Go to console" }),
     ).toBeVisible();
+  },
+};
+
+export const DeviceSingleWorkspaceAutoApproved: PageStory = {
+  args: { path: "/oauth/device?user_code=BCDF-GHJK" },
+  parameters: {
+    msw: oauthDeviceHandlers(undefined, oauthSingleWorkspaceWorkspaces),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole(
+      "heading",
+      { name: "grad CLI is connected" },
+      { timeout: 10000 },
+    );
+  },
+};
+
+export const DeviceAutoApprovedToQuickstart: PageStory = {
+  args: { path: "/oauth/device?user_code=BCDF-GHJK" },
+  parameters: {
+    msw: [
+      ...gradHandlers(),
+      ...oauthDeviceHandlers(
+        oauthIncompleteQuickstartUser,
+        oauthSingleWorkspaceWorkspaces,
+      ),
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole(
+      "heading",
+      { name: "Quickstart guide" },
+      { timeout: 10000 },
+    );
+    const completed = await canvas.findAllByText("Completed");
+    await expect(completed.length).toBeGreaterThanOrEqual(2);
   },
 };

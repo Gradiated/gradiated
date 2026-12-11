@@ -1,7 +1,18 @@
-import { useMutation, useQueries, useQuery } from "@tanstack/react-query";
-import { Link, Navigate, useRouter } from "@tanstack/react-router";
+import {
+  useMutation,
+  useQueries,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import { Check, LoaderCircle } from "@/components/pixel-icons";
-import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 
 import {
   decideOAuthDevice,
@@ -9,6 +20,7 @@ import {
   getOAuthDevice,
   listWorkspaces,
   selectOAuthWorkspace,
+  type CurrentUser,
 } from "@/api/queries";
 import { authClient } from "@/auth";
 import { AuthCard } from "@/components/auth-card";
@@ -22,11 +34,13 @@ import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import {
   authorizeUrl,
   formatDeviceUserCode,
+  GRAD_CLI_CLIENT_ID,
   normalizeDeviceUserCode,
   OAUTH_SCOPE_DESCRIPTIONS,
   oauthPostAuthDestination,
   organizationLabel,
 } from "@/lib/oauth";
+import { isQuickstartCompleted } from "@/lib/quickstart";
 import { queryKeys } from "@/lib/query-keys";
 import { Mascot } from "@/onboarding/mascot";
 import { PixelArrow } from "@/onboarding/pixel-arrow";
@@ -91,6 +105,7 @@ const useWorkspaceOptions = (signedIn: boolean) => {
     workspaceId,
     setChosen,
     isPending: me.isPending || workspaceLists.some((list) => list.isPending),
+    isError: me.isError || workspaceLists.some((list) => list.isError),
   };
 };
 
@@ -270,6 +285,8 @@ const DeviceLoading = () => (
 
 export const OAuthDevicePage = () => {
   const session = authClient.useSession();
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const query = useOAuthQuery().search;
   const initialCode = formatDeviceUserCode(
     new URLSearchParams(query).get("user_code") ?? "",
@@ -280,11 +297,13 @@ export const OAuthDevicePage = () => {
   const [submittedCode, setSubmittedCode] = useState(
     normalizeDeviceUserCode(initialCode) ? initialCode : "",
   );
+  const [redirectingToQuickstart, setRedirectingToQuickstart] = useState(false);
   const [decision, setDecision] = useState<{
     status: "approved" | "denied";
     clientName: string;
-    destination: "/training/runs" | "/";
+    destination: "/quickstart" | "/training/runs" | "/";
   } | null>(null);
+  const autoApprovedCode = useRef<string | null>(null);
   const selectOrganization = useWorkspaceSelection(
     (state) => state.selectOrganization,
   );
@@ -292,8 +311,9 @@ export const OAuthDevicePage = () => {
     (state) => state.selectWorkspace,
   );
 
+  const normalizedSubmittedCode = normalizeDeviceUserCode(submittedCode);
   const device = useQuery({
-    queryKey: ["oauth-device", normalizeDeviceUserCode(submittedCode)],
+    queryKey: ["oauth-device", normalizedSubmittedCode],
     queryFn: () => getOAuthDevice(submittedCode),
     enabled: signedIn && submittedCode !== "" && decision === null,
     retry: false,
@@ -305,6 +325,7 @@ export const OAuthDevicePage = () => {
     workspaceId,
     setChosen,
     isPending: loadingWorkspaces,
+    isError: workspaceLoadError,
   } = useWorkspaceOptions(signedIn && Boolean(device.data));
 
   const allow = useMutation({
@@ -318,19 +339,57 @@ export const OAuthDevicePage = () => {
       const selectedOption = options.find(
         (option) => option.value === selected,
       );
+      const approvedOrganizationId = selectedOption?.groupKey;
 
-      if (selectedOption?.groupKey) {
-        selectOrganization(selectedOption.groupKey);
+      if (approvedOrganizationId) {
+        selectOrganization(approvedOrganizationId);
         selectWorkspace(selected);
+
+        if (device.data?.client_id === GRAD_CLI_CLIENT_ID) {
+          const recordedAt = new Date().toISOString();
+          queryClient.setQueryData<CurrentUser>(
+            queryKeys.me,
+            (current) =>
+              current && {
+                ...current,
+                organizations: current.organizations.map((org) =>
+                  org.id === approvedOrganizationId
+                    ? {
+                        ...org,
+                        completed_actions: {
+                          cli_login: recordedAt,
+                          ...org.completed_actions,
+                        },
+                      }
+                    : org,
+                ),
+              },
+          );
+          void queryClient.invalidateQueries({ queryKey: queryKeys.me });
+        }
+      }
+
+      const approvedOrganization = me.data?.organizations.find(
+        (organization) => organization.id === approvedOrganizationId,
+      );
+      const destination = oauthPostAuthDestination(
+        device.data?.scopes ?? [],
+        TRAINING_AVAILABLE,
+        approvedOrganization
+          ? isQuickstartCompleted(approvedOrganization.completed_actions)
+          : true,
+      );
+
+      if (destination === "/quickstart") {
+        setRedirectingToQuickstart(true);
+        void navigate({ to: "/quickstart", replace: true });
+        return;
       }
 
       setDecision({
         status: response.status,
         clientName: device.data?.client_name ?? "The application",
-        destination: oauthPostAuthDestination(
-          device.data?.scopes ?? [],
-          TRAINING_AVAILABLE,
-        ),
+        destination,
       });
     },
   });
@@ -353,8 +412,27 @@ export const OAuthDevicePage = () => {
     },
   });
 
+  const usableOptions = options.filter((option) => !option.disabled);
+  const autoApproveWorkspaceId =
+    device.data?.client_id === GRAD_CLI_CLIENT_ID &&
+    !loadingWorkspaces &&
+    !workspaceLoadError &&
+    decision === null &&
+    usableOptions.length === 1
+      ? usableOptions[0]?.value
+      : undefined;
+
+  useEffect(() => {
+    if (!autoApproveWorkspaceId || !normalizedSubmittedCode) return;
+    if (autoApprovedCode.current === normalizedSubmittedCode) return;
+
+    autoApprovedCode.current = normalizedSubmittedCode;
+    allow.mutate(autoApproveWorkspaceId);
+  }, [allow, autoApproveWorkspaceId, normalizedSubmittedCode]);
+
   if (session.isPending) return <DeviceLoading />;
   if (!session.data) return <SignIn />;
+  if (redirectingToQuickstart) return <DeviceLoading />;
 
   if (decision) {
     const approved = decision.status === "approved";
@@ -446,7 +524,8 @@ export const OAuthDevicePage = () => {
     );
   }
 
-  if (loadingWorkspaces) return <DeviceLoading />;
+  if (loadingWorkspaces || (autoApproveWorkspaceId && !allow.isError))
+    return <DeviceLoading />;
 
   const name = device.data.client_name;
   const failure = allow.error ?? deny.error ?? me.error;

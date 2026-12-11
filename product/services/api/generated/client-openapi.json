@@ -1943,6 +1943,9 @@
           "cyber_access": {
             "type": "boolean",
             "description": "Whether the organization is approved to call cyber models."
+          },
+          "completed_actions": {
+            "$ref": "#/components/schemas/OrganizationCompletedActions"
           }
         },
         "required": [
@@ -1969,9 +1972,21 @@
           "member"
         ]
       },
+      "OrganizationCompletedActions": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "format": "date-time",
+          "example": "2026-08-16T12:00:00.000Z"
+        },
+        "description": "Timestamps when the organization first completed tracked actions."
+      },
       "OAuthDeviceInfo": {
         "type": "object",
         "properties": {
+          "client_id": {
+            "type": "string"
+          },
           "client_name": {
             "type": "string"
           },
@@ -1994,6 +2009,7 @@
           }
         },
         "required": [
+          "client_id",
           "client_name",
           "scopes",
           "resources",

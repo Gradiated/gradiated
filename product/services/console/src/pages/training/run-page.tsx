@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { Link, useParams } from "@tanstack/react-router";
 import {
   CircleCheck,
@@ -49,6 +50,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  gradKeys,
+  gradSessionFor,
   useArtifact,
   useCheckpoints,
   useDownloadArtifact,
@@ -57,6 +60,7 @@ import {
 } from "@/hooks/use-grad";
 import { useArtifactDeployments } from "@/hooks/use-tasks";
 import { useProductContext } from "@/hooks/use-product-context";
+import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { useRunEvents, type RunEventsState } from "@/hooks/use-run-events";
 import { formatMetric } from "@/lib/grad/eval-report";
 import { formatCost, formatSci, formatTokens } from "@/lib/grad/format";
@@ -65,22 +69,33 @@ import { lossSeries } from "@/lib/grad/run-events";
 import { isRunStopping } from "@/lib/grad/run-lifecycle";
 import { modelShapeOf, runModelId } from "@/lib/grad/run-report";
 import type { Run } from "@/lib/grad/types";
+import { isMissingGradResourceError } from "@/lib/resource-workspace";
 import { canManageOrganization } from "@/lib/roles";
 import { ConsolePage, LoadFailed } from "@/pages/console-page";
+
+const back = <BackLink to="/training/runs">Runs</BackLink>;
 
 export const RunPage = () => {
   const { workspaceId } = useProductContext();
   const { runId } = useParams({ from: "/_training/training/runs/$runId" });
-
-  return <RunPageBody key={`${workspaceId}:${runId}`} runId={runId} />;
-};
-
-const back = <BackLink to="/training/runs">Runs</BackLink>;
-
-const RunPageBody = ({ runId }: { runId: string }) => {
+  const queryClient = useQueryClient();
   const run = useRun(runId);
+  const { resolving, retry } = useSwitchToResourceWorkspace({
+    resourceKey: `run:${runId}`,
+    missing: isMissingGradResourceError(run.error),
+    found: Boolean(run.data),
+    probe: async (candidateId, signal) => {
+      const session = gradSessionFor(queryClient, candidateId);
+      if (!session) return null;
 
-  if (run.isPending) {
+      return session.grad.api.getRun(runId, { signal });
+    },
+    onFound: (workspace, found) => {
+      queryClient.setQueryData(gradKeys.run(workspace.id, runId), found);
+    },
+  });
+
+  if (run.isPending || resolving) {
     return (
       <ConsolePage page="training" title="Training run" back={back}>
         <div role="status" aria-label="Loading run" className="space-y-5">
@@ -98,14 +113,17 @@ const RunPageBody = ({ runId }: { runId: string }) => {
         <LoadFailed
           subject="this run"
           retrying={run.isFetching}
-          onRetry={() => void run.refetch()}
+          onRetry={() => {
+            retry();
+            void run.refetch();
+          }}
           className="rounded-xl border bg-card"
         />
       </ConsolePage>
     );
   }
 
-  return <RunDetail run={run.data} />;
+  return <RunDetail key={`${workspaceId}:${runId}`} run={run.data} />;
 };
 
 const LiveIndicator = ({

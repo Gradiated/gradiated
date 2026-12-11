@@ -110,6 +110,7 @@ export interface CreatedDeviceAuthorization {
 }
 
 export interface PendingDeviceAuthorization {
+  clientId: string;
   clientName: string;
   scopes: string[];
   resources: string[];
@@ -160,7 +161,7 @@ export interface OAuthDeviceService {
     accept: boolean;
     userId: string;
     workspaceId?: string;
-  }): Promise<{ status: "approved" | "denied" }>;
+  }): Promise<{ status: "approved"; clientId: string } | { status: "denied" }>;
   // `resources` are the token request's; an unusable target leaves the code unconsumed.
   pollDeviceCode(input: {
     deviceCode: string;
@@ -291,7 +292,8 @@ export const createOAuthDeviceService = (
           now,
         });
 
-        if (approved) return { status: "approved" };
+        if (approved)
+          return { status: "approved", clientId: approved.clientId };
       } else {
         const denied = await store.denyPendingDeviceCode({
           userCodeHash: hash,

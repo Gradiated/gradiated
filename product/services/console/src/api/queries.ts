@@ -388,19 +388,22 @@ export const modelsQuery = () =>
     queryFn: (): Promise<ModelList> => requireData(api.GET("/api/v1/models")),
   });
 
+export const listApiKeys = (workspaceId: string, signal?: AbortSignal) =>
+  requireData(
+    api.GET("/api/v1/workspaces/{workspace_id}/api-keys", {
+      params: {
+        path: {
+          workspace_id: workspaceId,
+        },
+      },
+      signal: signal ?? null,
+    }),
+  );
+
 export const apiKeysQuery = (organizationId: string, workspaceId: string) =>
   queryOptions({
     queryKey: ["api-keys", organizationId, workspaceId],
-    queryFn: () =>
-      requireData(
-        api.GET("/api/v1/workspaces/{workspace_id}/api-keys", {
-          params: {
-            path: {
-              workspace_id: workspaceId,
-            },
-          },
-        }),
-      ),
+    queryFn: ({ signal }) => listApiKeys(workspaceId, signal),
     enabled: Boolean(organizationId && workspaceId),
   });
 

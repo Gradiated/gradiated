@@ -11,6 +11,7 @@ import {
   problemContent,
 } from "@gradiated/contracts";
 import type {
+  OrganizationService,
   TrainingService,
   WorkspaceApiKeyService,
 } from "@gradiated/control";
@@ -25,6 +26,7 @@ import {
 } from "./auth/credentials.js";
 import { GRAD_SERVICE_CLIENT_ID } from "./auth/oauth.js";
 import { ApiProblem, problems } from "./http/problems.js";
+import { serviceLog } from "./logging.js";
 import { taskResponse, versionResponse } from "./routes/training.js";
 import type { ApiEnvironment } from "./types.js";
 
@@ -36,6 +38,7 @@ export interface DeploymentsInternalDependencies {
     "artifacts" | "promote" | "getTask" | "getVersion"
   >;
   workspaces: Pick<WorkspaceApiKeyService, "describeMemberWorkspace">;
+  organizations?: Pick<OrganizationService, "recordActionForWorkspace">;
   verifyAccessToken: VerifyAccessToken;
   // The internal routes' audience.
   audience: string;
@@ -203,6 +206,7 @@ export const registerInternalDeploymentRoutes = (
   {
     training,
     workspaces,
+    organizations,
     verifyAccessToken,
     audience,
   }: DeploymentsInternalDependencies,
@@ -315,6 +319,18 @@ export const registerInternalDeploymentRoutes = (
       task,
       context.req.valid("json").version_id,
     );
+
+    if (organizations) {
+      try {
+        await organizations.recordActionForWorkspace(ws, "cli_deploy");
+      } catch (error) {
+        serviceLog("warn", "organization_action_record_failed", {
+          reason: "cli_deploy",
+          workspace_id: ws,
+          error,
+        });
+      }
+    }
 
     return context.json(taskResponse(promoted), 200);
   });

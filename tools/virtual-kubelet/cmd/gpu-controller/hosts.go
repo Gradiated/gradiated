@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -115,32 +116,95 @@ func listHosts(ctx context.Context, client dynamic.Interface) ([]host, error) {
 	return hosts, nil
 }
 
-func hostsSignature(hosts []host) string {
-	data, _ := json.Marshal(hosts)
-	return string(data)
+// hostFleet runs one worker per GpuHost and follows the GpuHost objects, so
+// adding, editing or removing one host leaves every other host's virtual node
+// alone. One goroutine uses it.
+type hostFleet struct {
+	// run drives a host until its context ends.
+	run     func(ctx context.Context, h host)
+	workers map[string]*hostWorker
 }
 
-// watchHosts calls changed once when the GpuHost fleet differs from the one
-// this leader started with. The leader then steps down so a fresh leader
-// starts with the new fleet.
-func watchHosts(ctx context.Context, client dynamic.Interface, current []host, every time.Duration, changed func()) {
-	started := hostsSignature(current)
-	for {
+type hostWorker struct {
+	host     host
+	stop     context.CancelFunc
+	stopping bool
+	done     chan struct{}
+}
+
+// sameHost compares what a GpuHost sets on a host, so equivalent spellings,
+// such as an absent and an empty extraTaints, are not a change.
+func sameHost(a, b host) bool {
+	first, _ := json.Marshal(a)
+	second, _ := json.Marshal(b)
+	return bytes.Equal(first, second)
+}
+
+// sync makes the running workers match hosts. A changed or returning host
+// starts only once its previous worker has ended, so two never drive one node;
+// until then a later sync starts it.
+func (f *hostFleet) sync(ctx context.Context, hosts []host) {
+	if f.workers == nil {
+		f.workers = map[string]*hostWorker{}
+	}
+	wanted := make(map[string]host, len(hosts))
+	for _, h := range hosts {
+		wanted[h.InstanceID] = h
+	}
+	for id, worker := range f.workers {
 		select {
-		case <-ctx.Done():
-			return
-		case <-time.After(every):
+		case <-worker.done:
+			delete(f.workers, id)
+			continue
+		default:
 		}
-		hosts, err := listHosts(ctx, client)
-		if err != nil {
-			log.Printf("GpuHost watch: %v", err)
+		h, present := wanted[id]
+		if !worker.stopping && (!present || !sameHost(h, worker.host)) {
+			if !present {
+				log.Printf("host %s left the GpuHost fleet", id)
+			} else {
+				log.Printf("host %s changed; restarting its virtual node", id)
+			}
+			worker.stopping = true
+			worker.stop()
+		}
+	}
+	if ctx.Err() != nil {
+		return
+	}
+	for id, h := range wanted {
+		if f.workers[id] != nil {
 			continue
 		}
-		if hostsSignature(hosts) != started {
-			log.Print("the GpuHost fleet changed; stepping down to restart with it")
-			changed()
-			return
+		hostContext, stop := context.WithCancel(ctx)
+		worker := &hostWorker{host: h, stop: stop, done: make(chan struct{})}
+		f.workers[id] = worker
+		go func() {
+			defer close(worker.done)
+			defer stop()
+			f.run(hostContext, worker.host)
+		}()
+	}
+}
+
+// follow keeps the workers in step with the GpuHost objects until ctx ends,
+// then waits for them. A fleet that cannot be listed changes nothing.
+func (f *hostFleet) follow(ctx context.Context, initial []host, list func(context.Context) ([]host, error), every time.Duration) {
+	f.sync(ctx, initial)
+	for ctx.Err() == nil {
+		select {
+		case <-ctx.Done():
+		case <-time.After(every):
+			hosts, err := list(ctx)
+			if err != nil {
+				log.Printf("GpuHost watch: %v", err)
+				continue
+			}
+			f.sync(ctx, hosts)
 		}
+	}
+	for _, worker := range f.workers {
+		<-worker.done
 	}
 }
 

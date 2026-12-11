@@ -3,7 +3,7 @@ import compileall
 import hashlib
 import importlib
 import importlib.metadata
-import importlib.util
+import inspect
 import json
 import os
 from pathlib import Path
@@ -43,10 +43,14 @@ def verify(root):
         raise RuntimeError('Qualified source pin changed')
     # A path may carry stacked overlays; the installed file must match the last one.
     final = {item['path']: item['overlay_sha256'] for item in manifest['files']}
+    del final['sglang/srt/mem_cache/kv_cache_configurator.py']  # gpu-budget.patch stacks on it.
     for path, digest in final.items():
         if hashlib.sha256((site / path).read_bytes()).hexdigest() != digest:
             raise RuntimeError('Qualified source overlay changed: ' + path)
-    assert 'parameters unloaded' in (site / 'sglang/srt/models/qwen3_5.py').read_text()
+    from sglang.srt.mem_cache.kv_cache_configurator import KVCacheConfigurator
+    from sglang.srt.models.qwen3_5 import Qwen3_5ForConditionalGeneration
+    assert 'parameters unloaded' in inspect.getsource(Qwen3_5ForConditionalGeneration.load_weights)
+    assert 'GRADIATED_GPU_BUDGET_GIB' in inspect.getsource(KVCacheConfigurator._profile_available_bytes)
     bundled = bundled_model(root)
     env = {'GRADIATED_RUNTIME_ROOT': str(root), 'RUNTIME_PORT': '28080', 'WARMUP_PORT': '28083',
            'NVIDIA_VISIBLE_DEVICES': 'GPU-cpu-check-0'}

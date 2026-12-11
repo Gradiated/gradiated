@@ -17,7 +17,8 @@ The supervisor, service, SGLang build and adapter loader are the GLM SGLang bund
 - `engine.py` starts SGLang. `--mem-fraction-static` is a share of the memory free when SGLang starts, so it is computed
   from the budget then, and a budget that does not fit stops the start. Models on one GPU start one at a time, under a
   host-wide lock in the runtime user's cache that is held until the engine is healthy.
-- One SGLang patch: a checkpoint that leaves any parameter unloaded fails to start.
+- Two SGLang patches: a checkpoint that leaves any parameter unloaded fails to start, and a model never exceeds its
+  budget when another model exits while it is loading.
 - The 0.8B and 2B think only when a request asks with `chat_template_kwargs: {"enable_thinking": true}`; the others
   think unless it is `false`. SGLang cannot read the small models' default from their templates, so it is a flag.
 - Text only: the engine rejects image, video and audio input, whose URLs the GPU host would otherwise fetch.

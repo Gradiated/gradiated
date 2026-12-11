@@ -2,12 +2,12 @@
 
 SGLang's --mem-fraction-static is a share of the memory free when it starts, so it is computed here from the model's
 budget. Models that share a GPU would change each other's free memory while loading, so each holds a host-wide lock
-from measuring the GPU until its engine answers /health, when its caches are allocated.
+from measuring the GPU until its engine answers /health, when its caches are allocated. The bundle's gpu-budget.patch
+also keeps SGLang inside GRADIATED_GPU_BUDGET_GIB if another model exits, and so frees memory, in between.
 """
 import fcntl
 import math
 import os
-from pathlib import Path
 import runpy
 import subprocess
 import sys
@@ -23,8 +23,7 @@ HEADROOM_GIB = 4
 
 def lock_gpu(environment, device):
     """The host-wide startup lock of one GPU, waiting for a model that is still starting on it."""
-    base = environment.get('XDG_CACHE_HOME') or os.path.join(environment['HOME'], '.cache')
-    directory = Path(base) / 'gradiated/gpu-startup-locks'
+    directory = config.cache_root(environment).parent / 'gradiated/gpu-startup-locks'
     directory.mkdir(parents=True, exist_ok=True)
     lock = (directory / device).open('a')
     try:
@@ -82,6 +81,7 @@ def main(environment=os.environ):
     lock = lock_gpu(environment, device)
     fraction = memory_fraction(settings['budget_gib'], settled_free_mib(device))
     threading.Thread(target=release_when_healthy, args=(lock, settings['backend']), daemon=True).start()
+    environment['GRADIATED_GPU_BUDGET_GIB'] = str(settings['budget_gib'])
     sys.argv += ['--mem-fraction-static', str(fraction)]
     if settings['shared_gpu']:
         # The energy estimate divides the whole GPU's power among one engine's requests.

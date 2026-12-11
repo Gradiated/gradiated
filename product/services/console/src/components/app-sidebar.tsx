@@ -23,6 +23,7 @@ import {
 import { AccountMenuContent } from "@/components/account-menu";
 import { CreateNameDialog } from "@/components/create-name-dialog";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
+import { FeedbackDialog } from "@/components/feedback-dialog";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -158,6 +159,12 @@ export const AppSidebar = ({
       },
     });
 
+  const giveFeedback = () =>
+    void NiceModal.show(
+      FeedbackDialog,
+      user ? { user: { name: user.name, email: user.email } } : {},
+    );
+
   return (
     <Sidebar className="app-sidebar" collapsible="icon">
       <SidebarHeader>
@@ -263,6 +270,7 @@ export const AppSidebar = ({
                 <AccountMenuContent
                   open={accountOpen}
                   signOutFailed={signOutFailed}
+                  onFeedback={giveFeedback}
                   onSignOut={() => void signOut()}
                   organizations={
                     <>

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { SAND_PROGRESS } from "../src/components/articles/sand/runtime/scroll-progress.js";
-const { progressAt } = SAND_PROGRESS;
+const { progressAt, activeAt } = SAND_PROGRESS;
 const bounds = [
   { start: 100, end: 200, center: 150 },
   { start: 400, end: 500, center: 450 },
@@ -34,4 +34,13 @@ test("transitions occupy the gap between passages and reverse identically", () =
 test("the final illustration is held through the closing text", () => {
   assert.equal(progressAt(bounds, 10000), 4);
   assert.equal(progressAt([], 100), 0);
+});
+
+test("the text being read stays lit while the opening morph trails it", () => {
+  assert.equal(activeAt(bounds, 50), 0);
+  assert.equal(activeAt(bounds, 300), 0);
+  assert.equal(activeAt(bounds, 400), 1);
+  assert.equal(activeAt(bounds, 2099), 3);
+  assert.equal(activeAt(bounds, 10000), 4);
+  assert.equal(activeAt([], 100), 0);
 });

@@ -491,7 +491,7 @@ export const mountSandScenes = (host) => {
   media.add(
     { wide: "(min-width: 641px)", narrow: "(max-width: 640px)" },
     (ctx) => {
-      const line = ctx.conditions.narrow ? 0.72 : 0.5;
+      const line = ctx.conditions.narrow ? 0.72 : 0.25;
       const scrub = gsap.quickTo(state, "progress", {
         duration: 0.55,
         ease: "power1.out",
@@ -511,10 +511,9 @@ export const mountSandScenes = (host) => {
         });
       };
       const update = () => {
-        const progress = SAND_PROGRESS.progressAt(
-          bounds,
-          scrollY + innerHeight * line,
-        );
+        const y = scrollY + innerHeight * line;
+        const progress = SAND_PROGRESS.progressAt(bounds, y);
+        state.active = SAND_PROGRESS.activeAt(bounds, y);
         if (reduced) state.progress = progress;
         else scrub(progress);
       };
@@ -597,6 +596,7 @@ export const mountSandScenes = (host) => {
 
     d2.tl.time(p, true);
     for (const fn of d2.afterRender) fn();
+    // A loop plays for the drawing on screen, which can trail the text.
     for (const l of d2.loops) {
       const on = Math.round(p) === l.scene && !inTransition;
       if (on && l.tween.paused()) {
@@ -611,7 +611,8 @@ export const mountSandScenes = (host) => {
 
     suspendedLoops.clear();
 
-    const idx = Math.round(p);
+    // The text being read is lit.
+    const idx = state.active ?? Math.round(p);
     if (idx !== activeIdx) {
       sections.forEach((s, i) => s.classList.toggle("is-active", i === idx));
       activeIdx = idx;

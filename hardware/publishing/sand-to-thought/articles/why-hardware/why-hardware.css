@@ -7,50 +7,15 @@
   margin-inline: auto;
 }
 
-.why-hardware-cover {
-  display: block;
-  position: relative;
-  width: 100%;
-  height: clamp(230px, 27vw, 340px);
-  overflow: hidden;
-  border: 0;
-  border-radius: var(--radius);
+/* The river is drawn on dark ground; the hero's cover keeps it. */
+.why-hardware .gr-read-cover {
   background: #101010;
-  padding: 0;
-  cursor: pointer;
 }
 
-.why-hardware-cover:focus-visible {
-  outline: 2px solid var(--color-interactive);
-  outline-offset: 4px;
-}
-
-.why-hardware-introduction {
-  padding: 3rem 0 2.5rem;
-}
-
-.why-hardware-introduction h1 {
-  max-width: 1000px;
-  margin: 0;
-  font: 650 var(--text-hero)/var(--leading-hero) var(--font-title);
-  letter-spacing: var(--tracking-hero);
-  text-wrap: balance;
-}
-
-.why-hardware-introduction h1 + p {
-  margin: 0.65rem 0 0;
-  font-size: clamp(var(--text-lede), 2.1vw, var(--text-lede-display));
-  font-weight: 500;
-  line-height: var(--leading-lede);
-  color: var(--color-text);
-  text-wrap: balance;
-}
-
-.why-hardware-introduction .why-hardware-byline {
-  margin: 0.65rem 0 1.5rem;
-  font-size: var(--text-note);
-  line-height: 1.4;
-  color: var(--color-text-muted);
+/* Room between the hero's rule and the first chapter, as on the other
+   journeys. */
+.why-hardware .gr-journey-hero {
+  margin-block-end: calc(2.5 * var(--u));
 }
 
 .why-hardware-journey {
@@ -212,13 +177,5 @@
 @media (max-width: 899px) {
   .why-hardware {
     padding: calc(1.5 * var(--u)) var(--u) 3rem;
-  }
-
-  .why-hardware-cover {
-    height: clamp(210px, 50vw, 320px);
-  }
-
-  .why-hardware-introduction {
-    padding: 2rem 0 1.5rem;
   }
 }

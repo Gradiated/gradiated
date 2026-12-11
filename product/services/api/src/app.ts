@@ -297,7 +297,7 @@ export const createApp = ({
   registerWorkspaceIntegrationRoutes(app, services.workspaceIntegrations);
   registerPlaygroundMcpRoutes(app, services.workspaces, mcpProxy);
   registerGenerationRoutes(app, services.usage, services.traces);
-  registerTrainingRoutes(app, services.training, services.organizations);
+  registerTrainingRoutes(app, services.training);
   registerTrainingTokenRoutes(app, services.workspaces, auth);
   registerGatewayContract(app);
 

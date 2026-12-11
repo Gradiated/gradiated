@@ -1,4 +1,4 @@
-import { and, asc, eq, sql, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 
 import {
@@ -265,6 +265,41 @@ export const createOrganizationStore = (database: ControlDatabase) => {
         .where(
           and(
             eq(organizations.id, parsedOrgId),
+            sql`not (coalesce(${completedActionsPath}, '{}'::jsonb) ? ${parsedAction})`,
+          ),
+        );
+    },
+
+    async recordActionForWorkspaces(
+      workspaceIds: readonly string[],
+      action: OrganizationAction,
+      recordedAt: string,
+    ) {
+      const parsedIds = [
+        ...new Set(workspaceIds.map((id) => UuidSchema.parse(id))),
+      ];
+
+      if (parsedIds.length === 0) return;
+
+      const parsedAction = OrganizationActionSchema.parse(action);
+      const parsedTimestamp = TimestampSchema.parse(recordedAt);
+      const patch = JSON.stringify({ [parsedAction]: parsedTimestamp });
+
+      await database
+        .update(organizations)
+        .set({
+          metadata: sql`jsonb_set(${organizations.metadata}, '{completed_actions}', ${patch}::jsonb || coalesce(${completedActionsPath}, '{}'::jsonb))`,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(
+            inArray(
+              organizations.id,
+              database
+                .select({ organizationId: workspaces.organizationId })
+                .from(workspaces)
+                .where(inArray(workspaces.id, parsedIds)),
+            ),
             sql`not (coalesce(${completedActionsPath}, '{}'::jsonb) ? ${parsedAction})`,
           ),
         );

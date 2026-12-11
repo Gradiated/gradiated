@@ -3,10 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState, type ReactNode } from "react";
 
 import { Check } from "@/components/pixel-icons";
-import { useDatasets, useRuns } from "@/hooks/use-grad";
+import { gradKeys, useDatasets, useRuns } from "@/hooks/use-grad";
 import { useProductContext } from "@/hooks/use-product-context";
 import { useSession } from "@/hooks/use-session";
-import { useTasks } from "@/hooks/use-tasks";
+import { tasksKey, useTasks } from "@/hooks/use-tasks";
 import { organizationToRevisit } from "@/lib/onboarding";
 import { queryKeys } from "@/lib/query-keys";
 import {
@@ -31,7 +31,8 @@ export const QuickstartPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { user } = useSession();
-  const { organizationId, selectedOrganization } = useProductContext();
+  const { organizationId, workspaceId, selectedOrganization } =
+    useProductContext();
   const datasets = useDatasets();
   const runs = useRuns();
   const tasks = useTasks();
@@ -53,10 +54,6 @@ export const QuickstartPage = () => {
     (step) => !completed.has(step.id),
   )?.id;
 
-  const refetchDatasets = datasets.refetch;
-  const refetchRuns = runs.refetch;
-  const refetchTasks = tasks.refetch;
-
   useEffect(() => {
     if (finishCompleted) return;
 
@@ -64,9 +61,16 @@ export const QuickstartPage = () => {
       if (document.visibilityState !== "visible") return;
 
       void queryClient.invalidateQueries({ queryKey: queryKeys.me });
-      void refetchDatasets();
-      void refetchRuns();
-      void refetchTasks();
+
+      if (workspaceId) {
+        void queryClient.invalidateQueries({
+          queryKey: gradKeys.datasets(workspaceId),
+        });
+        void queryClient.invalidateQueries({
+          queryKey: gradKeys.runs(workspaceId),
+        });
+        void queryClient.invalidateQueries({ queryKey: tasksKey(workspaceId) });
+      }
     };
 
     window.addEventListener("focus", refresh);
@@ -78,13 +82,7 @@ export const QuickstartPage = () => {
       document.removeEventListener("visibilitychange", refresh);
       window.clearInterval(interval);
     };
-  }, [
-    finishCompleted,
-    queryClient,
-    refetchDatasets,
-    refetchRuns,
-    refetchTasks,
-  ]);
+  }, [finishCompleted, queryClient, workspaceId]);
 
   const body = (step: QuickstartStep) => {
     if (step.id !== "finish")

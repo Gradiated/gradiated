@@ -87,7 +87,10 @@ export interface TrainingInternalDependencies {
   serviceTokens?: ServiceTokenDependencies;
   // grad deploy and the handles: routes for delegated tokens (docs/AUTH_TOKENS.md §7 step 2).
   deployments?: DeploymentsInternalDependencies;
-  organizations?: Pick<OrganizationService, "recordActionForWorkspace">;
+  organizations?: Pick<
+    OrganizationService,
+    "recordActionForWorkspace" | "recordActionForWorkspaces"
+  >;
 }
 
 const digest = (value: string) => createHash("sha256").update(value).digest();
@@ -385,19 +388,19 @@ export const createTrainingInternalApp = ({
           ),
         ];
 
-        await Promise.all(
-          trainedWorkspaces.map((workspaceId) =>
-            organizations
-              .recordActionForWorkspace(workspaceId, "cli_train")
-              .catch((error: unknown) => {
-                serviceLog("warn", "organization_action_record_failed", {
-                  reason: "cli_train",
-                  workspace_id: workspaceId,
-                  error,
-                });
-              }),
-          ),
-        );
+        if (trainedWorkspaces.length > 0) {
+          try {
+            await organizations.recordActionForWorkspaces(
+              trainedWorkspaces,
+              "cli_train",
+            );
+          } catch (error) {
+            serviceLog("warn", "organization_action_record_failed", {
+              reason: "cli_train",
+              error,
+            });
+          }
+        }
       }
 
       return context.json(result, 200);

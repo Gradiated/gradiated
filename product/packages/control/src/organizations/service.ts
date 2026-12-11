@@ -140,6 +140,10 @@ export interface OrganizationService {
     workspaceId: string,
     action: OrganizationAction,
   ): Promise<void>;
+  recordActionForWorkspaces(
+    workspaceIds: readonly string[],
+    action: OrganizationAction,
+  ): Promise<void>;
 }
 
 const SUBMISSION_CLAIM_MS = 2 * 60 * 1000;
@@ -405,6 +409,14 @@ export const createOrganizationService = (
     async recordActionForWorkspace(workspaceId, action) {
       await records.recordActionForWorkspace(
         workspaceId,
+        action,
+        new Date().toISOString(),
+      );
+    },
+
+    async recordActionForWorkspaces(workspaceIds, action) {
+      await records.recordActionForWorkspaces(
+        workspaceIds,
         action,
         new Date().toISOString(),
       );

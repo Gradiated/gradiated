@@ -53,6 +53,7 @@ const testApp = (billing: Partial<TrainingBillingService> = {}) => {
   };
   const organizations = {
     recordActionForWorkspace: vi.fn(async () => undefined),
+    recordActionForWorkspaces: vi.fn(async () => undefined),
   };
 
   return {
@@ -292,8 +293,8 @@ describe("training internal listener", () => {
       expect(service.ingestUsageEvents).toHaveBeenCalledWith([
         { ...usageEvent, amount_nano_usd: 419_430_400n },
       ]);
-      expect(organizations.recordActionForWorkspace).toHaveBeenCalledWith(
-        workspaceId,
+      expect(organizations.recordActionForWorkspaces).toHaveBeenCalledWith(
+        [workspaceId],
         "cli_train",
       );
     });

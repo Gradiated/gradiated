@@ -126,6 +126,20 @@ describe("API environment", () => {
     ).toMatchObject({ TRAINING_INTERNAL_STATIC_CHANNELS: "prices" });
   });
 
+  it("keeps existing four-channel static configs bootable without service tokens", () => {
+    expect(
+      parseApiEnvironment({
+        ...baseEnvironment,
+        TRAINING_INTERNAL_TOKEN: "x".repeat(32),
+        TRAINING_INTERNAL_STATIC_CHANNELS:
+          "prices,billing-check,usage-events,integrations",
+      }),
+    ).toMatchObject({
+      TRAINING_INTERNAL_STATIC_CHANNELS:
+        "prices,billing-check,usage-events,integrations",
+    });
+  });
+
   it("requires a working service-token path when no static token is configured", () => {
     const serviceOnly = {
       ...baseEnvironment,

@@ -19,6 +19,13 @@ const Flag = (fallback: "true" | "false") =>
       .transform((value) => value === "true"),
   );
 
+const LEGACY_TRAINING_INTERNAL_STATIC_CHANNELS = [
+  "prices",
+  "billing-check",
+  "usage-events",
+  "integrations",
+] as const;
+
 const DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS =
   "prices,billing-check,usage-events,integrations,actions";
 
@@ -155,7 +162,7 @@ export const parseApiEnvironment = (
   );
   const retiresStaticChannel =
     (serviceAccountSettings === 3 && !own.TRAINING_INTERNAL_TOKEN) ||
-    DEFAULT_TRAINING_INTERNAL_STATIC_CHANNELS.split(",").some(
+    LEGACY_TRAINING_INTERNAL_STATIC_CHANNELS.some(
       (channel) => !staticChannels.has(channel),
     );
   if (

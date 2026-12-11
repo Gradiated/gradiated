@@ -33,14 +33,12 @@ import {
 } from "@gradiated/contracts";
 import {
   TrainingRunsDisabledError,
-  type OrganizationService,
   type TaskRecord,
   type TaskVersionRecord,
   type TrainingService,
 } from "@gradiated/control";
 import type { Context } from "hono";
 import { ApiProblem, problems, requireUser } from "../http/problems.js";
-import { serviceLog } from "../logging.js";
 import type { ApiEnvironment } from "../types.js";
 import { safeContract } from "./model-contracts.js";
 
@@ -476,7 +474,6 @@ const requireStaff = (user: {
 export const registerTrainingRoutes = (
   app: OpenAPIHono<ApiEnvironment>,
   training: TrainingService,
-  organizations?: Pick<OrganizationService, "recordActionForWorkspace">,
 ) => {
   const gone = async (c: Context<ApiEnvironment>) => {
     await requireUser(c);
@@ -647,21 +644,6 @@ export const registerTrainingRoutes = (
       // Promotion has just set it.
       version_id: task.productionVersionId!,
     });
-
-    if (organizations) {
-      try {
-        await organizations.recordActionForWorkspace(
-          p.workspace_id,
-          "cli_deploy",
-        );
-      } catch (error) {
-        serviceLog("warn", "organization_action_record_failed", {
-          reason: "cli_deploy",
-          workspace_id: p.workspace_id,
-          error,
-        });
-      }
-    }
 
     return c.json(taskResponse(task), 200);
   });

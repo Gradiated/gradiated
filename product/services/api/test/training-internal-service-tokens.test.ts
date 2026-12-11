@@ -83,6 +83,7 @@ const testApp = (
   };
   const organizations = {
     recordActionForWorkspace: vi.fn(async () => undefined),
+    recordActionForWorkspaces: vi.fn(async () => undefined),
   };
 
   return {

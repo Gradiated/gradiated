@@ -534,11 +534,16 @@ describe("organization slugs", () => {
       created.defaultWorkspaceId,
       "cli_deploy",
     );
+    await service.recordActionForWorkspaces(
+      [created.defaultWorkspaceId],
+      "cli_train",
+    );
 
     const afterDeploy = (await service.listForUser(userId, created.id))[0]
       ?.completedActions;
     expect(afterDeploy?.cli_login).toBe(afterLogin?.cli_login);
     expect(afterDeploy?.cli_deploy).toEqual(expect.any(String));
+    expect(afterDeploy?.cli_train).toEqual(expect.any(String));
   });
 });
 

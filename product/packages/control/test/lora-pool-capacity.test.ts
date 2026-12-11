@@ -7,6 +7,12 @@ import { adapterProjectionShapes } from "@gradiated/contracts/adapter-shapes";
 // rank, sharded across tensor-parallel ranks; CPU slots hold the same tensors.
 const GPU_BUDGET_BYTES = 2 * 1024 ** 3;
 const CPU_BUDGET_FRACTION = 0.1;
+// Production still serves these below the upload rank cap. Raise LORA_MAX_RANK in
+// the live catalogue (Gradiated/infrastructure) and here together to remove one.
+const BELOW_UPLOAD_CAP = new Set([
+  "z-ai/glm-5.3-flash",
+  "deepseek/deepseek-v4.1-flash-1017-head-qualification",
+]);
 
 type Runtime = {
   model_id: string;
@@ -88,11 +94,16 @@ it.each(runtimes.map((runtime) => [runtime.model_id, runtime] as const))(
     const config = configs[runtime.environment.MODEL_ID ?? modelId];
     expect(config, `pinned config for ${modelId}`).toBeDefined();
 
-    expect(rank).toBeGreaterThanOrEqual(MAX_UPLOADED_ADAPTER_RANK);
-    expect(adapterBytes(config, rank, parallel) * gpuSlots).toBeLessThanOrEqual(
-      GPU_BUDGET_BYTES,
+    expect(rank).toBeGreaterThan(0);
+    expect(rank < MAX_UPLOADED_ADAPTER_RANK).toBe(
+      BELOW_UPLOAD_CAP.has(modelId),
     );
-    expect(adapterBytes(config, rank) * cpuSlots).toBeLessThanOrEqual(
+    // A pool below the cap must still have the memory to be raised to it.
+    const budgeted = Math.max(rank, MAX_UPLOADED_ADAPTER_RANK);
+    expect(
+      adapterBytes(config, budgeted, parallel) * gpuSlots,
+    ).toBeLessThanOrEqual(GPU_BUDGET_BYTES);
+    expect(adapterBytes(config, budgeted) * cpuSlots).toBeLessThanOrEqual(
       gibibytes(runtime.memory) * CPU_BUDGET_FRACTION,
     );
   },

@@ -78,10 +78,7 @@ import { sourceIdempotencyKey } from "@/components/training/add-source-dialog";
 import { integrationUsage } from "@/components/training/integrations";
 import { ImportsTable, syncOutcome } from "@/components/training/sources-table";
 import { TrainerStatusBadge } from "@/components/training/status-badge";
-import {
-  TrainerOpsTable,
-  TrainerSnapshotsCard,
-} from "@/components/training/trainer-views";
+import { TrainerSnapshotsCard } from "@/components/training/trainer-views";
 import {
   datasetKeys,
   datasetImportsKey,
@@ -136,7 +133,6 @@ import {
   formatSecs,
   isBusyTrainer,
   isEndedTrainer,
-  opOutcome,
   parseCustomTtl,
   trainerStatusNote,
   validateMetadataJson,
@@ -159,7 +155,6 @@ import {
   readyTrainer,
   runningRun,
   sampleTrainer,
-  trainerOps,
   trainers,
   trainerSnapshots,
 } from "@/stories/grad-fixtures";
@@ -456,7 +451,7 @@ describe("unified runs filtering, sorting, and Paused copy", () => {
 });
 
 describe("interactive run detail helpers and views", () => {
-  it("computes trainer utilization, status helpers, TTL/metadata validation, and op outcomes", () => {
+  it("computes trainer utilization, status helpers and TTL/metadata validation", () => {
     expect(busyFraction(readyTrainer.utilization)).toBeCloseTo(
       (412.5 + 228) / 780,
     );
@@ -472,30 +467,9 @@ describe("interactive run detail helpers and views", () => {
     expect(parseCustomTtl("100").ok).toBe(false);
     expect(validateMetadataJson('{"tag":"best"}').ok).toBe(true);
     expect(validateMetadataJson("[1,2]").ok).toBe(false);
-
-    expect(opOutcome(trainerOps[0]!)).toContain(
-      "checkpoint ckpt_0123456789abcdef01234567",
-    );
-    expect(opOutcome(trainerOps[1]!)).toContain("loss 0.412");
-
-    const renderOp: TrainerOp = {
-      ...trainerOps[0]!,
-      type: "render",
-      result: {
-        type: "render",
-        data: [
-          {
-            tokens: { dtype: "int32", b64: "" },
-            weights: { dtype: "float32", b64: "" },
-            truncated: false,
-          },
-        ],
-      },
-    };
-    expect(opOutcome(renderOp)).toBe("1 rendered datum");
   });
 
-  it("renders TrainerSnapshotsCard and TrainerOpsTable with actions", () => {
+  it("renders TrainerSnapshotsCard with actions", () => {
     const snapshotsHtml = renderToStaticMarkup(
       createElement(TrainerSnapshotsCard, {
         trainer: readyTrainer,
@@ -505,16 +479,6 @@ describe("interactive run detail helpers and views", () => {
     );
     expect(snapshotsHtml).toContain("@118");
     expect(snapshotsHtml).toContain("Release");
-
-    const opsHtml = renderToStaticMarkup(
-      createElement(TrainerOpsTable, {
-        ops: trainerOps,
-        loading: false,
-      }),
-    );
-    expect(opsHtml).toContain("save_state");
-    expect(opsHtml).not.toContain("Edit TTL");
-    expect(opsHtml).toContain("forward_backward");
   });
 
   it("formats timestamps, cron schedules, model labels, trajectory viewer, and CLI snippets", () => {

@@ -17,10 +17,7 @@ import {
   TrainerActivityBar,
   TrainerMetricCharts,
 } from "@/components/training/trainer-charts";
-import {
-  TrainerOpsTable,
-  TrainerSnapshotsCard,
-} from "@/components/training/trainer-views";
+import { TrainerSnapshotsCard } from "@/components/training/trainer-views";
 import {
   BackLink,
   DetailList,
@@ -42,7 +39,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   gradKeys,
   gradSessionFor,
@@ -155,7 +151,6 @@ const TrainerDetail = ({
   const [releasingSnapshot, setReleasingSnapshot] = useState<Snapshot | null>(
     null,
   );
-  const [activityTab, setActivityTab] = useState("ops");
 
   const ended = isEndedTrainer(trainer);
   const mode = trainer.mode ?? "train";
@@ -170,7 +165,6 @@ const TrainerDetail = ({
   // the loaded table pages stand in.
   const metricOps = history.data?.ops ?? opRows;
   const snapshotRows = snapshots.data ?? [];
-  const showSnapshots = snapshotRows.length > 0 || snapshots.isError;
   const loss = useMemo(
     () =>
       trainerMetricSeries(trainer, metricOps).find(
@@ -400,63 +394,20 @@ const TrainerDetail = ({
           />
         </SectionCard>
 
-        <Tabs
-          value={
-            activityTab === "snapshots" && !showSnapshots ? "ops" : activityTab
-          }
-          onValueChange={setActivityTab}
-        >
-          <TabsList>
-            <TabsTrigger value="ops">
-              Ops
-              {opRows.length ? (
-                <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
-                  {formatCount(opRows.length)}
-                  {ops.hasNextPage ? "+" : ""}
-                </span>
-              ) : null}
-            </TabsTrigger>
-            {showSnapshots ? (
-              <TabsTrigger value="snapshots">
-                Snapshots
-                {snapshotRows.length ? (
-                  <span className="ml-1.5 text-xs text-muted-foreground tabular-nums">
-                    {formatCount(snapshotRows.length)}
-                  </span>
-                ) : null}
-              </TabsTrigger>
-            ) : null}
-          </TabsList>
-          <TabsContent value="ops" className="pt-4">
-            <TrainerOpsTable
-              ops={opRows}
-              loading={ops.isPending}
-              error={ops.isError}
-              hasMore={ops.hasNextPage}
-              loadingMore={ops.isFetchingNextPage}
-              onLoadMore={() => void ops.fetchNextPage()}
-              onRetry={() => void ops.refetch()}
-            />
-          </TabsContent>
-          {showSnapshots ? (
-            <TabsContent value="snapshots" className="pt-4">
-              {snapshots.isError ? (
-                <LoadFailed
-                  subject="snapshots"
-                  retrying={snapshots.isFetching}
-                  onRetry={() => void snapshots.refetch()}
-                  className="rounded-xl border bg-card"
-                />
-              ) : (
-                <TrainerSnapshotsCard
-                  trainer={trainer}
-                  snapshots={snapshotRows}
-                  onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
-                />
-              )}
-            </TabsContent>
-          ) : null}
-        </Tabs>
+        {snapshots.isError ? (
+          <LoadFailed
+            subject="snapshots"
+            retrying={snapshots.isFetching}
+            onRetry={() => void snapshots.refetch()}
+            className="rounded-xl border bg-card"
+          />
+        ) : snapshotRows.length ? (
+          <TrainerSnapshotsCard
+            trainer={trainer}
+            snapshots={snapshotRows}
+            onRelease={(snapshot) => setReleasingSnapshot(snapshot)}
+          />
+        ) : null}
       </div>
 
       <Dialog open={closeDialogOpen} onOpenChange={setCloseDialogOpen}>

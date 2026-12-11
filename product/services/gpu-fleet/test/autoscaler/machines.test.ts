@@ -29,10 +29,12 @@ const account = ({
   full = [],
   broken = [],
   stock = [],
+  stockFails = false,
 }: {
   full?: string[];
   broken?: string[];
   stock?: string[];
+  stockFails?: boolean;
 } = {}) => {
   const deleted: string[] = [];
   const tried: string[] = [];
@@ -68,6 +70,7 @@ const account = ({
 
   const runpod = (async (_input: unknown, init?: RequestInit) => {
     const { query, variables } = JSON.parse(String(init?.body));
+    if (query.includes("dataCenters") && stockFails) return answer({}, 500);
     if (query.includes("dataCenters"))
       return answer({
         data: {
@@ -251,6 +254,13 @@ describe("renting", () => {
     // Places that refused are left alone for a while.
     await cloud.machines.rent(request);
     expect(cloud.tried).toEqual(order);
+  });
+
+  it("still rents on Nebius when RunPod's stock cannot be read", async () => {
+    const cloud = account({ full: ["us-central1"], stockFails: true });
+    expect(await cloud.machines.rent(request)).toMatchObject({
+      provider: { name: "nebius", region: "eu-west1" },
+    });
   });
 
   it("rents a labelled H200 VM on Nebius", async () => {

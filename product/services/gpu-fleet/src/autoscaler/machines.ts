@@ -201,51 +201,63 @@ export const createMachines = (settings: MachineSettings): Machines => {
 
     // US before EU; within each, Nebius before RunPod.
     rent: async (request) => {
+      const attempt = async (
+        place: string,
+        create: () => Promise<Rented>,
+      ): Promise<Rented | undefined> => {
+        if ((cooldowns.get(place) ?? 0) > now()) return undefined;
+        try {
+          const rented = await create();
+          log({
+            event: "machine_rented",
+            place,
+            id: rented.id,
+            instance_id: request.instanceId,
+            reservation: request.reservation,
+          });
+          return rented;
+        } catch (error) {
+          // A refusal, such as no GPU or Nebius's public IP quota: try the
+          // next place. A VM it left behind has no GpuHost, so the next
+          // reconcile deletes it. Anything else may have made a machine.
+          if (
+            !(error instanceof NebiusCapacityError) &&
+            !(error instanceof NebiusCreateError) &&
+            !(error instanceof RunPodCapacityError) &&
+            !(error instanceof RunPodCreateError)
+          )
+            throw error;
+          cooldowns.set(place, now() + CAPACITY_COOLDOWN_MS);
+          log({ event: "machine_refused", place, error: error.message });
+          return undefined;
+        }
+      };
+      // Creates nothing, so its failure only leaves RunPod out this time.
+      const runpodStock = () =>
+        runpod
+          .listAvailableDatacenters(RUNPOD_H200_GPU_ID)
+          .catch((error: unknown) => {
+            log({
+              event: "runpod_stock_unavailable",
+              error: (error as Error).message,
+            });
+            return [];
+          });
+
       for (const us of [true, false]) {
-        const places = [
-          ...settings.nebiusRegions
-            .filter((region) => region.startsWith("us-") === us)
-            .map((region) => ({
-              place: `nebius:${region}`,
-              create: () => onNebius(region, request),
-            })),
-          ...(await runpod.listAvailableDatacenters(RUNPOD_H200_GPU_ID))
-            .filter((region) => region.startsWith("US-") === us)
-            .map((region) => ({
-              place: `runpod:${region}`,
-              create: () => onRunPod(region, request),
-            })),
-        ];
-        for (const { place, create } of places) {
-          if ((cooldowns.get(place) ?? 0) > now()) continue;
-          try {
-            const rented = await create();
-            log({
-              event: "machine_rented",
-              place,
-              id: rented.id,
-              instance_id: request.instanceId,
-              reservation: request.reservation,
-            });
-            return rented;
-          } catch (error) {
-            // A refusal, such as no GPU or Nebius's public IP quota: try the
-            // next place. A VM it left behind has no GpuHost, so the next
-            // reconcile deletes it. Anything else may have made a machine.
-            if (
-              !(error instanceof NebiusCapacityError) &&
-              !(error instanceof NebiusCreateError) &&
-              !(error instanceof RunPodCapacityError) &&
-              !(error instanceof RunPodCreateError)
-            )
-              throw error;
-            cooldowns.set(place, now() + CAPACITY_COOLDOWN_MS);
-            log({
-              event: "machine_refused",
-              place,
-              error: error.message,
-            });
-          }
+        for (const region of settings.nebiusRegions) {
+          if (region.startsWith("us-") !== us) continue;
+          const rented = await attempt(`nebius:${region}`, () =>
+            onNebius(region, request),
+          );
+          if (rented) return rented;
+        }
+        for (const region of await runpodStock()) {
+          if (region.startsWith("US-") !== us) continue;
+          const rented = await attempt(`runpod:${region}`, () =>
+            onRunPod(region, request),
+          );
+          if (rented) return rented;
         }
       }
       return undefined;

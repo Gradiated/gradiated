@@ -405,12 +405,27 @@ export const createAutoscaler = ({
         pod.unschedulableSince !== undefined &&
         tolerates(pod, config.overflow),
     );
+    // An empty host has room for new pods while it starts, and an overflow host
+    // for as long as its node takes pods. A floor host still empty after that
+    // must not suit the pods that wait.
+    const roomy = new Set<Host>();
+    for (const item of usable) {
+      if (item.pods.length) continue;
+      if (time - item.createdAt < config.registerMs) roomy.add(item);
+      else if (overflow.includes(item)) {
+        const state = await node(item.id);
+        if (state?.ready && !state.unschedulable) roomy.add(item);
+      }
+    }
     for (const item of overflow) {
       const idle = held(
         `idle/${item.id}`,
         item.registered &&
           !item.pods.length &&
-          !pending.some((pod) => tolerates(pod, item.reservation)),
+          !(
+            roomy.has(item) &&
+            pending.some((pod) => tolerates(pod, item.reservation))
+          ),
       );
       if (idle >= config.idleMs) await attempt(() => release(item));
     }
@@ -439,20 +454,12 @@ export const createAutoscaler = ({
     for (const [reservation, left] of floorLeft)
       for (let n = left; n > 0; n--) await tryRent(reservation);
 
-    // A machine with no pods yet is on its way: it takes the pods it has room
-    // for, floor machines first. A pod left over for long enough gets its own.
-    // A floor machine still empty long after it started must not suit them.
-    const room = usable
-      .filter(
-        (item) =>
-          !item.pods.length &&
-          (overflow.includes(item) ||
-            time - item.createdAt < config.registerMs),
-      )
-      .map(({ reservation }) => ({
-        reservation,
-        slots: config.floor[reservation]?.gpuSlots ?? 1,
-      }));
+    // Waiting pods go to the machines with room, floor machines first. A pod
+    // left over for long enough gets its own machine.
+    const room = [...roomy].map(({ reservation }) => ({
+      reservation,
+      slots: config.floor[reservation]?.gpuSlots ?? 1,
+    }));
     for (const [reservation, left] of floorLeft)
       for (let n = left; n > 0; n--)
         room.push({

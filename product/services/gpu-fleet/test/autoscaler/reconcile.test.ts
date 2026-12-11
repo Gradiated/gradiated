@@ -403,6 +403,29 @@ describe("releasing", () => {
     });
   });
 
+  it.each([
+    ["cordoned", { unschedulable: true }, "True"],
+    ["not ready", {}, "Unknown"],
+  ])("replaces an empty host whose node is %s", async (_name, spec, ready) => {
+    const id = await overflowMachine();
+    w.kube.seed(NODES, {
+      metadata: { name: `gpu-${id}` },
+      spec,
+      status: { conditions: [{ type: "Ready", status: ready }] },
+    });
+    w.pend("b");
+    await w.run(25);
+    expect(w.rentals.map(({ id }) => id)).toContain("pod2");
+  });
+
+  it("holds an empty host while a pod it could take waits", async () => {
+    const id = await overflowMachine();
+    w.pend("b");
+    await w.run(60);
+    expect(w.kube.read(`${GPU_HOSTS}/gpu-${id}`)).toBeDefined();
+    expect(w.rentals).toHaveLength(1);
+  });
+
   it("never releases an idle floor host", async () => {
     w.settings.floor = { "qwen-27b": { machines: 1 } };
     await w.run(1);

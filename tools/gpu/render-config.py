@@ -611,11 +611,15 @@ def render(retire=()):
     pins = json.loads((GPU / 'pins.json').read_text())
     validate_pins(pins)
     validate_bundles(runtimes, pins['hostBundle']['baseId'])
-    # The controller reads its hosts from GpuHost objects, so adding or removing
-    # one must not roll it; only a new runtime catalogue does.
-    encoded = json.dumps({'namespace': 'gpu-inference', 'runtimes': runtimes}, separators=(',', ':'))
-    controller[0]['data']['hosts.json'] = encoded + '\n'
-    controller[1]['spec']['template']['metadata']['annotations']['gradiated.com/host-inventory'] = hashlib.sha256(encoded.encode()).hexdigest()
+    # The controller reads its hosts from GpuHost objects; the list here is for a
+    # controller old enough to need it. Only the runtime catalogue is hashed into
+    # the pod template, so a change to the host list does not roll the controller.
+    def encode(value):
+        return json.dumps(value, separators=(',', ':'))
+    controller[0]['data']['hosts.json'] = encode(
+        {'namespace': 'gpu-inference', 'hosts': hosts, 'runtimes': runtimes}) + '\n'
+    controller[1]['spec']['template']['metadata']['annotations']['gradiated.com/host-inventory'] = hashlib.sha256(
+        encode(runtimes).encode()).hexdigest()
     rbac = list(yaml.safe_load_all((GPU / 'rbac.yaml').read_text()))
     credentials = list(yaml.safe_load_all((GPU / 'credentials.yaml').read_text()))
     # Retiring has two steps. Removing a host from hosts.yaml stops Argo wanting

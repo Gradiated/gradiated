@@ -355,8 +355,7 @@ class RenderTests(unittest.TestCase):
                 outputs = renderer.render()
             instance = entry['spec']['instanceId']
             controller = outputs[gpu / 'controller.yaml']
-            # The controller follows GpuHost objects, so a new host must not roll it.
-            self.assertNotIn('hosts', json.loads(controller[0]['data']['hosts.json']))
+            self.assertEqual(json.loads(controller[0]['data']['hosts.json'])['hosts'][-1]['instance_id'], instance)
             for resource in outputs[gpu / 'rbac.yaml']:
                 if resource['metadata']['name'] in ('gpu-controller-nodes', 'gpu-controller-leases', 'gpu-fleet-nodes'):
                     for rule in resource.get('rules', []):

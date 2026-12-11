@@ -2,6 +2,8 @@ module gradiated.com/gpu-controller
 
 go 1.26.0
 
+toolchain go1.26.12
+
 require (
 	github.com/virtual-kubelet/virtual-kubelet v1.11.0
 	k8s.io/api v0.29.1

@@ -1,6 +1,7 @@
 import sand from "../content/articles/sand/script.md?sand-article";
 import fabrication from "../content/articles/fabricating-a-transistor/script.md?fabrication-article";
 import fpga from "../../../hardware/publishing/sand-to-thought/articles/fpga/script.md?cited-article";
+import whyHardware from "../../../hardware/publishing/sand-to-thought/articles/why-hardware/script.md?cited-article";
 import { buildArticleRegistry } from "./article-metadata";
 import { team } from "./team";
 
@@ -21,6 +22,7 @@ export const articles = buildArticleRegistry(
     "/library/sand-to-thought/fabricating-a-transistor/":
       journeyProse(fabrication),
     "/library/sand-to-thought/fpga/": journeyProse(fpga),
+    "/library/sand-to-thought/why-hardware/": journeyProse(whyHardware),
   },
 );
 export type Article = (typeof articles)[number];

@@ -23,5 +23,16 @@ export const SAND_PROGRESS = (function () {
     return bounds.length - 1;
   };
 
-  return { progressAt };
+  // The step whose text the reading line has reached. The drawing's progress
+  // can trail it (the opening morph runs centre to centre), but the text being
+  // read stays lit.
+  const activeAt = (bounds, y) => {
+    let active = 0;
+    for (let i = 0; i < bounds.length; i++) {
+      if (bounds[i].start <= y) active = i;
+    }
+    return active;
+  };
+
+  return { progressAt, activeAt };
 })();

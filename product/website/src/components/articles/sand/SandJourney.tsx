@@ -1,9 +1,8 @@
 import { memo, useMemo, useRef } from "react";
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 import { ArticleOpening } from "../../../../../../hardware/publishing/sand-to-thought/shared/ArticleOpening";
 import { SectionFab } from "../../design";
 import { useRailDocNav } from "../../design/RailShell";
-import { SandCircuitArtwork } from "../../design/SandCircuitArtwork";
 import article, {
   contents,
 } from "../../../../content/articles/sand/script.md?sand-article";
@@ -23,7 +22,11 @@ const SandMarkup = memo(
 );
 
 const introductionEnd = article.indexOf("</header>") + "</header>".length;
-const introduction = article.slice(0, introductionEnd);
+// Its paragraphs only: the title is in the hero, and the header's own
+// layout rules belong to the old opening.
+const introduction = article
+  .slice(0, introductionEnd)
+  .replace(/<\/?header[^>]*>/g, "");
 const body = article.slice(introductionEnd);
 const chapters = [
   { id: "sand-introduction", label: "Introduction" },
@@ -31,11 +34,9 @@ const chapters = [
 ];
 
 export const SandJourney = ({
-  author,
-  readingMinutes,
+  hero,
 }: {
-  author: string;
-  readingMinutes?: number;
+  hero?: (intro?: ReactNode) => ReactNode;
 }): ReactElement => {
   const hostRef = useRef<HTMLElement>(null);
   const subsections = useSandSubsections(hostRef, chapters);
@@ -103,19 +104,14 @@ export const SandJourney = ({
           ))}
         </SectionFab>
         <div className="sand-main">
-          <figure
-            aria-label="Sand grains form a dune, then gather into a neural network on hover or keyboard focus. Each layer’s sand rearranges in turn."
-            className="sand-cover"
-            tabIndex={0}
-          >
-            <SandCircuitArtwork />
-          </figure>
-          <ArticleOpening
-            readingMinutes={readingMinutes}
-            className="sand-intro"
-            html={introduction}
-            author={author}
-          />
+          <div id="sand-introduction">
+            {/* Without a hero (as in tests), the intro still shows. */}
+            {hero ? (
+              hero(<ArticleOpening className="gr-prose" html={introduction} />)
+            ) : (
+              <ArticleOpening className="gr-prose" html={introduction} />
+            )}
+          </div>
           <div className="post">
             <div className="stage-col">
               <SandStage />

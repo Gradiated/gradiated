@@ -1,17 +1,17 @@
 import { ArticleOpening } from "../../../shared/ArticleOpening";
 import { memo, useRef } from "react";
+import type { ReactNode } from "react";
 import { SectionFab } from "../../../../../../product/website/src/components/design";
 import { InferenceProfile } from "../../../shared/figures/InferenceProfile";
 import { useRailDocNav } from "../../../../../../product/website/src/components/design/RailShell";
-import { ChipLayersArtwork } from "../../../../../../product/website/src/components/sand-library/ChipLayersArtwork";
 import testSetupPhoto from "../assets/kv260-test-setup.jpg";
 import {
   bibliography,
   chapters,
   closingSceneKeys,
   featuredExperiments,
-  figureTitles,
   introduction,
+  figureTitles,
   lectureScenes,
   measurementStepFor,
   scenes,
@@ -273,7 +273,10 @@ const scrollScenes = scenes.filter(
   (scene) => !closingSceneKeys.some((key) => key === scene.key),
 );
 
-export const FpgaJourney = ({ author, readingMinutes }: { author: string; readingMinutes?: number }) => {
+const hasIntroduction =
+  introduction.replace(/<h1[\s\S]*?<\/h1>/, "").replace(/<[^>]+>/g, "").trim() !== "";
+
+export const FpgaJourney = ({ hero }: { hero?: (intro?: ReactNode) => ReactNode }) => {
   const host = useRef<HTMLElement>(null);
   const { active, zoom } = useActiveScene(host, scrollScenes.length, experimentAnchors);
   const scene = scrollScenes[active];
@@ -303,16 +306,13 @@ export const FpgaJourney = ({ author, readingMinutes }: { author: string; readin
           ))}
         </SectionFab>
         <div className="fpga-main">
-          <a
-            className="fpga-cover"
-            href="#fpga-reconfigure"
-            aria-label="Begin the FPGA guide"
-          >
-            <ChipLayersArtwork variant="fpga" />
-          </a>
-          <header className="fpga-introduction">
-            <ArticleOpening html={introduction} author={author} readingMinutes={readingMinutes} />
-          </header>
+          {/* Today the source has only its title before the first chapter,
+              which the hero shows; any intro added there goes to the hero. */}
+          {hero?.(
+            hasIntroduction ? (
+              <ArticleOpening className="gr-prose" html={introduction} />
+            ) : undefined,
+          )}
           <div className="fpga-opening-figures">
             <FpgaInferenceProfile />
             <figure className="fpga-test-setup">

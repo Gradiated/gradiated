@@ -7,7 +7,8 @@ export const mountSandCircuit = (
   const painter = createSandCanvas(canvas);
   if (!painter) return () => {};
 
-  const trigger = host.closest<HTMLElement>(".sand-cover") ?? host;
+  const trigger =
+    host.closest<HTMLElement>(".sand-cover, [data-grain-trigger]") ?? host;
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let frame = 0;
   let progress = 0;

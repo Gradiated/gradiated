@@ -37,7 +37,7 @@ def set_infra_root(infra_root):
 
 # The Virtual Kubelet node label gradiated.com/provider of each GpuHost
 # spec.provider.name, and the field naming the host at that provider.
-PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId'}
+PROVIDERS = {'runpod': 'podId', 'aws': 'ec2InstanceId', 'nebius': 'nebiusInstanceId'}
 INDEPENDENT_MANAGEMENT_KEY = 'fleet.gradiated.com/independent-management-key'
 
 
@@ -485,7 +485,8 @@ def replica_rules(pools):
     """Per-pool replica targets for the model availability alerts."""
     rules = []
     for name, pool in pools.items():
-        serving = pool['mode'] == 'production' and pool['maximum']
+        production = pool['mode'] == 'production'
+        serving = production and pool['maximum']
         # A rollout may take max_unavailable replicas below the floor while it
         # replaces them, but a pool with a floor always needs one ready replica.
         minimum = max(pool['floor'] - pool.get('max_unavailable', 0), min(pool['floor'], 1)) if serving else 0
@@ -495,9 +496,11 @@ def replica_rules(pools):
              'expr': f'{desired_replicas(name)} or vector({pool["floor"]})' if serving else 'vector(0)'},
             {'record': 'gradiated_model_minimum_replicas', 'labels': dict(labels),
              'expr': f'vector({minimum})'},
-            # The slots ready replicas offer, for dashboards of slot utilization.
+            # The slots ready replicas offer, for dashboards of slot utilization. A
+            # switched-off pool keeps reporting replicas its Rollout still counts as
+            # available; a pod stops counting once it starts draining.
             {'record': 'gradiated_model_ready_slots', 'labels': dict(labels),
-             'expr': f'({ready_replicas(name)} or vector(0)) * {pool["slots"]}' if serving else 'vector(0)'}]
+             'expr': f'({ready_replicas(name)} or vector(0)) * {pool["slots"]}' if production else 'vector(0)'}]
     return {'apiVersion': 'monitoring.coreos.com/v1', 'kind': 'PrometheusRule',
             'metadata': {'name': 'gradiated-model-replicas', 'labels': {'release': 'observability'}},
             'spec': {'groups': [{'name': 'gradiated.models.desired', 'rules': rules}]}}

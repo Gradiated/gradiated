@@ -2080,6 +2080,26 @@
   font-size: var(--text-note);
 }
 
+/* Beside the title, the read time takes its own line under the date, and
+   neither breaks. */
+.gr-storylist-meta > * {
+  white-space: nowrap;
+}
+
+.gr-storylist-read {
+  display: block;
+}
+
+/* On its own line the read time needs no dot, but a screen reader still
+   needs the break between the two. */
+.gr-storylist-sep {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
 /* The subheading role, like the prose H3s. At the card size with the
    heading's -4% tracking, the bold title was cramped and sat smaller than
    the standfirst under it. */
@@ -2188,6 +2208,19 @@ img.gr-model-thumb-mark {
   .gr-storylist-row[data-thumb] {
     grid-template-columns: calc(2.5 * var(--u)) minmax(0, 1fr);
     column-gap: var(--u);
+  }
+
+  /* Stacked above the title, the date and read time share a line. */
+  .gr-storylist-read {
+    display: inline;
+  }
+
+  .gr-storylist-sep {
+    position: static;
+    width: auto;
+    height: auto;
+    overflow: visible;
+    clip-path: none;
   }
 
   .gr-storylist-row[data-thumb] > .gr-storylist-thumb {
@@ -6595,4 +6628,56 @@ a.gr-read-author-name:focus-visible {
       var(--text-note)
     );
   }
+}
+
+/* -- a journey's opening ----------------------------------------------------
+   The article hero, then a rule before the journey's own flow. */
+.gr-journey-hero .gr-read-author-name {
+  color: var(--color-text);
+}
+
+/* The live artwork fills its cover at every width, and the cover shows
+   keyboard focus like any control. */
+.gr-journey-hero .gr-read-cover {
+  position: relative;
+}
+
+button.gr-read-cover {
+  width: 100%;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+}
+
+/* Drawn inside the cover, above its artwork: the side column clips anything
+   outside the cover, and the artwork would paint over an inset outline. */
+.gr-journey-hero .gr-read-cover:focus-visible {
+  outline: none;
+}
+
+.gr-journey-hero .gr-read-cover:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* Two-tone, so it reads on light and dark artwork alike. */
+  box-shadow:
+    inset 0 0 0 2px var(--color-text),
+    inset 0 0 0 4px var(--color-light-000);
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+/* Stacked, the intro follows the title, poster and author. */
+@media (max-width: 60rem) {
+  .gr-journey-intro {
+    order: 3;
+  }
+}
+
+.gr-journey-rule {
+  margin: calc(3 * var(--u)) 0 0;
+  border: 0;
+  border-block-start: 1px solid var(--color-rule);
 }

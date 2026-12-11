@@ -262,6 +262,23 @@ const tiers: GpuPlatformTier[] = [
     : []),
 ];
 
+const queryDemand = async () => {
+  const [demand, activeIds] = await Promise.all([
+    prometheus.queryDemand(),
+    grad.listActiveWorkerIds?.().catch((error) => {
+      log({
+        level: "warn",
+        event: "list_active_workers_failed",
+        message: error instanceof Error ? error.message : String(error),
+      });
+      return undefined;
+    }) ?? Promise.resolve(undefined),
+  ]);
+  return activeIds !== undefined
+    ? { ...demand, activeWorkerIds: new Set(activeIds) }
+    : demand;
+};
+
 const reconciler = createReconciler(
   {
     standingWorkers: config.STANDING_WORKERS,
@@ -292,7 +309,7 @@ const reconciler = createReconciler(
     grad,
     tailscale,
     bootstrap,
-    queryDemand: () => prometheus.queryDemand(),
+    queryDemand,
     log,
   },
 );
@@ -398,7 +415,7 @@ let inFlightTick: Promise<void> | undefined;
 
 const runTick = async () => {
   try {
-    const demand = await prometheus.queryDemand();
+    const demand = await queryDemand();
     const { vms, failedRegions } = await listAllBurstVms();
     if (failedRegions.length > 0) {
       metrics.recordError("list_partial");

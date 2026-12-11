@@ -76,6 +76,17 @@ class Configuration(unittest.TestCase):
                             ('--worker-urls', 'http://127.0.0.1:18084'), ('--prometheus-port', '18085')]:
             self.assertEqual(router[router.index(flag) + 1], value)
 
+    def test_the_models_that_think_only_when_asked_say_so_to_the_parser(self):
+        for name, thinks in [('qwen35-08b-sglang', False), ('qwen35-2b-sglang', False), ('qwen35-4b-sglang', True),
+                             ('qwen35-9b-sglang', True), ('qwen38-27b-sglang', True)]:
+            with self.subTest(name=name):
+                self.bundle(name)
+                _, backend, _ = config.commands(self.environment)
+                self.assertEqual('--default-chat-template-kwargs' in backend, not thinks)
+                if not thinks:
+                    self.assertEqual(backend[backend.index('--default-chat-template-kwargs') + 1],
+                                     '{"enable_thinking": false}')
+
     def test_warmup_prompts_fit_the_context(self):
         # Two tokens a word, the chat template and 128 output tokens.
         self.assertLess(2 * max(config.WARMUP_SHAPES) + 256, config.CONTEXT_TOKENS)

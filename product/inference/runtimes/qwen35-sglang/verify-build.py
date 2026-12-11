@@ -32,7 +32,6 @@ def verify(root):
     from sglang.srt.server_args import ServerArgs
     from sglang.srt.function_call.function_call_parser import FunctionCallParser
     from sglang.srt.parser.reasoning_parser import ReasoningParser
-    from sglang.srt.parser.template_detection import detect_reasoning_pattern
     from smg.launch_router import Router, parse_router_args
     if Router is None:
         raise RuntimeError('Compiled official SMG extension unavailable')
@@ -48,11 +47,6 @@ def verify(root):
         if hashlib.sha256((site / path).read_bytes()).hexdigest() != digest:
             raise RuntimeError('Qualified source overlay changed: ' + path)
     assert 'parameters unloaded' in (site / 'sglang/srt/models/qwen3_5.py').read_text()
-    # The end of the 0.8B and 2B chat templates, whose thinking is off unless requested.
-    _, thinking = detect_reasoning_pattern(
-        "{%- if enable_thinking is defined and enable_thinking is true %}{{- '<think>\\n' }}{%- else %}"
-        "{{- '<think>\\n\\n</think>\\n\\n' }}{%- endif %}")
-    assert (thinking.toggle_param, thinking.default_enabled) == ('enable_thinking', False)
     bundled = bundled_model(root)
     env = {'GRADIATED_RUNTIME_ROOT': str(root), 'RUNTIME_PORT': '28080', 'WARMUP_PORT': '28083',
            'NVIDIA_VISIBLE_DEVICES': 'GPU-cpu-check-0'}
@@ -65,6 +59,7 @@ def verify(root):
     assert native.context_length == CONTEXT_TOKENS and native.mamba_radix_cache_strategy == 'extra_buffer'
     assert native.reasoning_parser == 'qwen3' and native.tool_call_parser == 'qwen3_coder'
     assert native.limit_mm_data_per_request == {'image': 0, 'video': 0, 'audio': 0}
+    assert native.default_chat_template_kwargs == (None if bundled['thinks'] else {'enable_thinking': False})
     front = parse_router_args(router[3:])
     assert front.max_concurrent_requests == native.max_running_requests and front.disable_retries
     lora = {**env, 'LORA_ENABLED': 'true', 'MODEL_ID': bundled['model'],

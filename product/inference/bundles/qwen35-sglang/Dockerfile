@@ -1,5 +1,5 @@
 # Every bundle of grad's Qwen3.5 training bases: --build-arg BUNDLE=<name> picks the model (runtimes/qwen35-sglang).
-# Same SGLang and SMG build as the GLM SGLang bundle, with FlashInfer's H200 kernels and two patches of its own.
+# Same SGLang and SMG build as the GLM SGLang bundle, with FlashInfer's H200 kernels and one patch of its own.
 FROM ubuntu:24.04@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254 AS dependencies
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl pigz patch \
     && rm -rf /var/lib/apt/lists/*
@@ -26,9 +26,8 @@ RUN /bundle/python/bin/python3 /tmp/sglang-patches/apply-patches.py /bundle/pyth
     && ln -sfn libcudart.so.13 lib/libcudart.so \
     && ln -sfn libnvrtc.so.13 lib/libnvrtc.so \
     && uv pip check --python /bundle/python/bin/python3
-COPY bundles/qwen35-sglang/patches /tmp/qwen35-patches
-RUN for patch in /tmp/qwen35-patches/*.patch; do \
-      patch --batch --fuzz=0 -p1 -d /bundle/python/lib/python3.12/site-packages -i "$patch" || exit 1; done
+COPY bundles/qwen35-sglang/require-all-weights.patch /tmp/require-all-weights.patch
+RUN patch --batch --fuzz=0 -p1 -d /bundle/python/lib/python3.12/site-packages < /tmp/require-all-weights.patch
 
 FROM ubuntu:24.04@sha256:224a1869083a311ef3f13648a154ba79832fbef6364d31493642ca03082da254 AS smg-python
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl pigz patch \

@@ -7,18 +7,19 @@ SGLANG_SOURCE = 'f171859219b54e1dad45dda60028034490836974'
 TENSOR_PARALLEL_SIZE = 1
 # Each bundle serves one of these, named by its qwen35-bundle file: a host picks a runtime by image digest, so the
 # digest must decide the model. The IDs and revisions are the ones grad trains on (MODEL_CATALOG). budget_gib is the
-# share of an H200 the model's weights and caches may hold; the four small models together fit one.
+# share of an H200 the model's weights and caches may hold; the four small models together fit one. thinks is whether the
+# chat template reasons unless a request turns it off.
 MODELS = {
     'qwen35-08b-sglang': {'model': 'Qwen/Qwen3.5-0.8B', 'revision': '2fc06364715b967f1860aea9cf38778875588b17',
-                          'budget_gib': 12, 'shared_gpu': True},
+                          'budget_gib': 12, 'shared_gpu': True, 'thinks': False},
     'qwen35-2b-sglang': {'model': 'Qwen/Qwen3.5-2B', 'revision': '15852e8c16360a2fea060d615a32b45270f8a8fc',
-                         'budget_gib': 16, 'shared_gpu': True},
+                         'budget_gib': 16, 'shared_gpu': True, 'thinks': False},
     'qwen35-4b-sglang': {'model': 'Qwen/Qwen3.5-4B', 'revision': '851bf6e806efd8d0a36b00ddf55e13ccb7b8cd0a',
-                         'budget_gib': 26, 'shared_gpu': True},
+                         'budget_gib': 26, 'shared_gpu': True, 'thinks': True},
     'qwen35-9b-sglang': {'model': 'Qwen/Qwen3.5-9B', 'revision': 'c202236235762e1c871ad0ccb60c8ee5ba337b9a',
-                         'budget_gib': 46, 'shared_gpu': True},
+                         'budget_gib': 46, 'shared_gpu': True, 'thinks': True},
     'qwen38-27b-sglang': {'model': 'Qwen/Qwen3.8-27B', 'revision': '37561816e66b5b9153b1b64c10968c18c1e6f4a0',
-                          'budget_gib': 118, 'shared_gpu': False},
+                          'budget_gib': 118, 'shared_gpu': False, 'thinks': True},
 }
 CONTEXT_TOKENS = 32768
 ACTIVE_REQUESTS = 32
@@ -133,6 +134,9 @@ def commands(environment):
                '--reasoning-parser', 'qwen3', '--tool-call-parser', 'qwen3_coder',
                '--enable-metrics', '--enable-cache-report', '--random-seed', '42',
                '--host', '127.0.0.1', '--port', str(config['backend']), '--watchdog-timeout', '3600']
+    if not config['thinks']:
+        # SGLang cannot tell from the 0.8B and 2B templates, and would return the whole answer as reasoning.
+        backend += ['--default-chat-template-kwargs', '{"enable_thinking": false}']
     if config['lora']:
         backend += lora_arguments(environment)
     router = [python, '-m', 'smg.launch_router', '--worker-urls',

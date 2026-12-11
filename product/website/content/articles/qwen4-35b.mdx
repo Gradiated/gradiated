@@ -20,11 +20,11 @@ import { NgramLookup } from "../../src/components/articles/qwen4-35b/NgramLookup
 
 The first open-weight model in the Qwen 4 family is here. It's a small model (35B), and it accepts text, images and video.
 
-Models that you can run with limited compute are becoming increasingly capable, and Qwen 4 35B now leads the class of models that can be run on one GPU. Its memory efficient architecture allows it to run on a laptop, and it's leaps ahead of the last model they released at this size. Details below.
+Models that you can run with limited compute are becoming increasingly capable, and Qwen 4 35B now leads the class of models that can be run on one GPU. Its memory-efficient architecture allows it to run on a laptop, and it's leaps ahead of the last model they released at this size. Details below.
 
 ## Qwen in context
 
-There have been so many Qwens this year (18 and counting). Qwen is one of the only model families to exist at pretty much every size, hence all the releases. The smallest Qwen (0.6B), and a small-to-mid-sized Qwen (27B) are the most popular. Their performance for their size has made them not just popular amongst Qwens, but actually they are the [most fine-tuned models](https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026#derivatives-and-model-building) of any model family.
+There have been so many Qwens this year (18 and counting). Qwen is one of the only model families to exist at pretty much every size, hence all the releases. The smallest Qwen (0.6B) and a small-to-mid-sized Qwen (27B) are the most popular. Their performance for their size has made them not just popular amongst Qwens, but actually they are the [most fine-tuned models](https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026#derivatives-and-model-building) of any model family.
 
 This year's Qwens fall into two categories, those that were built off the Qwen 3.5 architecture and those that use the new Qwen 4 architecture. This release is the first small model with the new architecture, but early announcements pre-released the architecture details.
 
@@ -34,13 +34,13 @@ The Qwen team has earned a lot of goodwill from the public, not only for produci
 >
 > [Qwen, 2026](https://www.alibabacloud.com/blog/qwen-3-8-flash-next-a-new-architecture-towards-ultimate-cost-efficiency_603501)
 
-The Qwen team is part of Alibaba, who mentions they've focused their AI efforts towards [ultimate cost efficiency](https://www.alibabacloud.com/blog/qwen-3-8-flash-next-a-new-architecture-towards-ultimate-cost-efficiency_603501). All the efficiency gains they cite in this release make the model cheap per token, but from initial use and [independent analysis](https://artificialanalysis.ai/models/qwen4-35b-a3b) it appears the model is very verbose. This means that while it may be cheap per token, it's probably not cheap per task.
+The Qwen team is part of Alibaba, which mentions they've focused their AI efforts towards [ultimate cost efficiency](https://www.alibabacloud.com/blog/qwen-3-8-flash-next-a-new-architecture-towards-ultimate-cost-efficiency_603501). All the efficiency gains they cite in this release make the model cheap per token, but from initial use and [independent analysis](https://artificialanalysis.ai/models/qwen4-35b-a3b) it appears the model is very verbose. This means that while it may be cheap per token, it's probably not cheap per task.
 
 Its closest competitor is [Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/), from Thinking Machines, also released just a few weeks ago. They have very different architectures and so it's interesting to see how their performance compares. Inkling 2 Mini has a [looped architecture](/library/inkling-2-mini) which helps it reason more than a model at this size typically would. Qwen 4 35B uses an N-gram table which bolsters the model's general knowledge without adding much extra compute or memory pressure.
 
 ## Technically of note
 
-The full model name (Qwen4-35B-A3B) shares that there are 35 billion total parameters, and three billion active parameters. Active in this context indicates how many parameters are involved in processing one token. The active parameters tell us how compute intensive running this model is, and the total parameters give a rough estimate of how much knowledge we can expect this model to have.
+The full model name (Qwen4-35B-A3B) shares that there are 35 billion total parameters, and three billion active parameters. Active in this context indicates how many parameters are involved in processing one token. The active parameters tell us how compute-intensive running this model is, and the total parameters give a rough estimate of how much knowledge we can expect this model to have.
 
 The mixture-of-experts architecture decouples the two. By allowing some parameters to be selected dynamically, the model can be selective about what knowledge is provided to process a given token. This is clever because rather than using all the model weights in a given calculation, it only uses 9% of them, and those that are selected dynamically are presumed to be most relevant.
 
@@ -52,7 +52,7 @@ It's hard to know what domain a given expert covers. The way models represent an
 
 There are other components to this model apart from the listed parameter count. Qwen 4 35B also has an N-gram table. This is part of the architecture that is unique to the Qwen 4 family.
 
-The concept here is that models that look up tokens one token at a time will need to re-derive known facts. For example, in Qwen 4 35B's vocabulary there are separate tokens for "New", "York" and "City". N-grams work by looking up an embedding that represents the token and N previous tokens together. This Qwen model looks for bigrams and trigrams, meaning it looks up a vector that represents two token or three token phrases.
+The concept here is that models that look up tokens one token at a time will need to re-derive known facts. For example, in Qwen 4 35B's vocabulary there are separate tokens for "New", "York" and "City". N-grams work by looking up an embedding that represents the token and N previous tokens together. This Qwen model looks for bigrams and trigrams, meaning it looks up a vector that represents two-token or three-token phrases.
 
 <NgramLookup />
 

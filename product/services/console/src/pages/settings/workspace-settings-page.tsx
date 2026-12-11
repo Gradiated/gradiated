@@ -6,7 +6,7 @@ import { useProductContext } from "@/hooks/use-product-context";
 import { queryKeys } from "@/lib/query-keys";
 import { canManageOrganization } from "@/lib/roles";
 import { NameSetting } from "./name-setting";
-import { SettingsHeader } from "./settings-layout";
+import { ReadOnlyNotice, SettingsHeader } from "./settings-layout";
 
 export const WorkspaceSettingsPage = () => {
   const { organizationId, workspaceId, workspaces, selectedOrganization } =
@@ -36,6 +36,7 @@ export const WorkspaceSettingsPage = () => {
         title="Workspace"
         description="Change the name of the workspace you are currently working in."
       />
+      <ReadOnlyNotice organization={selectedOrganization} />
       {workspace ? (
         <NameSetting
           key={`${workspace.id}:${workspace.name}`}

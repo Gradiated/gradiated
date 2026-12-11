@@ -5,10 +5,10 @@ import { SettingsCard } from "@/components/fine-tuning/settings-card";
 import { TraceCaptureSettings } from "@/components/fine-tuning/trace-capture-settings";
 import { Button } from "@/components/ui/button";
 import { useProductContext } from "@/hooks/use-product-context";
-import { SettingsHeader } from "./settings-layout";
+import { ReadOnlyNotice, SettingsHeader } from "./settings-layout";
 
 export const WorkspacePrivacySettingsPage = () => {
-  const { workspaceId, workspaces } = useProductContext();
+  const { workspaceId, workspaces, selectedOrganization } = useProductContext();
   const workspace = workspaces.find((row) => row.id === workspaceId);
   const [connectOpen, setConnectOpen] = useState(false);
 
@@ -25,6 +25,7 @@ export const WorkspacePrivacySettingsPage = () => {
           </Button>
         }
       />
+      <ReadOnlyNotice organization={selectedOrganization} />
       {workspace ? (
         <SettingsCard>
           <TraceCaptureSettings />

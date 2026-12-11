@@ -1,7 +1,9 @@
 import { Link, Outlet, type LinkProps } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 
+import type { CurrentUser } from "@/api/queries";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
+import { manageBlockedReason } from "@/lib/roles";
 import { ConsolePage } from "@/pages/console-page";
 
 interface SettingsNavGroup {
@@ -108,3 +110,22 @@ export const SettingsHeader = ({
     {actions ? <div className="shrink-0">{actions}</div> : null}
   </div>
 );
+
+export const ReadOnlyNotice = ({
+  organization,
+}: {
+  organization: CurrentUser["organizations"][number] | undefined;
+}) => {
+  const reason = manageBlockedReason(organization);
+
+  if (!reason) return null;
+
+  return (
+    <p
+      role="note"
+      className="mb-4 max-w-xl rounded-lg border bg-muted/50 px-4 py-2.5 text-sm leading-5 text-muted-foreground"
+    >
+      {reason}
+    </p>
+  );
+};

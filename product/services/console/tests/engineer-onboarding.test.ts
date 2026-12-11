@@ -8,42 +8,18 @@ import { parseLoginSearch } from "@/lib/login-search";
 
 const origin = "https://console.gradiated.com";
 
-describe("post-training onboarding journey", () => {
+describe("onboarding search and sign-in callbacks", () => {
   it("preserves a valid organization selection and drops invalid IDs", () => {
     const organization = "0198ae59-294a-73a9-9d2f-962449d34226";
+    expect(parseOnboardingSearch({ organization })).toEqual({ organization });
     expect(
-      parseOnboardingSearch({ journey: "post-training", organization }),
-    ).toEqual({ journey: "post-training", organization });
-    expect(
-      parseOnboardingSearch({
-        journey: "post-training",
-        organization: "https://example.com",
-      }),
-    ).toEqual({ journey: "post-training" });
+      parseOnboardingSearch({ organization: "https://example.com" }),
+    ).toEqual({});
   });
 
-  it("keeps a console path to return to and drops anything else", () => {
-    expect(
-      parseOnboardingSearch({ journey: "post-training", from: "/tasks?tab=1" }),
-    ).toEqual({ journey: "post-training", from: "/tasks?tab=1" });
-    for (const from of [
-      "https://evil.example/tasks",
-      "//evil.example/tasks",
-      "/\\evil.example",
-      "tasks",
-      "/onboarding?journey=post-training",
-      "/" + "a".repeat(600),
-      "//[",
-      "//console.invalid/tasks",
-    ])
-      expect(parseOnboardingSearch({ from })).toEqual({});
-  });
-
-  it("only accepts the known journey", () => {
-    expect(parseLoginSearch({ journey: "post-training" })).toEqual({
-      journey: "post-training",
-    });
+  it("ignores any journey query parameter and defaults into normal onboarding", () => {
     for (const journey of [
+      "post-training",
       "https://evil.example",
       "//evil.example",
       "engineer",
@@ -54,20 +30,9 @@ describe("post-training onboarding journey", () => {
     }
   });
 
-  it("returns every post-training sign-in to the journey", () => {
-    expect(signInCallbacks({ journey: "post-training" }, origin)).toEqual({
-      callbackURL: `${origin}/onboarding?journey=post-training`,
-      newUserCallbackURL: `${origin}/onboarding?journey=post-training`,
-      errorCallbackURL: `${origin}/login?journey=post-training`,
-    });
-  });
-
-  it("keeps invitation acceptance ahead of the journey", () => {
+  it("keeps invitation acceptance ahead of onboarding", () => {
     const invitation = "A".repeat(43);
-    const callbacks = signInCallbacks(
-      { invitation, journey: "post-training" },
-      origin,
-    );
+    const callbacks = signInCallbacks({ invitation }, origin);
     expect(callbacks.callbackURL).toBe(
       `${origin}/invitations/accept?token=${invitation}`,
     );
@@ -82,14 +47,14 @@ describe("post-training onboarding journey", () => {
     });
   });
 
-  it("returns an expired session on the journey to its sign-in", () => {
+  it("returns an expired session on onboarding to sign-in", () => {
     expect(
       loginSearchFor({
         pathname: "/onboarding",
         search: { journey: "post-training" },
         href: "/onboarding?journey=post-training",
       }),
-    ).toEqual({ journey: "post-training" });
+    ).toEqual({});
     expect(
       loginSearchFor({
         pathname: "/onboarding",

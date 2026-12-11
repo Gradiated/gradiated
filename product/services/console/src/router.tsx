@@ -96,11 +96,8 @@ const githubReturnRoute = createRoute({
 const onboardingJourneyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/onboarding/$journey",
-  beforeLoad: ({ params }) => {
-    throw redirect({
-      to: "/onboarding",
-      search: parseOnboardingSearch({ journey: params.journey }),
-    });
+  beforeLoad: () => {
+    throw redirect({ to: "/onboarding" });
   },
 });
 

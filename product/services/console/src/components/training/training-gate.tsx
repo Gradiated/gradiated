@@ -1,4 +1,4 @@
-import { Link, Navigate, useLocation } from "@tanstack/react-router";
+import { Navigate, useLocation } from "@tanstack/react-router";
 import {
   ArrowRight,
   BookOpen,
@@ -20,15 +20,12 @@ import {
   parseNewRunSearch,
   type PaperReproContext,
 } from "@/lib/grad/paper-repro";
-import { nextPath, POST_TRAINING_JOURNEY } from "@/lib/login-search";
 import { ConsolePage } from "@/pages/console-page";
 
 const PaperTrainingGatedFallback = ({
   paper,
-  from,
 }: {
   paper: PaperReproContext;
-  from: string | undefined;
 }) => {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -85,16 +82,10 @@ const PaperTrainingGatedFallback = ({
 
           <div className="mt-4 flex flex-wrap items-center gap-2 border-t pt-4">
             <Button asChild>
-              <Link
-                to="/onboarding"
-                search={{
-                  journey: POST_TRAINING_JOURNEY,
-                  ...(from ? { from } : {}),
-                }}
-              >
+              <a href="mailto:team@gradiated.com?subject=Managed%20training">
                 Ask about managed training
                 <ArrowRight />
-              </Link>
+              </a>
             </Button>
             <Button asChild variant="outline">
               <a href={paper.guideUrl} target="_blank" rel="noreferrer">
@@ -156,12 +147,7 @@ export const TrainingGate = ({ children }: { children: ReactNode }) => {
         ),
       );
       if (paper) {
-        return (
-          <PaperTrainingGatedFallback
-            paper={paper}
-            from={nextPath(location.href)}
-          />
-        );
+        return <PaperTrainingGatedFallback paper={paper} />;
       }
     }
     return <Navigate to="/" replace />;

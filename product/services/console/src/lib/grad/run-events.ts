@@ -1,4 +1,6 @@
+import { formatCount, formatSci } from "@/lib/grad/format";
 import { INTERRUPTION_LABEL, PHASE_LABEL, type Tone } from "@/lib/grad/labels";
+import type { TrainerMetricSeries } from "@/lib/grad/trainers";
 import type { Run, RunEvent, RunPhase } from "@/lib/grad/types";
 
 export const MAX_CHART_POINTS = 400;
@@ -117,6 +119,87 @@ export const lossSeries = (
     (point) => point.evalLoss !== undefined,
     maxPoints,
   );
+
+const metricNumber = (
+  metric: ReturnType<typeof metricPoints>[number],
+  ...keys: string[]
+) => {
+  for (const key of keys) {
+    const value = metric[key];
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+  }
+
+  return null;
+};
+
+const formatShare = (value: number) =>
+  `${(value * 100).toFixed(1).replace(/\.0$/, "")}%`;
+
+const STEP_SERIES: {
+  id: string;
+  title: string;
+  keys: string[];
+  format: (value: number) => string;
+  smooth: boolean;
+}[] = [
+  {
+    id: "lr",
+    title: "Learning rate",
+    keys: ["lr"],
+    format: formatSci,
+    smooth: false,
+  },
+  {
+    id: "grad_norm",
+    title: "Grad norm",
+    keys: ["gradNorm", "grad_norm"],
+    format: (value) => Number(value.toFixed(3)).toString(),
+    smooth: true,
+  },
+  {
+    id: "token_accuracy",
+    title: "Train token accuracy",
+    keys: ["tokenAccuracy", "token_accuracy"],
+    format: formatShare,
+    smooth: true,
+  },
+  {
+    id: "tokens_per_sec",
+    title: "Throughput (tokens/s)",
+    keys: ["tokensPerSec", "tokens_per_sec"],
+    format: (value) => formatCount(Math.round(value)),
+    smooth: true,
+  },
+];
+
+export const stepMetricSeries = (
+  events: readonly RunEvent[],
+  maxPoints = MAX_CHART_POINTS,
+): TrainerMetricSeries[] => {
+  const metrics = metricPoints(events);
+
+  return STEP_SERIES.flatMap((spec) => {
+    const points = metrics.flatMap((metric) => {
+      const y = metricNumber(metric, ...spec.keys);
+      return y === null ? [] : [{ step: metric.step, y }];
+    });
+    if (points.length < 2) return [];
+
+    return [
+      {
+        id: spec.id,
+        title: spec.title,
+        source: "op" as const,
+        points: downsample(points, () => false, maxPoints).map((point) => ({
+          x: point.step,
+          y: point.y,
+        })),
+        format: spec.format,
+        smooth: spec.smooth,
+      },
+    ];
+  });
+};
 
 export const recordedLossSeries = (
   points: LossPoint[],

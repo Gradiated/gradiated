@@ -39,7 +39,7 @@ const SERIES_COLORS = [
 
 const stepTick = (value: number) => value.toLocaleString("en-US");
 
-const MetricChart = ({
+export const MetricChart = ({
   series,
   color,
 }: {

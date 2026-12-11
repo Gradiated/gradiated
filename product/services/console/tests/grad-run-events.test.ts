@@ -10,6 +10,7 @@ import {
   mergeRunEvents,
   recordedLossSeries,
   runTimeline,
+  stepMetricSeries,
 } from "@/lib/grad/run-events";
 import type { RunEvent } from "@/lib/grad/types";
 
@@ -273,5 +274,52 @@ describe("runTimeline", () => {
         detail: "Stopped after 3 attempts without a result.",
       }),
     ]);
+  });
+});
+
+describe("stepMetricSeries", () => {
+  const withStats = (
+    event: RunEvent,
+    stats: Record<string, number>,
+  ): RunEvent =>
+    event.type === "metric"
+      ? { ...event, metric: { ...event.metric, ...stats } }
+      : event;
+
+  it("charts the per-step stats a run reports, the later attempt winning", () => {
+    const series = stepMetricSeries([
+      withStats(metric(1, 1, 1, 1.2), {
+        lr: 1e-4,
+        gradNorm: 1.1,
+        token_accuracy: 0.5,
+      }),
+      withStats(metric(2, 1, 2, 1.1), {
+        lr: 2e-4,
+        gradNorm: 0.9,
+        token_accuracy: 0.6,
+      }),
+      withStats(metric(3, 2, 2, 1.0), {
+        lr: 2e-4,
+        gradNorm: 0.7,
+        token_accuracy: 0.62,
+      }),
+    ]);
+
+    expect(series.map((s) => s.id)).toEqual([
+      "lr",
+      "grad_norm",
+      "token_accuracy",
+    ]);
+    expect(series[1]?.points).toEqual([
+      { x: 1, y: 1.1 },
+      { x: 2, y: 0.7 },
+    ]);
+    expect(series[2]?.format(0.62)).toBe("62%");
+  });
+
+  it("skips stats with fewer than two points", () => {
+    expect(
+      stepMetricSeries([withStats(metric(1, 1, 1, 1.2), { lr: 1e-4 })]),
+    ).toEqual([]);
   });
 });

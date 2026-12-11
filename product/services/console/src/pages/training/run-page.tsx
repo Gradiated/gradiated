@@ -18,7 +18,11 @@ import { CopyIdChip } from "@/components/training/cli-command-dialogs";
 import { DeployDialog } from "@/components/training/deploy-dialog";
 import { EvalReportCard } from "@/components/training/eval-report-card";
 import { ModelRunView } from "@/components/training/model-run-view";
-import { EvalChart, LossChart } from "@/components/training/run-charts";
+import {
+  EvalChart,
+  LossChart,
+  StepCharts,
+} from "@/components/training/run-charts";
 import {
   DeployRunDialog,
   DownloadRunArtifactDialog,
@@ -408,6 +412,7 @@ const RunDetail = ({ run }: { run: Run }) => {
               <LossChart events={stream.events} />
               <EvalChart events={stream.events} />
             </div>
+            <StepCharts events={stream.events} />
 
             <div className="grid gap-5 lg:grid-cols-[minmax(0,1.4fr)_minmax(320px,1fr)]">
               <div className="min-w-0 space-y-5">

@@ -2,6 +2,7 @@ import { useMemo, type ReactNode } from "react";
 import { CartesianGrid, Line, LineChart, XAxis, YAxis } from "recharts";
 
 import { InfoTip, Key, Legend } from "@/components/training/chart-key";
+import { MetricChart } from "@/components/training/trainer-charts";
 import { SectionCard } from "@/components/training/training-ui";
 import {
   ChartContainer,
@@ -14,6 +15,7 @@ import {
   evalMetricNames,
   evalSeries,
   lossSeries,
+  stepMetricSeries,
   type LossPoint,
 } from "@/lib/grad/run-events";
 import type { RunEvent } from "@/lib/grad/types";
@@ -279,5 +281,29 @@ export const EvalChart = ({ events }: { events: readonly RunEvent[] }) => {
         <EmptyChart>No eval steps yet.</EmptyChart>
       )}
     </SectionCard>
+  );
+};
+
+const STEP_COLORS: Record<string, string> = {
+  lr: "var(--foreground)",
+  grad_norm: "#8c5a9e",
+  token_accuracy: "#4cbd79",
+  tokens_per_sec: "#4a6fa5",
+};
+
+export const StepCharts = ({ events }: { events: readonly RunEvent[] }) => {
+  const series = useMemo(() => stepMetricSeries(events), [events]);
+  if (!series.length) return null;
+
+  return (
+    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+      {series.map((s) => (
+        <MetricChart
+          key={s.id}
+          series={s}
+          color={STEP_COLORS[s.id] ?? "#4cbd79"}
+        />
+      ))}
+    </div>
   );
 };

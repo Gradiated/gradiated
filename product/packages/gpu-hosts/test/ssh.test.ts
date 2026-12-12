@@ -106,6 +106,23 @@ describe("pinned Tailscale SSH", () => {
     );
   });
 
+  it("withholds input if credentials age out while opening the channel", async () => {
+    await withServer(async (port, calls) => {
+      await expect(
+        sshRunner(direct)(
+          { host: "127.0.0.1", port, hostKeySha256: fingerprint },
+          "enroll",
+          "synthetic",
+          undefined,
+          () => {
+            throw new Error("sensitive");
+          },
+        ),
+      ).rejects.toThrow("input could not be submitted");
+      expect(calls.some(({ input }) => input.length > 0)).toBe(false);
+    });
+  });
+
   it("keeps the SSH result when cancelled after submitting enrollment", async () => {
     const stop = new AbortController();
     await withServer(

@@ -125,7 +125,7 @@ describe("Kubernetes GPU enrollment", () => {
           expect(sent.host_bundle.url).toBe("https://example.test/" + expected);
           expect(first).toHaveBeenCalledTimes(minutes ? 1 : 0);
           prepared.onSend();
-          clock.mockReturnValue((minutes + 29) * 60_000);
+          clock.mockReturnValue((minutes + 1) * 60_000);
           expect(await prepared.forInstall()).toBe(sent);
           return {
             tailscale_ip: "100.64.0.1",
@@ -161,6 +161,53 @@ describe("Kubernetes GPU enrollment", () => {
     },
   );
 
+  it("renews after a failed send and defers revocation until the retry settles", async () => {
+    const s = setup();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const second = vi.fn(async () => {});
+    const issue = vi
+      .fn()
+      .mockResolvedValueOnce({ key: "first", revoke: s.revoke })
+      .mockResolvedValueOnce({ key: "second", revoke: second });
+    vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+      async (_, __, prepared) => {
+        clock.mockReturnValue(16 * 60_000);
+        expect((await prepared.forInstall()).auth_key).toBe("first");
+        prepared.onSend();
+        clock.mockReturnValue(40 * 60_000);
+        const retry = await prepared.forInstall();
+        expect(retry.auth_key).toBe("second");
+        expect(retry.host_bundle.url).toBe("https://example.test/second");
+        expect(s.revoke).not.toHaveBeenCalled();
+        prepared.onSend();
+        throw new Error("retry failed");
+      },
+    );
+    try {
+      await expect(
+        registerInstance(
+          {
+            ...s.dependencies,
+            tailscaleAuthKey: issue,
+            enrollmentPayload: async (_, __, ___, key) => ({
+              ...payload,
+              auth_key: key,
+              host_bundle: {
+                ...payload.host_bundle,
+                url: "https://example.test/" + key,
+              },
+            }),
+          },
+          request,
+        ),
+      ).rejects.toThrow("retry failed");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(s.revoke).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
   it("keeps a usable pair if renewal fails and refuses it after the safe window", async () => {
     const s = setup();
     const clock = vi.spyOn(Date, "now").mockReturnValue(0);
@@ -171,11 +218,13 @@ describe("Kubernetes GPU enrollment", () => {
       .mockResolvedValue({ key: "other", revoke: unused });
     vi.mocked(s.provider.bootstrap).mockImplementationOnce(
       async (_, __, prepared) => {
+        prepared.onSend();
         clock.mockReturnValue(26 * 60_000);
         expect(await prepared.forInstall()).toBe(payload);
         expect(unused).toHaveBeenCalledOnce();
         expect(s.revoke).not.toHaveBeenCalled();
         clock.mockReturnValue(27 * 60_000);
+        expect(prepared.onSend).toThrow("credentials too old");
         await prepared.forInstall();
         throw new Error("unexpected SSH handoff");
       },

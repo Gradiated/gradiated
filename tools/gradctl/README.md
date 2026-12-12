@@ -230,6 +230,9 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    profile without confirming its identity. The Job stops before delivering
    a bootstrap key. Check the association and coordinate cleanup with the
    fleet operator before retrying. Never detach an unidentified replacement.
+   If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
+   verify the original association reached `disassociated` before retrying.
+   Empty EC2 results alone cannot confirm removal after a recent attach.
    An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
    means the host enrolled with access still outstanding or unverified.
    Check the bootstrap secret and profile association before committing the

@@ -111,8 +111,12 @@ export const sshRunner =
           // Enrollment starts with stdin. Once sent, let the host finish
           // within the command timeout even if the Job is interrupted.
           signal?.removeEventListener("abort", cancel);
-          onSend?.();
-          stream.end(input ?? "");
+          try {
+            onSend?.();
+            stream.end(input ?? "");
+          } catch {
+            finish(new Error("Enrollment SSH input could not be submitted"));
+          }
         });
       });
 

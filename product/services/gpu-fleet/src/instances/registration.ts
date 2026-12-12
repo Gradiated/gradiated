@@ -168,36 +168,41 @@ export const registerInstance = async (
         key.key,
       );
       control?.signal?.throwIfAborted();
-      return { issued, key, payload };
+      return { issued, key, payload, submitted: false };
     } catch (error) {
       await revoke(key);
       throw error;
     }
   };
 
-  // Validate credentials before any reset. Renew the one-hour pair with a
-  // five-minute margin before it can no longer cover a 30-minute install.
+  // Every retry needs a full 30-minute install and three minutes to promote.
+  // SSH setup can also take time, so enforce the cutoff again at stdin.
+  const tooOld = (issued: number) => Date.now() - issued >= 27 * 60_000;
+  const pendingRevocations: { revoke: () => Promise<void> }[] = [];
   let current = await prepare();
   try {
-    let submitted = false;
     const onSend = () => {
-      submitted = true;
+      control?.signal?.throwIfAborted();
+      if (tooOld(current.issued))
+        throw new Error("Enrollment credentials too old");
+      current.submitted = true;
     };
     const forInstall = async () => {
       control?.signal?.throwIfAborted();
-      if (submitted || Date.now() - current.issued < 25 * 60_000)
-        return current.payload;
+      if (Date.now() - current.issued < 25 * 60_000) return current.payload;
 
       const previous = current;
       try {
         current = await prepare();
       } catch (error) {
         control?.signal?.throwIfAborted();
-        // Leave 30 minutes for SSH and three for the host to promote.
-        if (Date.now() - previous.issued >= 27 * 60_000) throw error;
+        if (tooOld(previous.issued)) throw error;
         return previous.payload;
       }
-      await revoke(previous.key);
+      // A transport failure after stdin does not establish whether the host
+      // is still promoting. Keep that key until bootstrap settles.
+      if (previous.submitted) pendingRevocations.push(previous.key);
+      else await revoke(previous.key);
       return current.payload;
     };
 
@@ -229,6 +234,6 @@ export const registerInstance = async (
       },
     };
   } finally {
-    await revoke(current.key);
+    await Promise.all([...pendingRevocations, current.key].map(revoke));
   }
 };

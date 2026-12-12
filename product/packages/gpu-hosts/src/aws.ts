@@ -11,6 +11,7 @@ import {
   EC2Client,
   StartInstancesCommand,
   type _InstanceType,
+  type IamInstanceProfileAssociation,
 } from "@aws-sdk/client-ec2";
 import {
   CreateSecretCommand,
@@ -251,6 +252,33 @@ export const createAwsGpuClient = ({
   const isBootstrapProfile = (arn: string | undefined) =>
     arn?.endsWith(`/${access.bootstrapInstanceProfile}`) ?? false;
 
+  // The active instance filter excludes disassociated records. Empty reads
+  // from either view can predate an attach.
+  const bootstrapAssociationState = async (
+    instanceId: string,
+    associationId: string,
+    signal: AbortSignal,
+  ) => {
+    const result = await compute
+      .send(
+        new DescribeIamInstanceProfileAssociationsCommand({
+          AssociationIds: [associationId],
+        }),
+        { abortSignal: signal },
+      )
+      .catch((error: unknown) => {
+        if (named(error, "InvalidAssociationID.NotFound")) return undefined;
+        throw error;
+      });
+
+    return result?.IamInstanceProfileAssociations?.find(
+      (item) =>
+        item.AssociationId === associationId &&
+        item.InstanceId === instanceId &&
+        isBootstrapProfile(item.IamInstanceProfile?.Arn),
+    )?.State;
+  };
+
   return {
     accountId,
     region: access.region,
@@ -448,72 +476,106 @@ export const createAwsGpuClient = ({
       signal?: AbortSignal,
       expectedId?: string,
     ) => {
+      const unverified = () =>
+        new Error(
+          `EC2 instance ${instanceId} bootstrap profile cleanup unverified for association ${expectedId}`,
+        );
       const waitWindow = () => {
         const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
         const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
         const deadline = now() + PROFILE_DETACH_WAIT_MS;
-        const refresh = async () => {
+        const pause = async () => {
           if (now() + PROFILE_DETACH_POLL_MS > deadline)
-            throw new Error(
-              `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
-            );
+            throw expectedId
+              ? unverified()
+              : new Error(
+                  `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
+                );
 
           await sleep(PROFILE_DETACH_POLL_MS, stop);
-          return associations(instanceId, stop);
         };
-        return { stop, refresh };
+        return { stop, pause };
       };
 
-      const lookup = waitWindow();
-      let current = await associations(instanceId, lookup.stop);
-      const isBootstrap = (association: (typeof current)[number]) =>
-        isBootstrapProfile(association.IamInstanceProfile?.Arn) &&
-        (!expectedId || association.AssociationId === expectedId);
+      let window = waitWindow();
+      let current: IamInstanceProfileAssociation[];
+      const isBootstrap = (item: IamInstanceProfileAssociation) =>
+        isBootstrapProfile(item.IamInstanceProfile?.Arn);
+      let removed = 0;
 
-      // An empty describe can be stale after attach. Confirm absence in
-      // both EC2 views and never detach a replacement association.
-      let emptyReads = 0;
-      while (
-        expectedId &&
-        !current.some(
-          (item) => isBootstrap(item) && item.State !== "associating",
-        )
-      ) {
-        emptyReads = current.length ? 0 : emptyReads + 1;
-        if (emptyReads >= 6) {
-          const host = await instance(instanceId, lookup.stop);
-          if (!host.instanceProfileArn) return { removed: 0, kept: [] };
-          emptyReads = 0;
+      if (expectedId) {
+        const target = id(instanceId);
+        let state: IamInstanceProfileAssociation["State"];
+
+        try {
+          while (true) {
+            if (state !== "disassociated")
+              state = await bootstrapAssociationState(
+                target,
+                expectedId,
+                window.stop,
+              );
+
+            current = await associations(instanceId, window.stop);
+            if (
+              current.some(
+                (item) =>
+                  isBootstrap(item) && item.AssociationId !== expectedId,
+              )
+            )
+              throw new Error(
+                `EC2 instance ${instanceId} has an unexpected bootstrap association`,
+              );
+
+            if (state === "disassociated" && !current.some(isBootstrap)) break;
+
+            if (
+              !removed &&
+              (state === "associated" || state === "disassociating")
+            ) {
+              window.stop.throwIfAborted();
+              window = waitWindow();
+              if (state === "associated")
+                await compute.send(
+                  new DisassociateIamInstanceProfileCommand({
+                    AssociationId: expectedId,
+                  }),
+                  { abortSignal: window.stop },
+                );
+              removed = 1;
+            }
+
+            await window.pause();
+          }
+        } catch (error) {
+          signal?.throwIfAborted();
+          if (window.stop.aborted) throw unverified();
+          throw error;
+        }
+      } else {
+        current = await associations(instanceId, window.stop);
+        const bootstrap = current.filter(isBootstrap);
+        window = waitWindow();
+        for (const association of bootstrap) {
+          if (association.State === "disassociating") continue;
+          window.stop.throwIfAborted();
+          await compute.send(
+            new DisassociateIamInstanceProfileCommand({
+              AssociationId: association.AssociationId,
+            }),
+            { abortSignal: window.stop },
+          );
         }
 
-        current = await lookup.refresh();
+        while (current.some(isBootstrap)) {
+          await window.pause();
+          current = await associations(instanceId, window.stop);
+        }
+        removed = bootstrap.length;
       }
-
-      const bootstrap = current.filter(isBootstrap);
-      const { stop, refresh } = waitWindow();
-
-      for (const association of bootstrap) {
-        if (association.State === "disassociating") continue;
-        stop.throwIfAborted();
-        await compute.send(
-          new DisassociateIamInstanceProfileCommand({
-            AssociationId: association.AssociationId,
-          }),
-          { abortSignal: stop },
-        );
-      }
-
-      while (current.some(isBootstrap)) current = await refresh();
-
-      if (
-        current.some((item) => isBootstrapProfile(item.IamInstanceProfile?.Arn))
-      )
-        throw new Error(
-          `EC2 instance ${instanceId} has an unexpected bootstrap association after detachment`,
-        );
 
       return {
-        removed: bootstrap.length,
+        removed,
         kept: current.map(
           (association) =>
             association.IamInstanceProfile?.Arn ??

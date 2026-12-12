@@ -191,7 +191,10 @@ infrastructure checkout's `gpu-inference/gpu-fleet.yaml`. This local command
 needs PyYAML. Point `--infra-root` at the directory containing `environments/`.
 It never contacts a provider or submits a Kubernetes Job. The Job uses the fleet's
 ephemeral Tailscale login and projects only the required keys from the reviewed
-fleet volumes. A change to those sources requires checking the Job before use.
+fleet volumes. The fleet OAuth client supplies `ephemeral=true` through the
+`gpu-fleet-tailscale` auth key configured in infrastructure's
+`modules/tailscale/credentials.tf`. Verify that option in the configuration
+when changing the key source. Memory-only state alone cannot expire a device.
 
 ```sh
 gradctl gpu register-instance --infra-root ../infrastructure --provider aws --instance-id i-0123456789abcdef0

@@ -28,6 +28,7 @@ import type { Metrics } from "./metrics.js";
 import type { Observation } from "./observe.js";
 import { pinnedImage, type Pins } from "./pins.js";
 import {
+  enrollmentProfileRefusal,
   leaseRefusal,
   planHost,
   target,
@@ -616,12 +617,11 @@ export const createRollouts = (deps: RolloutDependencies) => {
       rollout.kind === "enroll" &&
       !facts.observation.reachable &&
       facts.observation.keyMissing &&
-      isAws(host) &&
-      !facts.instance?.instanceProfileArn
-    )
-      return {
-        block: "EC2 no longer reports an instance profile for the new host",
-      };
+      isAws(host)
+    ) {
+      const block = enrollmentProfileRefusal(facts.instance);
+      if (block) return { block };
+    }
 
     if (rollout.kind === "recover" || rollout.kind === "enroll") {
       // The plan saw no connected device; check again right before the wipe.

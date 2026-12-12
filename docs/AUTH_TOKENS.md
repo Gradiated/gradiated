@@ -319,7 +319,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `training:mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
+| `scope` | Space-separated: `training`, `mcp`, `training:mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, `actions:record`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -446,6 +446,7 @@ only by exchange:
 | Billing check | internal | `billing:check` |
 | Usage events | internal | `billing:usage` |
 | Integrations (list, changes, resolve) | internal | `integrations:resolve` |
+| Organization actions | internal | `actions:record` |
 
 Tokens are cached until a minute before `exp`, per resource and scope.
 Traces (`traces:pull`, one workspace's gateway rows with no member acting)
@@ -795,7 +796,8 @@ defines both the client's allowed scopes and the listener's required scope.
 Member actions keep their delegated identity.
 
 - Migrate prices, billing checks, usage events, integrations and organization
-  actions separately. Confirm caller support before removing a channel from
+  actions separately. The integrations scope covers reads, writes and one-use
+  credential resolution. Confirm caller support before removing a channel from
   `TRAINING_INTERNAL_STATIC_CHANNELS`. Its default is
   `prices,billing-check,usage-events,integrations,actions`.
 - Check successful calls on each replica across token renewal alongside
@@ -803,9 +805,13 @@ Member actions keep their delegated identity.
   For prices, verify `grad_price_list_age_seconds` resets every five minutes.
   Cached prices can hide a failed refresh. On regression restore the previous
   channel list through Git.
-- Once all callers use OAuth for a week, remove the static path and its
-  rollout settings. Check Grad startup, optional traces and evaluation
-  clients first. Remove `CLOUD_SERVICE_TOKEN` from Grad, then
+- Migrate traces separately once the listener supports `traces:pull`.
+  Keep the shared secret while any trace or evaluation client needs it or
+  Grad still requires it to start in cloud mode. An empty channel list only
+  covers the five channels above.
+- Once those dependencies are gone and all callers have used OAuth for a
+  week, remove the static path and its rollout settings. Remove
+  `CLOUD_SERVICE_TOKEN` from Grad, then
   `TRAINING_INTERNAL_TOKEN` and its rotation slot from the product, then
   the Terraform secret. Keep the listener on service tokens alone.
 - **Product → grad** (artifact resolve and integration callbacks, today
@@ -825,7 +831,9 @@ Member actions keep their delegated identity.
   - Rollback: flip the channel's setting back; grad still accepts the legacy
     JWT until its step 3.
 - Restarts: grad-server and product API per channel. No client release.
-- Rollback: flip the channel's setting back to the static token.
+- For Grad calls to the product, restore server acceptance before reverting
+  a caller to static authentication. The OAuth client never falls back
+  automatically.
 - Security tests: a training-audience token refused on internal routes; a
   user token refused on service-only routes; the static token refused after
   removal.

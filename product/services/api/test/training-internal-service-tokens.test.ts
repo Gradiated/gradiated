@@ -24,7 +24,7 @@ const claims = (
   clientId: "service:grad",
   workspaceId: undefined,
   organizationId: undefined,
-  scopes: Object.values(SERVICE_CHANNELS),
+  scopes: ["billing:prices"],
   actor: undefined,
   tokenId: "jti",
   issuedAt: Math.floor(Date.now() / 1000),
@@ -33,8 +33,12 @@ const claims = (
 });
 
 const tokens: Record<string, AccessTokenClaims> = {
-  grada_service: claims(),
-  grada_prices_only: claims({ scopes: ["billing:prices"] }),
+  ...Object.fromEntries(
+    Object.entries(SERVICE_CHANNELS).map(([channel, scope]) => [
+      `grada_${channel}`,
+      claims({ scopes: [scope] }),
+    ]),
+  ),
   grada_other_service: claims({
     subject: "service:inference",
     clientId: "service:inference",
@@ -166,18 +170,17 @@ describe("grad's service tokens on the training listener", () => {
       const { app } = testApp();
 
       expect((await send(app, channel, staticToken)).status).toBeLessThan(300);
-      expect((await send(app, channel, "grada_service")).status).toBeLessThan(
-        300,
-      );
+      expect((await send(app, channel, `grada_${channel}`)).ok).toBe(true);
     },
   );
 
   it.each(channels)("%s needs its own scope", async (channel) => {
     const { app } = testApp();
-    const response = await send(app, channel, "grada_prices_only");
-
-    if (channel === "prices") expect(response.status).toBe(200);
-    else expect(response.status).toBe(403);
+    for (const other of channels) {
+      if (other === channel) continue;
+      const response = await send(app, channel, `grada_${other}`);
+      expect(response.status, other).toBe(403);
+    }
   });
 
   it.each([
@@ -221,7 +224,7 @@ describe("grad's service tokens on the training listener", () => {
     }
 
     expect(billing.priceList).not.toHaveBeenCalled();
-    expect((await send(app, "prices", "grada_prices_only")).status).toBe(200);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(200);
   });
 
   it("compares a static token that looks like an access token as a static token", async () => {
@@ -246,7 +249,7 @@ describe("grad's service tokens on the training listener", () => {
       throw new AccessTokenKeysUnavailable("down");
     });
 
-    expect((await send(app, "prices", "grada_service")).status).toBe(503);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(503);
     expect((await send(app, "prices", staticToken)).status).toBe(200);
   });
 
@@ -265,7 +268,7 @@ describe("grad's service tokens on the training listener", () => {
       },
     });
 
-    expect((await send(app, "prices", "grada_service")).status).toBe(200);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(200);
     expect((await send(app, "prices", staticToken)).status).toBe(401);
     expect((await send(app, "prices", "")).status).toBe(401);
   });
@@ -279,6 +282,6 @@ describe("grad's service tokens on the training listener", () => {
     });
 
     expect((await send(app, "prices", staticToken)).status).toBe(200);
-    expect((await send(app, "prices", "grada_service")).status).toBe(401);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(401);
   });
 });

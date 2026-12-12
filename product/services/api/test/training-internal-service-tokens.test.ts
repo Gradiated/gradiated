@@ -236,8 +236,15 @@ describe("grad's service tokens on the training listener", () => {
       }
 
       expect(handler).not.toHaveBeenCalled();
+      if (retired === "usage-events")
+        expect(organizations.recordActionForWorkspaces).not.toHaveBeenCalled();
+
       expect((await send(app, retired, `grada_${retired}`)).ok).toBe(true);
       expect(handler).toHaveBeenCalledOnce();
+      if (retired === "usage-events")
+        expect(
+          organizations.recordActionForWorkspaces,
+        ).toHaveBeenCalledExactlyOnceWith([workspaceId], "cli_train");
     },
   );
 

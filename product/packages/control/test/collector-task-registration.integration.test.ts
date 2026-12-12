@@ -23,6 +23,7 @@ const execute = promisify(execFile);
 const token = "local-test-token-with-at-least-32-characters";
 let db: TestDatabase;
 let collectorUrl: string;
+let roleCreated = false;
 const role = `collector_test_${randomUUID().replaceAll("-", "")}`;
 
 beforeAll(async () => {
@@ -34,20 +35,30 @@ beforeAll(async () => {
   db = await createTestDatabase();
   await db.pool.query(`
     CREATE ROLE ${role} NOLOGIN;
+    GRANT ${role} TO CURRENT_USER WITH SET TRUE;
+    ALTER TABLE tasks ADD COLUMN registered_by name DEFAULT current_user;
     GRANT USAGE ON SCHEMA public TO ${role};
     GRANT SELECT (id) ON workspaces, models TO ${role};
     GRANT INSERT (id, workspace_id, name, base_model_id),
           SELECT (workspace_id, name) ON tasks TO ${role};
   `);
 
+  roleCreated = true;
   const url = new URL(db.pool.options.connectionString!);
-  url.searchParams.set("options", `-crole=${role}`);
+  const options = url.searchParams.get("options");
+  url.searchParams.set(
+    "options",
+    [options, `-crole=${role}`].filter(Boolean).join(" "),
+  );
+  // tokio-postgres percent-decodes the query but leaves literal plus signs intact.
+  url.search = url.searchParams.toString().replaceAll("+", "%20");
   collectorUrl = url.toString();
 }, 190_000);
 afterAll(async () => {
   if (!db) return;
   try {
-    await db.pool.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+    if (roleCreated)
+      await db.pool.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
   } finally {
     await db.dispose();
   }
@@ -187,6 +198,13 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
             .where(eq(tasks.workspaceId, member.workspaceId))
         ).length === 2,
     );
+    // Observe the writer inside PostgreSQL, independently of the Node client.
+    const writers = await db.pool.query(
+      "SELECT DISTINCT registered_by FROM tasks WHERE workspace_id = $1",
+      [member.workspaceId],
+    );
+    expect(writers.rows).toEqual([{ registered_by: role }]);
+
     const before = await db.database
       .select()
       .from(tasks)

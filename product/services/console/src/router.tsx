@@ -157,25 +157,6 @@ const taskRoute = createRoute({
   component: lazyRouteComponent(() => import("@/pages/task-page"), "TaskPage"),
 });
 
-const reportSearch = (search: Record<string, unknown>) => ({
-  ...(typeof search.eval === "string" && search.eval
-    ? { eval: search.eval }
-    : {}),
-  ...(typeof search.case === "string" && search.case
-    ? { case: search.case }
-    : {}),
-});
-
-const sharedReportRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/share/$versionId/$signature",
-  validateSearch: reportSearch,
-  component: lazyRouteComponent(
-    () => import("@/pages/shared-report-page"),
-    "SharedReportPage",
-  ),
-});
-
 // Pathless parent of the training pages: with the flag off they never mount.
 const trainingRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -408,7 +389,6 @@ const routeTree = rootRoute.addChildren([
   playgroundRoute,
   tasksRoute,
   taskRoute,
-  sharedReportRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,
     trainingDatasetsRoute,

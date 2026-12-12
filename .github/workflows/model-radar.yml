@@ -50,9 +50,10 @@ jobs:
           path: ${{ env.MODEL_RADAR_STATE }}
           key: model-radar-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: model-radar-
+      # A dry run posts nothing, so pull request code never sees the webhook.
       - name: Scan Hugging Face and OpenRouter
         env:
-          MODEL_RADAR_SLACK_WEBHOOK: ${{ secrets.MODEL_RADAR_SLACK_WEBHOOK }}
+          MODEL_RADAR_SLACK_WEBHOOK: ${{ env.DRY_RUN != 'true' && secrets.MODEL_RADAR_SLACK_WEBHOOK || '' }}
         run: |
           if [ "$DRY_RUN" = true ]; then
             node tools/model-radar/main.ts --dry-run

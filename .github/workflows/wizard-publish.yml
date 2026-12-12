@@ -20,7 +20,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 concurrency:
   group: wizard-publish-${{ github.ref }}
@@ -46,23 +45,28 @@ jobs:
 
   publish:
     name: Publish @gradiated/wizard
-    needs: changes
+    # The e2e job runs the tests, with the latest agent CLIs. This job holds the
+    # npm publishing identity, so it installs only pinned and locked packages.
+    needs: [changes, e2e]
     if: needs.changes.outputs.relevant == 'true' && (github.event_name != 'pull_request')
     runs-on: ubuntu-latest
     # Performance target: 10 minutes; the timeout is only a runaway guard.
     timeout-minutes: 30
+    permissions:
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
       - uses: jdx/mise-action@9e7f7633ff6f6d6048a9418a68d48f288f50eb14 # v4.2.3
       # Trusted publishing with OIDC needs npm >= 11.5.1; Node 22 bundles npm 10.
-      - run: npm install -g npm@^11.5.1 opencode-ai @openai/codex @anthropic-ai/claude-code
+      - run: npm install -g npm@11.21.3
       - run: pnpm install --frozen-lockfile
         working-directory: product
-      - name: Build and verify
+      - name: Build
         working-directory: product
-        run: |
-          pnpm turbo run build check --filter=@gradiated/wizard --env-mode=loose --force
-          pnpm exec prettier --check services/wizard
+        run: pnpm turbo run build --filter=@gradiated/wizard --env-mode=loose --force
       - name: Publish with OIDC trusted publishing
         working-directory: product/services/wizard
         run: |

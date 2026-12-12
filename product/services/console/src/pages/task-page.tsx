@@ -13,7 +13,6 @@ import {
   CircleArrowUp,
   Download,
   FlaskConical,
-  FlaskRound,
   MessageSquare,
   Upload,
 } from "@/components/pixel-icons";
@@ -53,7 +52,11 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QueryState } from "@/components/fine-tuning/query-state";
 import { useProductContext } from "@/hooks/use-product-context";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
-import { currentVersion } from "@/store/fine-tuning-views";
+import {
+  currentVersion,
+  versionLabel,
+  versionTabs,
+} from "@/store/fine-tuning-views";
 
 const TaskLoadingState = ({ name }: { name: string }) => (
   <ConsolePage page="tasks" title={name}>
@@ -272,16 +275,6 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
     <ConsolePage
       page="tasks"
       title={task.name}
-      actions={
-        TRAINING_AVAILABLE ? (
-          <Button variant="outline" asChild>
-            <Link to="/training/runs/new">
-              <FlaskRound className="size-4" />
-              Train a model
-            </Link>
-          </Button>
-        ) : undefined
-      }
       back={
         <Link
           to="/tasks"
@@ -309,7 +302,7 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
               aria-label="Versions"
               className="overflow-x-auto overflow-y-hidden"
             >
-              {versions.map((candidate) => (
+              {versionTabs(versions).map((candidate) => (
                 <TabsTrigger
                   key={candidate.id}
                   value={candidate.id}
@@ -323,7 +316,7 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
                       <span className="sr-only">Live:</span>
                     </span>
                   ) : null}
-                  {candidate.name}
+                  {versionLabel(task.name, candidate.name)}
                 </TabsTrigger>
               ))}
             </TabsList>
@@ -356,20 +349,16 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
             icon={<FlaskConical className="size-5 text-muted-foreground" />}
             action={
               TRAINING_AVAILABLE ? (
-                <div className="mt-1 flex flex-wrap items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!canEdit}
-                    onClick={() => setUploadOpen(true)}
-                  >
-                    <Upload className="size-4" />
-                    Upload version
-                  </Button>
-                  <Button variant="link" size="sm" asChild>
-                    <Link to="/training/runs/new">Train a model →</Link>
-                  </Button>
-                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mt-1"
+                  disabled={!canEdit}
+                  onClick={() => setUploadOpen(true)}
+                >
+                  <Upload className="size-4" />
+                  Upload version
+                </Button>
               ) : undefined
             }
           />

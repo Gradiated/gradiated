@@ -279,7 +279,7 @@ for (const flags of ["absent", "unavailable"]) {
       ).toBeVisible();
     await expect(
       page.getByRole("link", { name: "Train a model", exact: true }),
-    ).toHaveAttribute("href", "/training/runs/new");
+    ).toHaveCount(0);
   });
 }
 
@@ -429,7 +429,7 @@ for (const mobile of [false, true]) {
       page.getByText(`published as ${modelName}`, { exact: false }),
     ).toBeVisible();
     await expect(
-      page.getByRole("tab", { name: version.name, exact: true }),
+      page.getByRole("tab", { name: "v1", exact: true }),
     ).toHaveAttribute("aria-selected", "true");
     expect(state.imported()).toMatchObject({
       source: { kind: "upload", upload_id: "f".repeat(64) },
@@ -730,9 +730,10 @@ test("model page shows the selected version's actions and files", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: task.name }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("tab", { name: `Live: ${version.name}` }),
-  ).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Live: v1" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
   await expect(page.getByRole("button", { name: "Promoted" })).toBeDisabled();
   await expect(
     page.getByRole("link", { name: "Try in playground" }),

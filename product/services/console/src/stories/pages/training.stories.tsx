@@ -94,64 +94,6 @@ const versionFiles = (
         expires_at: version.created_at,
       }),
     ),
-    ...shareHandlers(),
-  ];
-};
-
-const shareSignature = "a".repeat(43);
-
-const shareHandlers = () => [
-  http.get(
-    "/api/v1/workspaces/:workspaceId/tasks/:task/versions/:versionId/share",
-    ({ params }) =>
-      HttpResponse.json({
-        version_id: params.versionId,
-        signature: shareSignature,
-      }),
-  ),
-];
-
-const sharedReportFiles = (files: Record<string, string>) => {
-  const entries = Object.entries(files).map(([name, content], index) => ({
-    id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
-    name,
-    content_type: name.endsWith(".md") ? "text/markdown" : "text/csv",
-    size_bytes: new TextEncoder().encode(content).length,
-    created_at: version.created_at,
-    content,
-  }));
-  const base = "/api/v1/shared-reports/:versionId/:signature";
-
-  return [
-    http.get(base, ({ params }) =>
-      params.signature === shareSignature
-        ? HttpResponse.json({
-            task: "support-assistant",
-            version: version.name,
-            base_model_id: version.base_model_id,
-            created_at: version.created_at,
-            adapter: {
-              rank: version.adapter.rank,
-              size_bytes: version.adapter.size_bytes,
-              checkpoint: null,
-            },
-            files: entries.map(({ content: _content, ...file }) => file),
-          })
-        : HttpResponse.json(
-            { detail: "The report was not found." },
-            { status: 404 },
-          ),
-    ),
-    http.get(`${base}/files/:fileId/content`, ({ params }) => {
-      const file = entries.find((entry) => entry.id === params.fileId);
-      return file
-        ? HttpResponse.json({
-            name: file.name,
-            content_type: file.content_type,
-            content: file.content,
-          })
-        : HttpResponse.json({ detail: "Not found" }, { status: 404 });
-    }),
   ];
 };
 
@@ -217,21 +159,13 @@ export const TaskVersions: PageStory = {
   },
   play: async ({ canvasElement }) => {
     const page = within(canvasElement);
-    const v2 = await page.findByRole("tab", { name: /support-assistant-v2/ });
+    const v2 = await page.findByRole("tab", { name: "v2" });
     await userEvent.click(v2);
     await expect(v2).toHaveAttribute("aria-selected", "true");
     await expect(
       page.getByRole("button", { name: "Promote" }),
     ).toBeInTheDocument();
   },
-};
-export const SharedReport: PageStory = {
-  args: { path: `/share/${version.id}/${shareSignature}` },
-  parameters: { msw: [...sharedReportFiles(reportFiles), ...handlers] },
-};
-export const SharedReportRevoked: PageStory = {
-  args: { path: `/share/${version.id}/${"b".repeat(43)}` },
-  parameters: { msw: [...sharedReportFiles(reportFiles), ...handlers] },
 };
 const comparedBenchmark = JSON.stringify({
   schema_version: 1,

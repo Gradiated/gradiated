@@ -117,7 +117,9 @@ export const ogArtPages = new Set([
   "/library/2026-10-starting-on-hard-mode/",
   "/library/2026-11-finding-the-bottleneck/",
   "/library/gemma-inference-engine/",
+  "/library/inkling-2-mini/",
   "/library/kimi-k-3-point-1-pro/",
+  "/library/our-thesis/",
   "/library/sand-to-thought/fabricating-a-transistor/",
 ]);
 

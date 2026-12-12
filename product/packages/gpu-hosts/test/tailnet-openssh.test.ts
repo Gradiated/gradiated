@@ -21,7 +21,9 @@ passwd -d root >/dev/null
 printf 'PermitRootLogin yes\\nPermitEmptyPasswords yes\\nPasswordAuthentication yes\\nKbdInteractiveAuthentication no\\nUsePAM no\\n' >/etc/ssh/sshd_config.d/00-none.conf
 ip addr add ${POD_ADDRESS}/32 dev lo
 /usr/sbin/sshd
-ssh -f -N -D 0.0.0.0:1080 -o StrictHostKeyChecking=no -o BatchMode=yes root@127.0.0.1
+# sshd can return before its child starts listening.
+ssh -f -N -D 0.0.0.0:1080 -o ConnectionAttempts=5 -o ExitOnForwardFailure=yes \\
+  -o StrictHostKeyChecking=no -o BatchMode=yes root@127.0.0.1
 `;
 const docker = (...args: string[]) =>
   execFileSync("docker", args, { encoding: "utf8", timeout: 600_000 });

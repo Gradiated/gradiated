@@ -57,6 +57,11 @@ Each test file gets a copy of that template.
 
 To use a local PostgreSQL server instead of Docker, set
 `CONTROL_TEST_DATABASE_URL` to an administrative URL on `localhost`.
+Use a dedicated test server and a login with `CREATEDB` and `CREATEROLE`.
+The collector suite tests the grants needed for task registration with a
+temporary `NOLOGIN` role. It does not inspect or change production grants.
+An interrupted run can leave a server-wide `collector_test_<uuid>` role
+behind. Check that the owning run has ended before cleaning up that role.
 
 ## ClickHouse
 

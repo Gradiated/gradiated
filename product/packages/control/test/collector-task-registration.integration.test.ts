@@ -1,4 +1,5 @@
 import { execFile, spawn, type ChildProcess } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { createServer } from "node:net";
@@ -7,6 +8,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { eq } from "drizzle-orm";
+import { Client } from "pg";
 import { v7 as uuidv7 } from "uuid";
 import { afterAll, beforeAll, expect, it } from "vitest";
 
@@ -20,6 +22,9 @@ const collector = fileURLToPath(
 const execute = promisify(execFile);
 const token = "local-test-token-with-at-least-32-characters";
 let db: TestDatabase;
+let collectorUrl: string;
+let roleCreated = false;
+const role = `collector_test_${randomUUID().replaceAll("-", "")}`;
 
 beforeAll(async () => {
   await execute(
@@ -28,9 +33,42 @@ beforeAll(async () => {
     { timeout: 180_000 },
   );
   db = await createTestDatabase();
+  // Before PostgreSQL 16, membership always permits SET ROLE. On newer
+  // servers a role creator can already have membership with SET disabled.
+  const { rows } = await db.pool.query<{ server_version_num: string }>(
+    "SHOW server_version_num",
+  );
+  const setOption =
+    Number(rows[0]!.server_version_num) >= 160000 ? " WITH SET TRUE" : "";
+  await db.pool.query(`
+    CREATE ROLE ${role} NOLOGIN;
+    GRANT ${role} TO CURRENT_USER${setOption};
+    ALTER TABLE tasks ADD COLUMN registered_by name DEFAULT current_user;
+    GRANT USAGE ON SCHEMA public TO ${role};
+    GRANT SELECT (id) ON workspaces, models TO ${role};
+    GRANT INSERT (id, workspace_id, name, base_model_id),
+          SELECT (workspace_id, name) ON tasks TO ${role};
+  `);
+
+  roleCreated = true;
+  const url = new URL(db.pool.options.connectionString!);
+  const options = url.searchParams.get("options");
+  url.searchParams.set(
+    "options",
+    [options, `-crole=${role}`].filter(Boolean).join(" "),
+  );
+  // tokio-postgres percent-decodes the query but leaves literal plus signs intact.
+  url.search = url.searchParams.toString().replaceAll("+", "%20");
+  collectorUrl = url.toString();
 }, 190_000);
 afterAll(async () => {
-  await db?.dispose();
+  if (!db) return;
+  try {
+    if (roleCreated)
+      await db.pool.query(`DROP OWNED BY ${role}; DROP ROLE ${role}`);
+  } finally {
+    await db.dispose();
+  }
 });
 
 const waitFor = async (predicate: () => Promise<boolean>) => {
@@ -124,10 +162,34 @@ const send = async (port: number, workspaceId: string, task: string) =>
     }),
   });
 
+it("rejects broader reads and task changes under the collector role", async () => {
+  const client = new Client({ connectionString: collectorUrl });
+  await client.connect();
+  try {
+    expect((await client.query("SELECT current_user")).rows).toEqual([
+      { current_user: role },
+    ]);
+    for (const statement of [
+      "SELECT organization_id FROM workspaces",
+      "SELECT * FROM models",
+      "SELECT comparison_model_id FROM tasks",
+      "INSERT INTO tasks (organization_id) VALUES (NULL)",
+      "UPDATE tasks SET name = name WHERE false",
+      "DELETE FROM tasks WHERE false",
+    ]) {
+      await expect(client.query(statement)).rejects.toMatchObject({
+        code: "42501",
+      });
+    }
+  } finally {
+    await client.end();
+  }
+});
+
 it("registers tasks once at capture, preserving existing IDs and settings", async () => {
   const member = await seedMember(db.database, { role: "admin" });
   const directory = await mkdtemp(join(tmpdir(), "collector-tasks-"));
-  let service = await start(directory, db.pool.options.connectionString!);
+  let service = await start(directory, collectorUrl);
   try {
     for (const name of ["support-triage", "Billing Questions", ".", ".."])
       expect((await send(service.port, member.workspaceId, name)).status).toBe(
@@ -143,6 +205,13 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
             .where(eq(tasks.workspaceId, member.workspaceId))
         ).length === 2,
     );
+    // Observe the writer inside PostgreSQL, independently of the Node client.
+    const writers = await db.pool.query(
+      "SELECT DISTINCT registered_by FROM tasks WHERE workspace_id = $1",
+      [member.workspaceId],
+    );
+    expect(writers.rows).toEqual([{ registered_by: role }]);
+
     const before = await db.database
       .select()
       .from(tasks)
@@ -176,7 +245,7 @@ it("registers tasks once at capture, preserving existing IDs and settings", asyn
     expect(metrics).toContain("gradiated_collector_tasks_registered_total 2");
 
     await service.stop();
-    service = await start(directory, db.pool.options.connectionString!);
+    service = await start(directory, collectorUrl);
     expect(
       (await send(service.port, member.workspaceId, before[0]!.name)).status,
     ).toBe(202);
@@ -232,7 +301,7 @@ it("accepts and uploads during a PostgreSQL outage, then registers pending tasks
     ).toHaveLength(1);
     await service.stop();
 
-    service = await start(directory, db.pool.options.connectionString!);
+    service = await start(directory, collectorUrl);
     await waitFor(
       async () =>
         (

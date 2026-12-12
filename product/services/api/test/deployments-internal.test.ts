@@ -82,10 +82,17 @@ const custom: Record<string, AccessTokenClaims> = {
   grada_read: delegated({ scopes: ["models:read"] }),
   grada_both: delegated(),
   grada_other_workspace: delegated({ workspaceId: otherWorkspaceId }),
+  grada_actions: delegated({
+    subject: "service:grad",
+    actor: undefined,
+    workspaceId: undefined,
+    organizationId: undefined,
+    scopes: ["actions:record"],
+  }),
   grada_other_actor: delegated({ actor: { sub: "service:other" } }),
 };
 
-const testApp = (verify?: VerifyAccessToken) => {
+const testApp = (verify?: VerifyAccessToken, enableServiceTokens = true) => {
   const publish = vi.fn(async () => ({
     task,
     version,
@@ -120,12 +127,31 @@ const testApp = (verify?: VerifyAccessToken) => {
     audience: internal,
   } as unknown as DeploymentsInternalDependencies;
   const checkBalance = vi.fn(async () => ({ allowed: true }));
+  const priceList = vi.fn(async () => ({
+    id: "pv_training",
+    product: "training",
+    effectiveAt: at,
+    placeholder: true,
+    items: [],
+  }));
 
   return {
     app: createTrainingInternalApp({
       tokens: [staticToken],
-      billing: { checkBalance } as unknown as TrainingBillingService,
+      billing: { checkBalance, priceList } as unknown as TrainingBillingService,
       deployments,
+      ...(enableServiceTokens && {
+        serviceTokens: {
+          verifyAccessToken,
+          audience: internal,
+          staticChannels: new Set([
+            "actions",
+            "billing-check",
+            "usage-events",
+            "integrations",
+          ]),
+        },
+      }),
     }),
     publish,
     promote,
@@ -133,6 +159,7 @@ const testApp = (verify?: VerifyAccessToken) => {
     getVersion,
     describeMemberWorkspace,
     checkBalance,
+    priceList,
   };
 };
 
@@ -258,57 +285,79 @@ describe("internal deployment routes on delegated tokens", () => {
     ).toBe(403);
   });
 
-  it.each([
-    ["no bearer", null],
-    ["the static training token", staticToken],
-    ["an API key", `grad_${"k".repeat(43)}`],
-    ["a refresh token", `gradr_${"r".repeat(43)}`],
-    ["a user's own token", vector("user_training")],
-    ["a service token", vector("service_internal")],
-    ["a token for another audience", vector("wrong_aud")],
-    ["another actor", "grada_other_actor"],
-    ["nested delegation", vector("act_nested")],
-    ["an expired token", vector("expired")],
-    ["a tampered token", vector("tampered_payload")],
-  ])("refuses %s on every route with 401", async (_name, bearer) => {
-    const {
-      app,
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    } = testApp();
+  describe.each([false, true])(
+    "delegated route refusals (service tokens: %s)",
+    (enabled) => {
+      it.each([
+        ["no bearer", null],
+        ["the static training token", staticToken],
+        ["an API key", `grad_${"k".repeat(43)}`],
+        ["a refresh token", `gradr_${"r".repeat(43)}`],
+        ["a user's own token", vector("user_training")],
+        ["a service token", vector("service_internal")],
+        ["an organization action service token", "grada_actions"],
+        ["a token for another audience", vector("wrong_aud")],
+        ["another actor", "grada_other_actor"],
+        ["nested delegation", vector("act_nested")],
+        ["an expired token", vector("expired")],
+        ["a tampered token", vector("tampered_payload")],
+      ])("refuses %s on every route with 401", async (_name, bearer) => {
+        const {
+          app,
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        } = testApp(undefined, enabled);
 
-    for (const [method, path, body] of routes) {
-      const response = await send(app, method, path, bearer, body);
+        for (const [method, path, body] of routes) {
+          const response = await send(app, method, path, bearer, body);
 
-      expect(response.status, `${method} ${path}`).toBe(401);
-    }
-    for (const fn of [
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    ])
-      expect(fn).not.toHaveBeenCalled();
-  });
+          expect(response.status, `${method} ${path}`).toBe(401);
+        }
+        for (const fn of [
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        ])
+          expect(fn).not.toHaveBeenCalled();
+      });
 
-  it("refuses a token for another workspace", async () => {
-    const { app, publish } = testApp();
+      it("refuses a token for another workspace on every delegated route", async () => {
+        const {
+          app,
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        } = testApp(undefined, enabled);
 
-    const response = await send(
-      app,
-      "POST",
-      publishPath,
-      "grada_other_workspace",
-      publishBody,
-    );
+        for (const [method, path, body] of routes) {
+          const response = await send(
+            app,
+            method,
+            path,
+            "grada_other_workspace",
+            body,
+          );
 
-    expect(response.status).toBe(403);
-    expect(publish).not.toHaveBeenCalled();
-  });
+          expect(response.status, `${method} ${path}`).toBe(403);
+        }
+        for (const fn of [
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        ])
+          expect(fn).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it("answers 503 while the signing keys are unavailable", async () => {
     const { app } = testApp(async () => {
@@ -365,25 +414,39 @@ describe("internal deployment routes on delegated tokens", () => {
     ).toBe(503);
   });
 
-  it("keeps the static token on every other internal route", async () => {
-    const { app, checkBalance } = testApp();
-    const check = (bearer: string) =>
-      app.request("/api/internal/v1/billing/check", {
-        method: "POST",
-        headers: {
-          authorization: `Bearer ${bearer}`,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          workspace_id: workspaceId,
-          estimated_amount_nano_usd: 0,
-        }),
-      });
+  it.each([false, true])(
+    "applies the billing and prices token policy with deployments enabled (service tokens: %s)",
+    async (enabled) => {
+      const { app, checkBalance, priceList } = testApp(undefined, enabled);
+      const check = (bearer: string) =>
+        app.request("/api/internal/v1/billing/check", {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${bearer}`,
+            "content-type": "application/json",
+          },
+          body: JSON.stringify({
+            workspace_id: workspaceId,
+            estimated_amount_nano_usd: 0,
+          }),
+        });
 
-    expect((await check("grada_both")).status).toBe(401);
-    expect((await check(staticToken)).status).toBe(200);
-    expect(checkBalance).toHaveBeenCalledTimes(1);
-  });
+      const prices = (bearer: string) =>
+        app.request("/api/internal/v1/billing/prices?product=training", {
+          headers: { authorization: `Bearer ${bearer}` },
+        });
+
+      expect((await check("grada_both")).status).toBe(401);
+      expect((await prices("grada_both")).status).toBe(401);
+      expect(checkBalance).not.toHaveBeenCalled();
+      expect(priceList).not.toHaveBeenCalled();
+
+      expect((await check(staticToken)).status).toBe(200);
+      expect((await prices(staticToken)).status).toBe(enabled ? 401 : 200);
+      expect(checkBalance).toHaveBeenCalledOnce();
+      expect(priceList).toHaveBeenCalledTimes(enabled ? 0 : 1);
+    },
+  );
 
   it("serves no deployment routes without their dependencies", async () => {
     const app = createTrainingInternalApp({

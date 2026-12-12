@@ -29,7 +29,11 @@ import {
   servicePrincipal,
   type VerifyAccessToken,
 } from "./auth/credentials.js";
-import { GRAD_SERVICE_CLIENT_ID } from "./auth/oauth.js";
+import {
+  GRAD_SERVICE_CLIENT_ID,
+  SERVICE_CHANNELS,
+  type ServiceChannel,
+} from "./auth/oauth.js";
 import {
   isDelegatedPath,
   registerInternalDeploymentRoutes,
@@ -39,16 +43,6 @@ import { registerInternalIntegrationRoutes } from "./integrations-internal.js";
 import { IN_CLUSTER_TOKEN_PATH } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import type { ApiEnvironment } from "./types.js";
-
-// grad's channels on this listener, each with the service scope that admits it.
-export const SERVICE_CHANNELS = {
-  prices: "billing:prices",
-  "billing-check": "billing:check",
-  "usage-events": "billing:usage",
-  integrations: "integrations:resolve",
-  actions: "actions:record",
-} as const;
-export type ServiceChannel = keyof typeof SERVICE_CHANNELS;
 
 const channelOf = (path: string): ServiceChannel | undefined => {
   if (path === "/api/internal/v1/billing/prices") return "prices";

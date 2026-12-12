@@ -61,7 +61,11 @@ import { createValkeyClient } from "@gradiated/valkey";
 import { createApp } from "./app.js";
 import { createOutboundFetch } from "./mcp/outbound.js";
 import { createMcpProxy } from "./mcp/proxy.js";
-import { builtInOAuthClients } from "./auth/oauth.js";
+import {
+  builtInOAuthClients,
+  SERVICE_CHANNELS,
+  type ServiceChannel,
+} from "./auth/oauth.js";
 import { ServiceAccountClientsSchema } from "./auth/service-accounts.js";
 import {
   createAuthService,
@@ -93,11 +97,7 @@ import {
 } from "./email/waitlist-welcome.js";
 import { parseApiEnvironment } from "./environment.js";
 import { createProfilingIngestApp } from "./ingest/profiling.js";
-import {
-  createTrainingInternalApp,
-  SERVICE_CHANNELS,
-  type ServiceChannel,
-} from "./training-internal.js";
+import { createTrainingInternalApp } from "./training-internal.js";
 import { createInClusterTokenEndpoint } from "./auth/in-cluster.js";
 import { serviceLog } from "./logging.js";
 import { ApiMetrics, startApiMetricsServer } from "./metrics.js";

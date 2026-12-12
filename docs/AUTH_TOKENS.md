@@ -787,22 +787,27 @@ and clients use `grad_` keys for inference, and the gateway's token stack
   401 within the TTL; `gradr_` → 401; through the proxy with relay on, a
   `grada_` request is forwarded, never relayed to a provider.
 
-**Step 4: grad's service calls move off `CLOUD_SERVICE_TOKEN`**, one channel at
-a time: prices, then billing check, then usage events, then integrations,
-then traces (once it exists).
+**Step 4. Move Grad service calls to OAuth**
 
-- For each: the product internal route accepts the client-credentials token
-  alongside the static token; grad-server sends the token behind a per-channel
-  setting; verify in prod (grad's billing and integration metrics, the
-  product's `training_internal_credential` log lines by channel and credential
-  kind); then the next channel. On the product, removing a channel from
-  `TRAINING_INTERNAL_STATIC_CHANNELS` (default `prices,billing-check,
-  usage-events,integrations`) requires the token there with no code change.
-  `integrations:resolve` covers the whole integrations channel (listing,
-  changes and resolution), as the static token does today.
-- When all five run on tokens for a week: remove `CLOUD_SERVICE_TOKEN` from
-  grad, then `TRAINING_INTERNAL_TOKEN` from the product, then the Terraform
-  secret. The training listener keeps running on service tokens alone.
+Use the existing private token endpoint and the projected Kubernetes account
+for `service:grad`. The [channel map](../product/services/api/src/auth/oauth.ts)
+defines both the client's allowed scopes and the listener's required scope.
+Member actions keep their delegated identity.
+
+- Migrate prices, billing checks, usage events, integrations and organization
+  actions separately. Confirm caller support before removing a channel from
+  `TRAINING_INTERNAL_STATIC_CHANNELS`. Its default is
+  `prices,billing-check,usage-events,integrations,actions`.
+- Check successful calls on each replica across token renewal alongside
+  `training_internal_credential` counts by channel and credential kind.
+  For prices, verify `grad_price_list_age_seconds` resets every five minutes.
+  Cached prices can hide a failed refresh. On regression restore the previous
+  channel list through Git.
+- Once all callers use OAuth for a week, remove the static path and its
+  rollout settings. Check Grad startup, optional traces and evaluation
+  clients first. Remove `CLOUD_SERVICE_TOKEN` from Grad, then
+  `TRAINING_INTERNAL_TOKEN` and its rotation slot from the product, then
+  the Terraform secret. Keep the listener on service tokens alone.
 - **Product → grad** (artifact resolve and integration callbacks, today
   `signServiceToken` JWTs that grad's internal listener accepts while
   `GRAD_CLOUD_LEGACY_SERVICE_JWTS` is true):

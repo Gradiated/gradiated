@@ -54,15 +54,17 @@ export const USER_SCOPES = [
   OAUTH_TRAINING_SCOPE,
   "offline_access",
 ];
-// The scopes a service asks for with its own identity (client credentials),
-// one per channel (docs/AUTH_TOKENS.md §5).
-export const CLIENT_CREDENTIALS_SCOPES = [
-  "billing:prices",
-  "billing:check",
-  "billing:usage",
-  "integrations:resolve",
-  "actions:record",
-];
+// Grad requests one scope per channel. Model operations require a member exchange.
+export const SERVICE_CHANNELS = {
+  "billing-check": "billing:check",
+  "usage-events": "billing:usage",
+  prices: "billing:prices",
+  integrations: "integrations:resolve",
+  actions: "actions:record",
+} as const;
+export type ServiceChannel = keyof typeof SERVICE_CHANNELS;
+export const CLIENT_CREDENTIALS_SCOPES = Object.values(SERVICE_CHANNELS);
+
 // Service and delegated scopes (§4); never granted to a registered user client.
 export const MCP_SERVICE_CLIENT_ID = "service:mcp";
 export const MCP_TRAINING_SCOPE = "training:mcp";
@@ -70,11 +72,7 @@ export const MCP_TRAINING_SCOPE = "training:mcp";
 export const SERVICE_SCOPES = [
   "models:read",
   "models:deploy",
-  "billing:check",
-  "billing:usage",
-  "billing:prices",
-  "integrations:resolve",
-  "actions:record",
+  ...CLIENT_CREDENTIALS_SCOPES,
 ];
 export const ALL_SCOPES = [
   ...USER_SCOPES,

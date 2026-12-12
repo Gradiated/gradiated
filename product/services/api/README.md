@@ -14,12 +14,13 @@ per-IP rate limit.
 
 Grad can mint an internal-audience `grada_` token as `service:grad` on
 `/api/auth/oauth2/token` using its projected service-account assertion.
-The bearer token needs that route's scope: `billing:prices`, `billing:check`,
-`billing:usage`, or `integrations:resolve`. The current static token and
-`TRAINING_INTERNAL_TOKEN_PREVIOUS` remain valid on the four channels listed in
-`TRAINING_INTERNAL_STATIC_CHANNELS` by default. Remove a channel from that
-list after its service token is working. This requires a mapped
-`service:grad` account and `OAUTH_LEGACY_TOKEN_ISSUANCE=false`.
+The issuer and listener share [one channel-to-scope map](src/auth/oauth.ts).
+Grad requests one scope per call. The default `TRAINING_INTERNAL_STATIC_CHANNELS`
+still allows both the current and previous static token on prices, billing
+checks, usage events, integrations and organization actions. Remove each
+channel after verifying successful OAuth requests through a token renewal.
+This requires a mapped `service:grad` account and `OAUTH_LEGACY_TOKEN_ISSUANCE=false`.
+An empty list requires OAuth on all five channels.
 
 - `GET /api/internal/v1/billing/prices?product=training[&price_version=…]`: the
   current or named price-list version, with the version as the ETag.

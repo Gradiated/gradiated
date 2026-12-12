@@ -9,13 +9,11 @@ import {
   type AccessTokenClaims,
   type VerifyAccessToken,
 } from "../src/auth/credentials.js";
-import {
-  createTrainingInternalApp,
-  SERVICE_CHANNELS,
-  type ServiceChannel,
-} from "../src/training-internal.js";
+import { SERVICE_CHANNELS, type ServiceChannel } from "../src/auth/oauth.js";
+import { createTrainingInternalApp } from "../src/training-internal.js";
 
 const staticToken = "training-internal-test-token-with-32-characters";
+const previousToken = "training-internal-previous-token-with-32-characters";
 const internal = "https://api.gradiated.com/internal";
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 
@@ -88,7 +86,7 @@ const testApp = (
 
   return {
     app: createTrainingInternalApp({
-      tokens: [staticToken],
+      tokens: [staticToken, previousToken],
       billing: billing as unknown as TrainingBillingService,
       integrations:
         integrations as unknown as WorkspaceIntegrationService["internal"],
@@ -204,14 +202,26 @@ describe("grad's service tokens on the training listener", () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
-  it("retires the static token one channel at a time", async () => {
-    const { app } = testApp(["billing-check", "usage-events", "integrations"]);
+  it("retires both static tokens for prices alone", async () => {
+    const remaining = [
+      "billing-check",
+      "usage-events",
+      "integrations",
+      "actions",
+    ] satisfies ServiceChannel[];
+    const { app, billing } = testApp(remaining);
 
-    const prices = await send(app, "prices", staticToken);
-    expect(prices.status).toBe(401);
-    expect((await prices.json()).detail).toMatch(/service access token/);
-    expect((await send(app, "prices", "grada_service")).status).toBe(200);
-    expect((await send(app, "billing-check", staticToken)).status).toBe(200);
+    for (const bearer of [staticToken, previousToken]) {
+      const prices = await send(app, "prices", bearer);
+      expect(prices.status).toBe(401);
+      expect((await prices.json()).detail).toMatch(/service access token/);
+
+      for (const channel of remaining)
+        expect((await send(app, channel, bearer)).ok, channel).toBe(true);
+    }
+
+    expect(billing.priceList).not.toHaveBeenCalled();
+    expect((await send(app, "prices", "grada_prices_only")).status).toBe(200);
   });
 
   it("compares a static token that looks like an access token as a static token", async () => {

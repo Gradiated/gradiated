@@ -21,6 +21,20 @@ export const EMPTY_WORKSPACE_RESOLUTION_SCOPE: WorkspaceResolutionScope = {
   settled: false,
 };
 
+/* Retrying a search starts it again from the workspace the user is in now,
+   whether the last search settled or was cut short by a switch to another
+   workspace. A different attempt, or no workspace yet, is left alone. */
+export const retryWorkspaceResolution = (
+  current: WorkspaceResolutionScope,
+  attemptKey: string,
+  workspaceId: string,
+): WorkspaceResolutionScope =>
+  current.attemptKey === attemptKey &&
+  workspaceId &&
+  (current.settled || current.initialWorkspaceId !== workspaceId)
+    ? { attemptKey, initialWorkspaceId: workspaceId, settled: false }
+    : current;
+
 export const isMissingResourceError = (error: unknown): boolean =>
   httpStatus(error) === 404;
 

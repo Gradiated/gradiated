@@ -215,9 +215,11 @@ omit zero-replica models. Missing catalog telemetry also alerts during a rollbac
 For a routing model such as `gradiated/router-1`, the worker sends
 `x-gradiated-router-canary: 1` on the routed System One probe. Only the
 verification workspace can use this to reach a heads-only base model.
-Normal routing, availability checks and routed metrics still apply. The
-canary exercises the shared backbone. It cannot verify a trained decision
-head. Targeted replica checks keep using the deployment ID alone.
+Normal routing and availability checks apply. The gateway counts this probe
+as routed traffic and records a priced generation in the verification
+workspace, like other routed model probes. The canary exercises the shared
+backbone. It cannot verify a trained decision head. Targeted replica checks
+keep using the deployment ID alone.
 
 After the routed model requests complete, the leader probes each available
 deployment once per minute, staggered across passes, using the exact-deployment

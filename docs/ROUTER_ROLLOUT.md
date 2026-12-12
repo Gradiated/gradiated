@@ -217,10 +217,9 @@ Render, and check that only the files in the table above change. Merge.
   scheduled.
 - **First start:** it downloads about 4.5 GB of weights, then warms its kernels: about
   2 minutes on a fresh host, seconds once cached.
-- **Qualification:** the worker qualifies the pod with its SystemOne canary. The
-  gateway lets only that targeted platform request reach a router runtime by its base
-  name, even while the model is `unavailable` (#167). The runtime answers it through
-  its backbone (`CanaryHead`).
+- **Qualification:** the worker targets a specific pod from the verification
+  workspace using `x-gradiated-deployment-id`. Only this targeted SystemOne
+  canary can reach the base while the model is `unavailable` (#167).
 - **Customers:** they can't reach it. The catalog row is `unavailable`, and a router
   version can't be published yet.
 
@@ -273,9 +272,8 @@ The base was first rolled out as `gradiated/router-heads` (bundle `router-heads`
 `router-heads`). It is now `gradiated/router-1`, matching `gradiated/linden-1`, and the
 bundle, pool and `runtime_revision` (`router-1-<digest12>`) follow it.
 
-- **Priced, never called by name.** Customers call their own routers,
-  `<workspace>/<router>`, never the base, and a base-name call is `model_unavailable`.
-  Its contracts catalog entry's only use is `routing`, not `serving`.
+- **Customer access.** Customers call their own routers as `<workspace>/<router>`.
+  Calling the base returns `model_unavailable`. Its only catalog use is `routing`.
   - `GET /api/v1/models` lists it with its prices, so the website's docs and pricing
     table shows it, with a Train button (the router recipe guide) in place of Copy ID.
   - The console's playground and Models page offer only `serving` models, so they
@@ -284,6 +282,11 @@ bundle, pool and `runtime_revision` (`router-1-<digest12>`) follow it.
     leaves out a model that only heads-only runtimes serve.
   - Publishing, the gateway (for router versions) and worker qualification read the
     catalog directly.
+- **Platform probes.** Only the verification workspace can call the base.
+  In addition to targeted qualification, the worker sends
+  `x-gradiated-router-canary: 1` without a deployment ID to test normal routing
+  to a ready replica once the model is available. Both probes exercise the
+  shared backbone through `CanaryHead`. Neither evaluates a trained router head.
 - **The catalog** retires `gradiated/router-heads` and writes `gradiated/router-1`
   `unavailable`. Router versions published onto `gradiated/router-heads` stay on the
   retired base and stop serving; republish them.

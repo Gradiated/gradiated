@@ -1,0 +1,1161 @@
+{
+  "frame_runs": 20656,
+  "sampled": 88,
+  "public_requests": 113,
+  "total": {
+    "no_failed_jest_job": 64,
+    "no_named_test": 15,
+    "empty_jobs": 7,
+    "named_test": 2
+  },
+  "months": {
+    "2026-02": {
+      "frame": 922,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 7,
+        "no_named_test": 1
+      }
+    },
+    "2026-03": {
+      "frame": 2136,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 7,
+        "no_named_test": 1
+      }
+    },
+    "2026-04": {
+      "frame": 2360,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 7,
+        "no_named_test": 1
+      }
+    },
+    "2026-05": {
+      "frame": 1765,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 6,
+        "no_named_test": 2
+      }
+    },
+    "2026-06": {
+      "frame": 2836,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 3,
+        "no_named_test": 5
+      }
+    },
+    "2026-07": {
+      "frame": 3142,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 7,
+        "empty_jobs": 1
+      }
+    },
+    "2026-08": {
+      "frame": 2196,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 6,
+        "no_named_test": 2
+      }
+    },
+    "2026-09": {
+      "frame": 2653,
+      "sampled": 8,
+      "status": {
+        "no_named_test": 3,
+        "no_failed_jest_job": 3,
+        "empty_jobs": 2
+      }
+    },
+    "2026-10": {
+      "frame": 820,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 5,
+        "empty_jobs": 3
+      }
+    },
+    "2026-11": {
+      "frame": 1399,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 7,
+        "named_test": 1
+      }
+    },
+    "2026-12": {
+      "frame": 427,
+      "sampled": 8,
+      "status": {
+        "no_failed_jest_job": 6,
+        "empty_jobs": 1,
+        "named_test": 1
+      }
+    }
+  },
+  "rows": [
+    {
+      "run": 22203101713,
+      "attempt": 1,
+      "sha": "ce44873aec598bba26ca351d32010711bf6c0afc",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22225019917,
+      "attempt": 1,
+      "sha": "9edd0990c7b54f633ec85043468df79476a33e6f",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22227136638,
+      "attempt": 1,
+      "sha": "27e58004687e40c2b315dccae9d2346a0fe76b3f",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22489126384,
+      "attempt": 1,
+      "sha": "d8b2fe3f0eaadabee992c25a0babc24d93314fe3",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22228918714,
+      "attempt": 1,
+      "sha": "322cfd0a335df4dd00c9b60c2dbda55560920129",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22150096133,
+      "attempt": 1,
+      "sha": "3372c6a799cd87d04a7a2ac9d1c746a94c82980e",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [
+        {
+          "id": 64038737447,
+          "name": "Jest test (EE - 3)",
+          "test_paths": []
+        },
+        {
+          "id": 64038737533,
+          "name": "Jest test (FOSS - 3)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 22348932031,
+      "attempt": 1,
+      "sha": "a3c561b147b174ac8c1836afadab2f257627ef2a",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22453253282,
+      "attempt": 1,
+      "sha": "b4f3f542a094b75425b5ec3c841a181315286e4a",
+      "prs": [],
+      "month": "2026-02",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 23820150473,
+      "attempt": 1,
+      "sha": "5bc50da76cf72a443208c2ff183e036442a4fd68",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22916190695,
+      "attempt": 1,
+      "sha": "32facc6e73f807ef6a358165e3948645568c4c92",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 23361943638,
+      "attempt": 1,
+      "sha": "f9da4545be7a3c2b44c70dec89eea87fdbc9275c",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [
+        {
+          "id": 67967218929,
+          "name": "Jest test (FOSS - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 23606985851,
+      "attempt": 1,
+      "sha": "654832a88a3f818770eeae5aaff31a5175cb8062",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22957070505,
+      "attempt": 1,
+      "sha": "89db34c44c5ddfd12814942c4577e529c4cc885f",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 23291247288,
+      "attempt": 1,
+      "sha": "2ff730985c19a48a7f0bf38d365451514f8c8aaf",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 22829249429,
+      "attempt": 1,
+      "sha": "0290106ec5940aadff11b873fcc549deec911ecf",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 23247272086,
+      "attempt": 1,
+      "sha": "628dc79db6a7f99f66a5232fc8d1af5fb924ff5e",
+      "prs": [],
+      "month": "2026-03",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 25059642996,
+      "attempt": 1,
+      "sha": "82cfaa5a8be144e3183d4c2fafc6427aefb37168",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24786776120,
+      "attempt": 1,
+      "sha": "f2a3ba948930ec7fb8d3e74047d118ca3c6e2db1",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24370627782,
+      "attempt": 1,
+      "sha": "aa30443f6c5b7854d344b6285311e9268c1221e1",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24052930009,
+      "attempt": 1,
+      "sha": "3eb7ed13b52d11ee3df4ef7f63870d70e4c9d679",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [
+        {
+          "id": 70152655759,
+          "name": "Jest test (FOSS - 2)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 24297340969,
+      "attempt": 1,
+      "sha": "2b8d5c9f48cb91666fb66a9930a05bc10fd273a3",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24841874315,
+      "attempt": 1,
+      "sha": "e8dfd6f6daf32071e9304c38ce9b7fe19d7ff1d0",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24342939526,
+      "attempt": 1,
+      "sha": "8f69b53ace2eeb94b4570193e976472b0f735eeb",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 24306156215,
+      "attempt": 1,
+      "sha": "08379d50c9bf00db307333d0378e1c2510bb2ea4",
+      "prs": [],
+      "month": "2026-04",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26260534294,
+      "attempt": 1,
+      "sha": "ab1671925dc69742330d1c0dc228e49388593713",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26482854844,
+      "attempt": 1,
+      "sha": "8c9ff9a883994c87582ca15dfcf8326d4327f442",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [
+        {
+          "id": 77983780420,
+          "name": "Jest test (EE - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 26590216788,
+      "attempt": 1,
+      "sha": "416f83575fa359cfc1d6caf505bf91af67252d5e",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26650729545,
+      "attempt": 1,
+      "sha": "24f397dc9da1f7615828983ad7db4cecb97bcfca",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26204268398,
+      "attempt": 1,
+      "sha": "d1237b72d75143dd95f49a33d9238b9bc02a781e",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [
+        {
+          "id": 77100690927,
+          "name": "Jest test (FOSS - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 26184908289,
+      "attempt": 1,
+      "sha": "bcc127277cb6559a98967585c74a8912fed7f6c2",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26481602086,
+      "attempt": 1,
+      "sha": "204b184211469a57ca9126eb0707ec622fec4fad",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 25263143780,
+      "attempt": 1,
+      "sha": "97f60837739794380b309345c372c3e6b7811565",
+      "prs": [],
+      "month": "2026-05",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26781637172,
+      "attempt": 1,
+      "sha": "7123a89a57aa4ce20a90a3ed1505727288176f73",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 27339829057,
+      "attempt": 1,
+      "sha": "59fb3819602b4c1c5e7e73156844e62419788ba4",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [
+        {
+          "id": 80773538974,
+          "name": "Jest test (FOSS - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 27644416279,
+      "attempt": 1,
+      "sha": "eaef9a649f5822196b8ae908ed3b45a88e031508",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [
+        {
+          "id": 81753148353,
+          "name": "Jest test (EE - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 28461521486,
+      "attempt": 1,
+      "sha": "5fd2c94ca27b5ae80d2d5620229a83005269acc3",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26968289779,
+      "attempt": 1,
+      "sha": "e9d70d842fd425e59548e2eb8d9986db899ea03d",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [
+        {
+          "id": 79576700432,
+          "name": "Jest test (EE - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 28051362642,
+      "attempt": 1,
+      "sha": "171668baedc8bea87c709cbccb04f36099ff104d",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 26827891336,
+      "attempt": 1,
+      "sha": "163a9afbe927f888d2e9ec34b5c35db823cd01ee",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [
+        {
+          "id": 79100602831,
+          "name": "Jest test (FOSS - 2)",
+          "test_paths": []
+        },
+        {
+          "id": 79100603677,
+          "name": "Jest test (EE - 2)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 27224609070,
+      "attempt": 1,
+      "sha": "a529bea9dbee6004277434fb6aa1029535064900",
+      "prs": [],
+      "month": "2026-06",
+      "failed_jobs": [
+        {
+          "id": 80388507380,
+          "name": "Jest test (FOSS - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 29500433595,
+      "attempt": 1,
+      "sha": "a813515624a5aa91397607cac3581b8e29d604aa",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 29854263771,
+      "attempt": 1,
+      "sha": "59ca1dba315e64fc58365c676d6efcf9ba7b7f21",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 29422491442,
+      "attempt": 1,
+      "sha": "ae72c698de3f28ad6b45c5e0acd6e1614c5fd69c",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 30430734964,
+      "attempt": 1,
+      "sha": "7774be2594e53dc210d15fdeb1fd0bb02cab35df",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 29508963350,
+      "attempt": 1,
+      "sha": "88f8252cb17c43cee98ae6589875066291d53b59",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 30373439571,
+      "attempt": 1,
+      "sha": "f1a77805015a5aec09dfe0bc1a506fe06a3eaf38",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 28928066260,
+      "attempt": 1,
+      "sha": "11b451fb3d1f3f45d5453fa4427846a01c2ac529",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 30308395284,
+      "attempt": 1,
+      "sha": "d9a89872e809f1983b1ea39bb4f4ddcf42768a1e",
+      "prs": [],
+      "month": "2026-07",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 32568623160,
+      "attempt": 1,
+      "sha": "be087f9676440689c400d1022ff00980bb8dff03",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 33018522832,
+      "attempt": 1,
+      "sha": "1dcefe018724b59ec4edbe183f165b0530135e68",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 32167919291,
+      "attempt": 1,
+      "sha": "a6c097b2e5a9d5deaf43eae4aaff6cc13ec77a12",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 32852079925,
+      "attempt": 1,
+      "sha": "87778d5db6430250798faadae6bfb073cee79cc2",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 30773741091,
+      "attempt": 1,
+      "sha": "03fd5d951dfe4ecb787ddecae9d2cc27758cc3ca",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 31527284414,
+      "attempt": 3,
+      "sha": "853fc2fdd22aa65c2ac0a2e48cf659907be1e4bc",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [
+        {
+          "id": 93909977963,
+          "name": "Jest test (FOSS - 3)",
+          "test_paths": []
+        },
+        {
+          "id": 93909978188,
+          "name": "Jest test (EE - 3)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 31018015761,
+      "attempt": 1,
+      "sha": "217eb8083285820fd5535942ab702ddbad2bf3fb",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 31800036528,
+      "attempt": 1,
+      "sha": "7dec7099ac553163b190a92ab9facc00e9b0d68f",
+      "prs": [],
+      "month": "2026-08",
+      "failed_jobs": [
+        {
+          "id": 94765759181,
+          "name": "Jest test (FOSS - 3)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 35905220108,
+      "attempt": 1,
+      "sha": "d8f0324ca9785709d7b67ee642dda1b47fbc1949",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [
+        {
+          "id": 107331524033,
+          "name": "Jest test (app - 3)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 35037510602,
+      "attempt": 1,
+      "sha": "dc04aad6714e477d02d9c9f4b89edc9460f257e2",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 33823698931,
+      "attempt": 1,
+      "sha": "3ee5ee7d2e5c78b3f6bc75451732b2b2ee5c1402",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 36221588018,
+      "attempt": 1,
+      "sha": "44a480dd898ac58d0f4f030f6106285cd461ec33",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 36168137422,
+      "attempt": 1,
+      "sha": "f57480089436bca1f634828f1333d5ac65bca877",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 34213173622,
+      "attempt": 1,
+      "sha": "fb8a808e1e843b49dc01195ed05dda06584ee278",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 34546985291,
+      "attempt": 1,
+      "sha": "5eba35b050c1c705a95dbb0e64c6846d57f7a50b",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [
+        {
+          "id": 103101943880,
+          "name": "Jest test (app - 2)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 33756079702,
+      "attempt": 1,
+      "sha": "355988755bdd4038f181ab6ec32d08608e6d4d9c",
+      "prs": [],
+      "month": "2026-09",
+      "failed_jobs": [
+        {
+          "id": 100651093639,
+          "name": "Jest test (app - 1)",
+          "test_paths": []
+        }
+      ],
+      "paths": [],
+      "status": "no_named_test"
+    },
+    {
+      "run": 36881401837,
+      "attempt": 1,
+      "sha": "549fd56108e17aeece1c1c200a29661d3f184237",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 40320578886,
+      "attempt": 1,
+      "sha": "e7e9fbc858c158ac562002566c75e1ac1dd8f444",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 40097377532,
+      "attempt": 1,
+      "sha": "a4390e9ce9b6de9c301c3560832bf47d054ba414",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 36863360761,
+      "attempt": 1,
+      "sha": "34ead77c9603185a4b7a5c88e5cc378efb23b467",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 40288700046,
+      "attempt": 1,
+      "sha": "e86012863f1fab12164556f23c5363d484c3606c",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 40026667830,
+      "attempt": 1,
+      "sha": "2585fe832ba18b9eac15505e9dc8dbab6506fae1",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 41053820119,
+      "attempt": 1,
+      "sha": "4d62ae75a700212b09035545b4ab865f33cb8358",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 40943300312,
+      "attempt": 1,
+      "sha": "935743341f257979e8c15ffaec346ebf8f92491d",
+      "prs": [],
+      "month": "2026-10",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 42850154186,
+      "attempt": 1,
+      "sha": "6ec7ae2dc1fc46e771c8c08d40225f60b5d24f01",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 45189432043,
+      "attempt": 2,
+      "sha": "d49d56cc0a9076e84fd7134aff82af56d87c4b04",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 44236058996,
+      "attempt": 1,
+      "sha": "0768ceef9520f12528ed9acd032c91fd93f17d54",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 45874565675,
+      "attempt": 1,
+      "sha": "20a21dd1731093ee31b378df7a43226b21aa7dd9",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 44001385364,
+      "attempt": 1,
+      "sha": "b45ed139e578bf554cbb7bb8bf6d9b7a2496e754",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 46140208846,
+      "attempt": 1,
+      "sha": "0db7e61c4a9454821009734abfdc382fb271a839",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [
+        {
+          "id": 140964295939,
+          "name": "Jest test (app - 7)",
+          "test_paths": [
+            "../products/workflows/frontend/Transactional/impact/AfterClickingCard.test.tsx"
+          ]
+        }
+      ],
+      "paths": [
+        "../products/workflows/frontend/Transactional/impact/AfterClickingCard.test.tsx"
+      ],
+      "status": "named_test"
+    },
+    {
+      "run": 46456150862,
+      "attempt": 2,
+      "sha": "a499d89206260b6e06a16c24900356fd5bc7df41",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 44525418512,
+      "attempt": 1,
+      "sha": "9659d39513305fbba7012f0009a8e30c60fb60d3",
+      "prs": [],
+      "month": "2026-11",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 46838371413,
+      "attempt": 1,
+      "sha": "3385d2601c9caabbba869374fcbdf2a505561964",
+      "prs": [
+        146196
+      ],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 47160005991,
+      "attempt": 1,
+      "sha": "2604cf8987815645ac63eef052a711a1f73900f3",
+      "prs": [],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 46564266888,
+      "attempt": 1,
+      "sha": "cfd354af0923097ef9866cd8ba20ad92af0d34be",
+      "prs": [],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 47349493783,
+      "attempt": 1,
+      "sha": "3da60f828204cfdeb558d329c86aa3d21eba7cf3",
+      "prs": [
+        147896
+      ],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 47668391333,
+      "attempt": 1,
+      "sha": "854571129594eeb3e78a53edd2679a650475afce",
+      "prs": [
+        148791
+      ],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 46629949397,
+      "attempt": 1,
+      "sha": "3fb23e37eff64df6e119f85b341c0c3f8f33fb5b",
+      "prs": [],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "empty_jobs"
+    },
+    {
+      "run": 47062623493,
+      "attempt": 1,
+      "sha": "dceee6f1a3944a748faafad5f830ceab08f60475",
+      "prs": [],
+      "month": "2026-12",
+      "failed_jobs": [],
+      "paths": [],
+      "status": "no_failed_jest_job"
+    },
+    {
+      "run": 47870724578,
+      "attempt": 1,
+      "sha": "1712ad9bd4e7a520d80828c3434922b8ba6321b5",
+      "prs": [
+        147202
+      ],
+      "month": "2026-12",
+      "failed_jobs": [
+        {
+          "id": 146809912949,
+          "name": "Jest test (app - 3)",
+          "test_paths": [
+            "src/lib/components/Account/ProjectSwitcher.test.tsx",
+            "src/lib/logic/sceneRenderedLogic.test.ts"
+          ]
+        },
+        {
+          "id": 146809913046,
+          "name": "Jest test (app - 4)",
+          "test_paths": [
+            "src/layout/today/TodayProjectMenu.test.tsx"
+          ]
+        },
+        {
+          "id": 146809913072,
+          "name": "Jest test (app - 2)",
+          "test_paths": [
+            "src/layout/today/todayHelpMenuRedirectLogic.test.ts"
+          ]
+        },
+        {
+          "id": 146809913122,
+          "name": "Jest test (app - 1)",
+          "test_paths": [
+            "../products/conversations/frontend/supportTicketCounterLogic.test.ts"
+          ]
+        },
+        {
+          "id": 146809913156,
+          "name": "Jest test (app - 5)",
+          "test_paths": [
+            "src/layout/today/TodayPhoneHeader.test.tsx"
+          ]
+        },
+        {
+          "id": 146809913241,
+          "name": "Jest test (app - 8)",
+          "test_paths": [
+            "src/lib/components/Account/newAccountMenuLogic.test.ts"
+          ]
+        }
+      ],
+      "paths": [
+        "../products/conversations/frontend/supportTicketCounterLogic.test.ts",
+        "src/layout/today/TodayPhoneHeader.test.tsx",
+        "src/layout/today/TodayProjectMenu.test.tsx",
+        "src/layout/today/todayHelpMenuRedirectLogic.test.ts",
+        "src/lib/components/Account/ProjectSwitcher.test.tsx",
+        "src/lib/components/Account/newAccountMenuLogic.test.ts",
+        "src/lib/logic/sceneRenderedLogic.test.ts"
+      ],
+      "status": "named_test"
+    }
+  ],
+  "scope": "Stratified sample with eight failed workflow IDs per month. A named annotation is a path-level lead; the exact file and change causality still need replay."
+}

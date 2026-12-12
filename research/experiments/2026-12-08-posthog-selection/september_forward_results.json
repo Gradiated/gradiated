@@ -1,0 +1,302 @@
+{
+  "graph": {
+    "september": {
+      "caught": [
+        54,
+        69,
+        70
+      ],
+      "files": [
+        61,
+        84,
+        89
+      ]
+    },
+    "october": {
+      "caught": [
+        15,
+        16,
+        16
+      ],
+      "files": [
+        16,
+        17,
+        17
+      ]
+    }
+  },
+  "graph_coverage": {
+    "september": {
+      "caught": [
+        57,
+        71,
+        74
+      ],
+      "files": [
+        65,
+        88,
+        94
+      ]
+    },
+    "october": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    }
+  },
+  "plain": {
+    "selected": [
+      7,
+      "max",
+      0.5
+    ],
+    "september": {
+      "blend": {
+        "caught": [
+          59,
+          72,
+          75
+        ],
+        "files": [
+          67,
+          89,
+          94
+        ]
+      },
+      "standalone": {
+        "caught": [
+          50,
+          61,
+          67
+        ],
+        "files": [
+          58,
+          77,
+          84
+        ]
+      },
+      "stock": {
+        "caught": [
+          49,
+          67,
+          70
+        ],
+        "files": [
+          56,
+          83,
+          89
+        ]
+      }
+    },
+    "october": {
+      "blend": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          12,
+          15,
+          16
+        ],
+        "files": [
+          12,
+          15,
+          16
+        ]
+      },
+      "stock": {
+        "caught": [
+          13,
+          16,
+          16
+        ],
+        "files": [
+          13,
+          16,
+          16
+        ]
+      }
+    }
+  },
+  "warmed": {
+    "selected": [
+      7,
+      "top3",
+      0.5
+    ],
+    "september": {
+      "blend": {
+        "caught": [
+          55,
+          69,
+          73
+        ],
+        "files": [
+          62,
+          87,
+          92
+        ]
+      },
+      "standalone": {
+        "caught": [
+          45,
+          55,
+          64
+        ],
+        "files": [
+          51,
+          70,
+          82
+        ]
+      },
+      "stock": {
+        "caught": [
+          49,
+          67,
+          70
+        ],
+        "files": [
+          56,
+          83,
+          89
+        ]
+      }
+    },
+    "october": {
+      "blend": {
+        "caught": [
+          15,
+          16,
+          16
+        ],
+        "files": [
+          16,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          12,
+          15,
+          16
+        ],
+        "files": [
+          12,
+          15,
+          16
+        ]
+      },
+      "stock": {
+        "caught": [
+          13,
+          16,
+          16
+        ],
+        "files": [
+          13,
+          16,
+          16
+        ]
+      }
+    }
+  },
+  "cpu": {
+    "september": {
+      "caught": [
+        60,
+        70,
+        75
+      ],
+      "files": [
+        68,
+        86,
+        95
+      ]
+    },
+    "october": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    }
+  },
+  "portfolio_replay": {
+    "september": {
+      "changes": 80,
+      "caught": [
+        61,
+        73,
+        75
+      ],
+      "files": [
+        69,
+        92,
+        97
+      ]
+    },
+    "october": {
+      "changes": 16,
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    }
+  },
+  "portfolio_weak": {
+    "september": {
+      "changes": 80,
+      "caught": [
+        58,
+        72,
+        75
+      ],
+      "files": [
+        65,
+        90,
+        97
+      ]
+    },
+    "october": {
+      "changes": 16,
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    }
+  }
+}

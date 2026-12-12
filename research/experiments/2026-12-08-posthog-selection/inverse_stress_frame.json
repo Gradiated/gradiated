@@ -1,0 +1,12 @@
+{
+  "month": "2026-11",
+  "candidates": 2981,
+  "chosen": 40,
+  "sha256": "70c4ae5d2a790928aec17d971c1c328a2dce4e5318261084464ab359627d9f00",
+  "qualified": 40,
+  "qualified_sha256": "0ef1435eb94d4f74181b2abe4788ba0fa5f84d3740c62a34582d851226a0a2ab",
+  "distinct_from_complete_real_panels": 39,
+  "overlapping_prs": [
+    135715
+  ]
+}

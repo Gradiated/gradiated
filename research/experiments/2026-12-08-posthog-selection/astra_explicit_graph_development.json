@@ -1,0 +1,70 @@
+{
+  "changes": 16,
+  "branches": 16,
+  "known_failures": 17,
+  "denominator": "all Jest files enumerated at the commit",
+  "budgets": [
+    0.01,
+    0.05,
+    0.1
+  ],
+  "paired_reference": "astra_graph_fusion",
+  "metrics": {
+    "astra_graph_fusion": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ],
+      "seconds_p50_p95": [
+        45.1710744346492,
+        60.18704819330014
+      ],
+      "difference_95pp": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "astra_graph_reasoning": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ],
+      "seconds_p50_p95": [
+        66.26586520764977,
+        227.2672593870666
+      ],
+      "difference_95pp": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  }
+}

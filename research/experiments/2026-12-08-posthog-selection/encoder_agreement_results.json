@@ -1,0 +1,297 @@
+{
+  "temporal": {
+    "recipes": [
+      [
+        "baseline",
+        0
+      ],
+      [
+        "qwen",
+        0.125
+      ],
+      [
+        "mean",
+        0.125
+      ],
+      [
+        "median",
+        0.125
+      ],
+      [
+        "qwen",
+        0.25
+      ],
+      [
+        "mean",
+        0.25
+      ],
+      [
+        "median",
+        0.25
+      ],
+      [
+        "qwen",
+        0.375
+      ],
+      [
+        "mean",
+        0.375
+      ],
+      [
+        "median",
+        0.375
+      ],
+      [
+        "qwen",
+        0.5
+      ],
+      [
+        "mean",
+        0.5
+      ],
+      [
+        "median",
+        0.5
+      ]
+    ],
+    "semantic_views": {
+      "failure-focused": [
+        7,
+        "max",
+        1.0
+      ],
+      "qwen-retrieval": [
+        7,
+        "top3",
+        1.0
+      ],
+      "codet5-retrieval": [
+        7,
+        "top3",
+        1.0
+      ]
+    },
+    "selected": [
+      "median",
+      0.25
+    ],
+    "cross_fitted": {
+      "changes": 123,
+      "caught": [
+        100,
+        120,
+        121
+      ],
+      "files": [
+        119,
+        148,
+        152
+      ]
+    },
+    "parameters_sum": 844198528,
+    "dev": {
+      "baseline": {
+        "changes": 80,
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ]
+      },
+      "selected": {
+        "changes": 80,
+        "caught": [
+          61,
+          73,
+          76
+        ],
+        "files": [
+          70,
+          91,
+          98
+        ]
+      }
+    },
+    "retro": {
+      "baseline": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "selected": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      }
+    }
+  },
+  "full": {
+    "recipes": [
+      [
+        "baseline",
+        0
+      ],
+      [
+        "qwen",
+        0.125
+      ],
+      [
+        "mean",
+        0.125
+      ],
+      [
+        "median",
+        0.125
+      ],
+      [
+        "qwen",
+        0.25
+      ],
+      [
+        "mean",
+        0.25
+      ],
+      [
+        "median",
+        0.25
+      ],
+      [
+        "qwen",
+        0.375
+      ],
+      [
+        "mean",
+        0.375
+      ],
+      [
+        "median",
+        0.375
+      ],
+      [
+        "qwen",
+        0.5
+      ],
+      [
+        "mean",
+        0.5
+      ],
+      [
+        "median",
+        0.5
+      ]
+    ],
+    "semantic_views": {
+      "failure-focused": [
+        7,
+        "max",
+        1.0
+      ],
+      "qwen-retrieval": [
+        7,
+        "global_top3",
+        1.0
+      ],
+      "codet5-retrieval": [
+        7,
+        "global_top3",
+        1.0
+      ]
+    },
+    "selected": [
+      "median",
+      0.5
+    ],
+    "cross_fitted": {
+      "changes": 203,
+      "caught": [
+        164,
+        192,
+        197
+      ],
+      "files": [
+        190,
+        240,
+        248
+      ]
+    },
+    "parameters_sum": 844198528,
+    "dev": {
+      "baseline": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "selected": {
+        "changes": 16,
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      }
+    },
+    "retro": {
+      "baseline": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ]
+      },
+      "selected": {
+        "changes": 66,
+        "caught": [
+          58,
+          66,
+          66
+        ],
+        "files": [
+          71,
+          80,
+          81
+        ]
+      }
+    }
+  },
+  "fresh_advance": false
+}

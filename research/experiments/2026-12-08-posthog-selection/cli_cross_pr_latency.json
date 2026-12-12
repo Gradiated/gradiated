@@ -1,0 +1,138 @@
+{
+  "hardware": "One B300, concurrent CPU and GPU replay/research jobs, fresh process per change",
+  "model": "co-edit-initialized portfolio",
+  "sample": "Ten prespecified historical changes spaced chronologically; one empty document/parser cache then nine distinct changes",
+  "cold_seconds": 202.54497566004284,
+  "warm_changes": 9,
+  "warm_seconds_min_median_p95_max": [
+    92.56369159300812,
+    121.88866659300402,
+    323.6801663222257,
+    338.53617169102654
+  ],
+  "one_percent_identical_sets": 10,
+  "one_percent_identical_order": 10,
+  "ten_percent_identical_sets": 10,
+  "rows": [
+    {
+      "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+      "day": "2026-11-04",
+      "inventory": 3115,
+      "k": 31,
+      "seconds": 202.54497566004284,
+      "ordered_match_at_one": 31,
+      "set_overlap_at_one": 31,
+      "ten_percent": 311,
+      "ordered_match_at_ten": 311,
+      "set_overlap_at_ten": 311
+    },
+    {
+      "sha": "4529f75b3ba7e072bf022d8a2879325542b91bc4",
+      "day": "2026-11-09",
+      "inventory": 3227,
+      "k": 32,
+      "seconds": 97.87392171798274,
+      "ordered_match_at_one": 32,
+      "set_overlap_at_one": 32,
+      "ten_percent": 322,
+      "ordered_match_at_ten": 322,
+      "set_overlap_at_ten": 322
+    },
+    {
+      "sha": "a6f600789cf16b1684fefba751b18283770f9470",
+      "day": "2026-11-11",
+      "inventory": 3285,
+      "k": 32,
+      "seconds": 119.77068705204874,
+      "ordered_match_at_one": 32,
+      "set_overlap_at_one": 32,
+      "ten_percent": 328,
+      "ordered_match_at_ten": 328,
+      "set_overlap_at_ten": 328
+    },
+    {
+      "sha": "72d3c9b9330e2a7f4551a67186e59aae32334493",
+      "day": "2026-11-15",
+      "inventory": 3407,
+      "k": 34,
+      "seconds": 121.88866659300402,
+      "ordered_match_at_one": 34,
+      "set_overlap_at_one": 34,
+      "ten_percent": 340,
+      "ordered_match_at_ten": 340,
+      "set_overlap_at_ten": 340
+    },
+    {
+      "sha": "87fd27c84e6a6e60f4e833af19cc8a864cc38ede",
+      "day": "2026-11-19",
+      "inventory": 3537,
+      "k": 35,
+      "seconds": 127.53242601401871,
+      "ordered_match_at_one": 35,
+      "set_overlap_at_one": 35,
+      "ten_percent": 353,
+      "ordered_match_at_ten": 353,
+      "set_overlap_at_ten": 353
+    },
+    {
+      "sha": "83f4d1cc0c918018358798a651183fd3428db2b5",
+      "day": "2026-11-20",
+      "inventory": 3584,
+      "k": 35,
+      "seconds": 118.51212736102752,
+      "ordered_match_at_one": 35,
+      "set_overlap_at_one": 35,
+      "ten_percent": 358,
+      "ordered_match_at_ten": 358,
+      "set_overlap_at_ten": 358
+    },
+    {
+      "sha": "9e8ff44c1dd79998f38911bc94357dfae73a5278",
+      "day": "2026-11-24",
+      "inventory": 3610,
+      "k": 36,
+      "seconds": 92.56369159300812,
+      "ordered_match_at_one": 36,
+      "set_overlap_at_one": 36,
+      "ten_percent": 361,
+      "ordered_match_at_ten": 361,
+      "set_overlap_at_ten": 361
+    },
+    {
+      "sha": "fffb9e42040f25c0202164d9fb267298765a4530",
+      "day": "2026-11-28",
+      "inventory": 3806,
+      "k": 38,
+      "seconds": 301.39615826902445,
+      "ordered_match_at_one": 38,
+      "set_overlap_at_one": 38,
+      "ten_percent": 380,
+      "ordered_match_at_ten": 380,
+      "set_overlap_at_ten": 380
+    },
+    {
+      "sha": "73278226f9203996b13c88089e1feb2581506f7f",
+      "day": "2026-12-01",
+      "inventory": 3872,
+      "k": 38,
+      "seconds": 136.12262707500486,
+      "ordered_match_at_one": 38,
+      "set_overlap_at_one": 38,
+      "ten_percent": 387,
+      "ordered_match_at_ten": 387,
+      "set_overlap_at_ten": 387
+    },
+    {
+      "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+      "day": "2026-12-04",
+      "inventory": 3993,
+      "k": 39,
+      "seconds": 338.53617169102654,
+      "ordered_match_at_one": 39,
+      "set_overlap_at_one": 39,
+      "ten_percent": 399,
+      "ordered_match_at_ten": 399,
+      "set_overlap_at_ten": 399
+    }
+  ]
+}

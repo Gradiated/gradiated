@@ -1,0 +1,51 @@
+{
+  "description": "Illustrative historical PR chosen for its three-file source change. Actual co-edit-initialized CLI output.",
+  "commit": "4529f75b3ba7e072bf022d8a2879325542b91bc4",
+  "merge_base": "857d54c2e2f72fd425dd2d84febfa4259801a8a7",
+  "source_files": [
+    "frontend/src/lib/constants.tsx",
+    "frontend/src/scenes/project-homepage/today/Today.stories.tsx",
+    "frontend/src/scenes/project-homepage/today/TodayHomePage.tsx"
+  ],
+  "model": "initialized_portfolio",
+  "inventory_files": 3227,
+  "percent": 1.0,
+  "selected_count": 32,
+  "selected_test_files": [
+    "frontend/src/scenes/project-homepage/today/TodayHomePage.test.tsx",
+    "frontend/src/scenes/project-homepage/importProjectHomepage.test.ts",
+    "frontend/src/scenes/sceneSmoke.test.tsx",
+    "products/posthog_ai/frontend/scenes/TaskTracker/taskTrackerSceneLogic.test.ts",
+    "frontend/src/scenes/prefetchScene.test.ts",
+    "frontend/src/layout/today/todayShellLogic.test.ts",
+    "frontend/src/scenes/project-homepage/today/todayReportLogic.test.ts",
+    "products/product_analytics/frontend/insights/home/HomeTabDefault.test.tsx",
+    "frontend/src/scenes/project-homepage/today/todayLogic.test.ts",
+    "frontend/src/scenes/max/useMaxTool.test.tsx",
+    "products/today/frontend/analytics/TodayAnalyticsSidebarItems.test.tsx",
+    "frontend/src/scenes/max/maxLogic.test.ts",
+    "frontend/src/scenes/settings/settingsSearch.test.tsx",
+    "frontend/src/scenes/insights/insightLogic.test.ts",
+    "frontend/src/scenes/project-homepage/ai-first/AiFirstHomepage.test.tsx",
+    "frontend/src/scenes/feature-flags/featureFlagLogic.test.ts",
+    "frontend/src/scenes/max/maxThreadLogic.test.ts",
+    "frontend/src/scenes/analytics/AnalyticsProductHome.test.tsx",
+    "frontend/src/scenes/web-analytics/tiles/MarketingAnalyticsCrossSell.test.tsx",
+    "products/marketing_analytics/frontend/setup/SetupConversionFlag.test.tsx",
+    "products/product_analytics/frontend/insights/home/HomeTab.test.tsx",
+    "frontend/src/scenes/experiments/ExperimentWizard/experimentWizardLogic.test.tsx",
+    "packages/quill/packages/charts/src/charts/PieChart/PieChart.test.tsx",
+    "frontend/src/scenes/web-analytics/webAnalyticsLogic.test.ts",
+    "products/customer_analytics/frontend/scenes/CustomerAnalyticsAccountScene/customerAnalyticsAccountSceneLogic.test.ts",
+    "frontend/src/scenes/project-homepage/ai-first/aiFirstHomepageLogic.test.ts",
+    "frontend/src/scenes/dashboard/dashboardLogic.test.ts",
+    "frontend/src/layout/today/todayProductsLogic.test.ts",
+    "frontend/src/scenes/project-homepage/projectHomepageLogic.test.ts",
+    "frontend/src/scenes/notebooks/Notebook/markdownNotebookRegistry.test.tsx",
+    "products/customer_analytics/frontend/CustomerAnalyticsScene.test.tsx",
+    "frontend/src/lib/components/TaxonomicFilter/taxonomicFilterLogic.test.ts"
+  ],
+  "verified_failure_ranks": {
+    "frontend/src/scenes/project-homepage/today/TodayHomePage.test.tsx": 1
+  }
+}

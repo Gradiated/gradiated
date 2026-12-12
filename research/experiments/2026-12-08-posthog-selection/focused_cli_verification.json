@@ -1,0 +1,20 @@
+[
+  {
+    "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+    "seconds": 50.162312268977985,
+    "inventory": 3115,
+    "first_one_percent": 31,
+    "first_ten_percent": 311,
+    "ordered_match_one": 31,
+    "ordered_match_ten": 311
+  },
+  {
+    "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+    "seconds": 67.28191759099718,
+    "inventory": 3993,
+    "first_one_percent": 39,
+    "first_ten_percent": 399,
+    "ordered_match_one": 39,
+    "ordered_match_ten": 399
+  }
+]

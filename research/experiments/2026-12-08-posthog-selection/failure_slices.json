@@ -1,0 +1,1267 @@
+{
+  "september": {
+    "all": {
+      "changes": 80,
+      "gold": 107,
+      "results": {
+        "focused": {
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        },
+        "initialized": {
+          "caught": [
+            58,
+            72,
+            75
+          ],
+          "files": [
+            65,
+            90,
+            97
+          ]
+        }
+      }
+    },
+    "direct_import": {
+      "changes": 60,
+      "gold": 77,
+      "results": {
+        "focused": {
+          "caught": [
+            54,
+            59,
+            60
+          ],
+          "files": [
+            62,
+            73,
+            76
+          ]
+        },
+        "initialized": {
+          "caught": [
+            50,
+            59,
+            60
+          ],
+          "files": [
+            57,
+            73,
+            77
+          ]
+        }
+      }
+    },
+    "import_reachable": {
+      "changes": 75,
+      "gold": 100,
+      "results": {
+        "focused": {
+          "caught": [
+            61,
+            71,
+            74
+          ],
+          "files": [
+            69,
+            89,
+            96
+          ]
+        },
+        "initialized": {
+          "caught": [
+            58,
+            71,
+            74
+          ],
+          "files": [
+            65,
+            89,
+            96
+          ]
+        }
+      }
+    },
+    "module_executed": {
+      "changes": 48,
+      "gold": 68,
+      "results": {
+        "focused": {
+          "caught": [
+            36,
+            45,
+            47
+          ],
+          "files": [
+            39,
+            58,
+            64
+          ]
+        },
+        "initialized": {
+          "caught": [
+            33,
+            45,
+            47
+          ],
+          "files": [
+            35,
+            58,
+            64
+          ]
+        }
+      }
+    },
+    "neither_import_nor_runtime_evidence": {
+      "changes": 5,
+      "gold": 7,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            1,
+            2
+          ],
+          "files": [
+            0,
+            1,
+            2
+          ]
+        },
+        "initialized": {
+          "caught": [
+            0,
+            1,
+            1
+          ],
+          "files": [
+            0,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "no_failing_suite_in_passing_coverage_snapshot": {
+      "changes": 17,
+      "gold": 17,
+      "results": {
+        "focused": {
+          "caught": [
+            15,
+            16,
+            17
+          ],
+          "files": [
+            15,
+            16,
+            17
+          ]
+        },
+        "initialized": {
+          "caught": [
+            15,
+            16,
+            17
+          ],
+          "files": [
+            15,
+            16,
+            17
+          ]
+        }
+      }
+    },
+    "no_import_path_within_six": {
+      "changes": 5,
+      "gold": 7,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            1,
+            2
+          ],
+          "files": [
+            0,
+            1,
+            2
+          ]
+        },
+        "initialized": {
+          "caught": [
+            0,
+            1,
+            1
+          ],
+          "files": [
+            0,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "no_observed_execution_of_changed_module": {
+      "changes": 32,
+      "gold": 39,
+      "results": {
+        "focused": {
+          "caught": [
+            25,
+            27,
+            29
+          ],
+          "files": [
+            30,
+            32,
+            34
+          ]
+        },
+        "initialized": {
+          "caught": [
+            25,
+            27,
+            28
+          ],
+          "files": [
+            30,
+            32,
+            33
+          ]
+        }
+      }
+    },
+    "no_prior_failing_path": {
+      "changes": 59,
+      "gold": 76,
+      "results": {
+        "focused": {
+          "caught": [
+            42,
+            51,
+            55
+          ],
+          "files": [
+            45,
+            61,
+            68
+          ]
+        },
+        "initialized": {
+          "caught": [
+            39,
+            51,
+            54
+          ],
+          "files": [
+            42,
+            61,
+            66
+          ]
+        }
+      }
+    },
+    "one_source": {
+      "changes": 2,
+      "gold": 4,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            2,
+            2
+          ],
+          "files": [
+            0,
+            2,
+            4
+          ]
+        },
+        "initialized": {
+          "caught": [
+            1,
+            2,
+            2
+          ],
+          "files": [
+            1,
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "prior_failing_path": {
+      "changes": 21,
+      "gold": 31,
+      "results": {
+        "focused": {
+          "caught": [
+            19,
+            21,
+            21
+          ],
+          "files": [
+            24,
+            29,
+            30
+          ]
+        },
+        "initialized": {
+          "caught": [
+            19,
+            21,
+            21
+          ],
+          "files": [
+            23,
+            29,
+            31
+          ]
+        }
+      }
+    },
+    "six_or_more_sources": {
+      "changes": 60,
+      "gold": 77,
+      "results": {
+        "focused": {
+          "caught": [
+            52,
+            58,
+            59
+          ],
+          "files": [
+            58,
+            73,
+            74
+          ]
+        },
+        "initialized": {
+          "caught": [
+            47,
+            57,
+            59
+          ],
+          "files": [
+            53,
+            70,
+            74
+          ]
+        }
+      }
+    },
+    "transitive_only": {
+      "changes": 15,
+      "gold": 23,
+      "results": {
+        "focused": {
+          "caught": [
+            7,
+            12,
+            14
+          ],
+          "files": [
+            7,
+            16,
+            20
+          ]
+        },
+        "initialized": {
+          "caught": [
+            8,
+            12,
+            14
+          ],
+          "files": [
+            8,
+            16,
+            19
+          ]
+        }
+      }
+    },
+    "two_to_five_sources": {
+      "changes": 18,
+      "gold": 26,
+      "results": {
+        "focused": {
+          "caught": [
+            9,
+            12,
+            15
+          ],
+          "files": [
+            11,
+            15,
+            20
+          ]
+        },
+        "initialized": {
+          "caught": [
+            10,
+            13,
+            14
+          ],
+          "files": [
+            11,
+            17,
+            20
+          ]
+        }
+      }
+    },
+    "unreachable": {
+      "changes": 5,
+      "gold": 7,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            1,
+            2
+          ],
+          "files": [
+            0,
+            1,
+            2
+          ]
+        },
+        "initialized": {
+          "caught": [
+            0,
+            1,
+            1
+          ],
+          "files": [
+            0,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "november_december": {
+    "all": {
+      "changes": 66,
+      "gold": 88,
+      "results": {
+        "focused": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        },
+        "initialized": {
+          "caught": [
+            61,
+            64,
+            66
+          ],
+          "files": [
+            72,
+            78,
+            81
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            59,
+            64,
+            65
+          ],
+          "files": [
+            71,
+            78,
+            79
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            58,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        }
+      }
+    },
+    "direct_import": {
+      "changes": 42,
+      "gold": 57,
+      "results": {
+        "focused": {
+          "caught": [
+            42,
+            42,
+            42
+          ],
+          "files": [
+            53,
+            56,
+            57
+          ]
+        },
+        "initialized": {
+          "caught": [
+            42,
+            42,
+            42
+          ],
+          "files": [
+            53,
+            56,
+            57
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            42,
+            42,
+            42
+          ],
+          "files": [
+            54,
+            56,
+            56
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            40,
+            42,
+            42
+          ],
+          "files": [
+            52,
+            56,
+            57
+          ]
+        }
+      }
+    },
+    "import_reachable": {
+      "changes": 65,
+      "gold": 87,
+      "results": {
+        "focused": {
+          "caught": [
+            58,
+            65,
+            65
+          ],
+          "files": [
+            69,
+            79,
+            80
+          ]
+        },
+        "initialized": {
+          "caught": [
+            60,
+            63,
+            65
+          ],
+          "files": [
+            71,
+            77,
+            80
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            58,
+            63,
+            64
+          ],
+          "files": [
+            70,
+            77,
+            78
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            57,
+            63,
+            65
+          ],
+          "files": [
+            69,
+            77,
+            80
+          ]
+        }
+      }
+    },
+    "module_executed": {
+      "changes": 28,
+      "gold": 45,
+      "results": {
+        "focused": {
+          "caught": [
+            23,
+            28,
+            28
+          ],
+          "files": [
+            29,
+            37,
+            38
+          ]
+        },
+        "initialized": {
+          "caught": [
+            25,
+            26,
+            28
+          ],
+          "files": [
+            31,
+            35,
+            38
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            22,
+            26,
+            27
+          ],
+          "files": [
+            29,
+            35,
+            36
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            22,
+            26,
+            28
+          ],
+          "files": [
+            29,
+            35,
+            38
+          ]
+        }
+      }
+    },
+    "neither_import_nor_runtime_evidence": {
+      "changes": 1,
+      "gold": 1,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            0,
+            1
+          ],
+          "files": [
+            0,
+            0,
+            1
+          ]
+        },
+        "initialized": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "no_failing_suite_in_passing_coverage_snapshot": {
+      "changes": 15,
+      "gold": 15,
+      "results": {
+        "focused": {
+          "caught": [
+            14,
+            14,
+            15
+          ],
+          "files": [
+            14,
+            14,
+            15
+          ]
+        },
+        "initialized": {
+          "caught": [
+            15,
+            15,
+            15
+          ],
+          "files": [
+            15,
+            15,
+            15
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            15,
+            15,
+            15
+          ],
+          "files": [
+            15,
+            15,
+            15
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            14,
+            15,
+            15
+          ],
+          "files": [
+            14,
+            15,
+            15
+          ]
+        }
+      }
+    },
+    "no_import_path_within_six": {
+      "changes": 1,
+      "gold": 1,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            0,
+            1
+          ],
+          "files": [
+            0,
+            0,
+            1
+          ]
+        },
+        "initialized": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    "no_observed_execution_of_changed_module": {
+      "changes": 38,
+      "gold": 43,
+      "results": {
+        "focused": {
+          "caught": [
+            35,
+            37,
+            38
+          ],
+          "files": [
+            40,
+            42,
+            43
+          ]
+        },
+        "initialized": {
+          "caught": [
+            36,
+            38,
+            38
+          ],
+          "files": [
+            41,
+            43,
+            43
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            37,
+            38,
+            38
+          ],
+          "files": [
+            42,
+            43,
+            43
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            36,
+            38,
+            38
+          ],
+          "files": [
+            41,
+            43,
+            43
+          ]
+        }
+      }
+    },
+    "no_prior_failing_path": {
+      "changes": 50,
+      "gold": 63,
+      "results": {
+        "focused": {
+          "caught": [
+            45,
+            49,
+            50
+          ],
+          "files": [
+            54,
+            61,
+            63
+          ]
+        },
+        "initialized": {
+          "caught": [
+            47,
+            48,
+            50
+          ],
+          "files": [
+            56,
+            60,
+            63
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            46,
+            48,
+            49
+          ],
+          "files": [
+            56,
+            60,
+            61
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            46,
+            48,
+            50
+          ],
+          "files": [
+            56,
+            60,
+            63
+          ]
+        }
+      }
+    },
+    "one_source": {
+      "changes": 3,
+      "gold": 3,
+      "results": {
+        "focused": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        },
+        "initialized": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        }
+      }
+    },
+    "prior_failing_path": {
+      "changes": 16,
+      "gold": 25,
+      "results": {
+        "focused": {
+          "caught": [
+            13,
+            16,
+            16
+          ],
+          "files": [
+            15,
+            18,
+            18
+          ]
+        },
+        "initialized": {
+          "caught": [
+            14,
+            16,
+            16
+          ],
+          "files": [
+            16,
+            18,
+            18
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            13,
+            16,
+            16
+          ],
+          "files": [
+            15,
+            18,
+            18
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            12,
+            16,
+            16
+          ],
+          "files": [
+            14,
+            18,
+            18
+          ]
+        }
+      }
+    },
+    "six_or_more_sources": {
+      "changes": 52,
+      "gold": 71,
+      "results": {
+        "focused": {
+          "caught": [
+            47,
+            52,
+            52
+          ],
+          "files": [
+            58,
+            66,
+            67
+          ]
+        },
+        "initialized": {
+          "caught": [
+            48,
+            50,
+            52
+          ],
+          "files": [
+            59,
+            64,
+            67
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            46,
+            50,
+            51
+          ],
+          "files": [
+            58,
+            64,
+            65
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            45,
+            50,
+            52
+          ],
+          "files": [
+            57,
+            64,
+            67
+          ]
+        }
+      }
+    },
+    "transitive_only": {
+      "changes": 23,
+      "gold": 30,
+      "results": {
+        "focused": {
+          "caught": [
+            16,
+            23,
+            23
+          ],
+          "files": [
+            16,
+            23,
+            23
+          ]
+        },
+        "initialized": {
+          "caught": [
+            18,
+            21,
+            23
+          ],
+          "files": [
+            18,
+            21,
+            23
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            16,
+            21,
+            22
+          ],
+          "files": [
+            16,
+            21,
+            22
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            17,
+            21,
+            23
+          ],
+          "files": [
+            17,
+            21,
+            23
+          ]
+        }
+      }
+    },
+    "two_to_five_sources": {
+      "changes": 11,
+      "gold": 14,
+      "results": {
+        "focused": {
+          "caught": [
+            8,
+            10,
+            11
+          ],
+          "files": [
+            8,
+            10,
+            11
+          ]
+        },
+        "initialized": {
+          "caught": [
+            10,
+            11,
+            11
+          ],
+          "files": [
+            10,
+            11,
+            11
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            10,
+            11,
+            11
+          ],
+          "files": [
+            10,
+            11,
+            11
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            10,
+            11,
+            11
+          ],
+          "files": [
+            10,
+            11,
+            11
+          ]
+        }
+      }
+    },
+    "unreachable": {
+      "changes": 1,
+      "gold": 1,
+      "results": {
+        "focused": {
+          "caught": [
+            0,
+            0,
+            1
+          ],
+          "files": [
+            0,
+            0,
+            1
+          ]
+        },
+        "initialized": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        },
+        "astra_shard_coverage": {
+          "caught": [
+            1,
+            1,
+            1
+          ],
+          "files": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  },
+  "interpretation": "A PR belongs to a signal slice if any known failing file has that signal. Slices overlap. This is a retrospective breakdown conditional on confirmed regressions; it is unavailable before CI."
+}

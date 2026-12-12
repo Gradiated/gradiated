@@ -1,0 +1,126 @@
+{
+  "repository": "PostHog/posthog",
+  "workflow_id": 2111770,
+  "workflow_path": ".github/workflows/ci-frontend.yml",
+  "workflow_creation_date": "2020-08-05",
+  "endpoint_cutoff_utc": "2026-12-08T04:00:00Z",
+  "event": "pull_request",
+  "public_query_results": {
+    "all": {
+      "scope": "all",
+      "requests_this_invocation": 2493,
+      "stopped_on_rate_limit": false,
+      "budget": 3500,
+      "unique_runs": 187963,
+      "unique_head_shas": 157615,
+      "leaves": 409,
+      "first_returned": "2026-02-14T18:04:35Z",
+      "last_returned": "2026-09-08T00:31:13Z",
+      "months": {
+        "2026-02": 6424,
+        "2026-03": 17732,
+        "2026-04": 20781,
+        "2026-05": 16547,
+        "2026-06": 33035,
+        "2026-07": 43758,
+        "2026-08": 37283,
+        "2026-09": 12403
+      },
+      "conclusions": {
+        "success": 130889,
+        "cancelled": 41516,
+        "failure": 15375,
+        "startup_failure": 183
+      },
+      "reconciled_all_windows": false,
+      "unresolved_reported_counts": [
+        {
+          "start": "2025-09-20T16:30:00Z",
+          "end": "2025-09-21T14:59:59Z",
+          "reported": 3,
+          "returned": 0
+        },
+        {
+          "start": "2025-09-23T12:00:00Z",
+          "end": "2025-09-24T10:29:59Z",
+          "reported": 4,
+          "returned": 0
+        }
+      ],
+      "unprocessed_intervals": [
+        [
+          "2026-07-29T08:03:45Z",
+          "2026-07-31T23:59:59Z"
+        ],
+        [
+          "2026-08-26T16:07:30Z",
+          "2026-08-31T23:59:59Z"
+        ],
+        [
+          "2026-09-08T00:45:00Z",
+          "2026-12-08T04:00:00Z"
+        ]
+      ]
+    },
+    "failed": {
+      "scope": "failed",
+      "requests_this_invocation": 329,
+      "stopped_on_rate_limit": false,
+      "budget": 750,
+      "unique_runs": 20656,
+      "unique_head_shas": 19906,
+      "leaves": 107,
+      "first_returned": "2026-02-17T09:26:05Z",
+      "last_returned": "2026-12-08T03:31:32Z",
+      "months": {
+        "2026-02": 922,
+        "2026-03": 2136,
+        "2026-04": 2360,
+        "2026-05": 1765,
+        "2026-06": 2836,
+        "2026-07": 3142,
+        "2026-08": 2196,
+        "2026-09": 2653,
+        "2026-10": 820,
+        "2026-11": 1399,
+        "2026-12": 427
+      },
+      "conclusions": {
+        "failure": 20656
+      },
+      "reconciled_all_windows": false,
+      "unresolved_reported_counts": [
+        {
+          "start": "2025-09-23T12:00:00Z",
+          "end": "2025-09-24T10:29:59Z",
+          "reported": 1,
+          "returned": 0
+        }
+      ],
+      "unprocessed_intervals": []
+    }
+  },
+  "census_distinct_ids": 193244,
+  "failed_pr_run_ids": 20656,
+  "previous_five_archives": 43958,
+  "intersection_with_previous": 17482,
+  "union_including_previous": 219720,
+  "linked_by_exact_sha": {
+    "june_september": {
+      "confirmed_changes": 203,
+      "exact_head_with_workflow": 203,
+      "exact_head_with_failed_workflow": 203
+    },
+    "october": {
+      "confirmed_changes": 16,
+      "exact_head_with_workflow": 16,
+      "exact_head_with_failed_workflow": 16
+    },
+    "november_december": {
+      "confirmed_changes": 66,
+      "exact_head_with_workflow": 59,
+      "exact_head_with_failed_workflow": 59
+    }
+  },
+  "scope": "One frontend workflow. The census includes public PR run metadata across all returned conclusions. Its oldest returned rows are constrained by GitHub availability. Each returned record captures the reported attempt number. File outcomes require separate replay."
+}

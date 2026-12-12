@@ -1,0 +1,808 @@
+{
+  "coverage": {
+    "pre_september_training_changes": 123,
+    "outside_ci_command": 2,
+    "all_or_inconsistent_shards": 8,
+    "ambiguous_selective_or_no_ee": 39,
+    "unsupported_historical_policy": 14
+  },
+  "alignment": {
+    "eligible": 60,
+    "observed": 59,
+    "expected_under_uniform": 24.50323610339938,
+    "excess_95pp": [
+      52.03655173906486,
+      62.50225397713048
+    ],
+    "gate": true,
+    "branches": 58,
+    "files_matched": 68,
+    "known_files": 70
+  },
+  "per_run": [
+    {
+      "sha": "e39680de7da97ba833e2d64a54aca0f0dede7a27",
+      "run": 28671998624,
+      "branch": "posthog-code/real-time-alerts-5-mcp",
+      "inventory": 1112,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "15608bd08859576a48d57c4cac69b3c5c1de0eb4",
+      "run": 31789928067,
+      "branch": "tom/incremental-materialized-views",
+      "inventory": 1567,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2501595405232929
+    },
+    {
+      "sha": "0b4035a8ff291fddf910f85307b144b71d069c62",
+      "run": 27725635161,
+      "branch": "posthog-code/cohort-person-created-at",
+      "inventory": 898,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "31d0499b6256177e9c45992ffb5f003695d0aae4",
+      "run": 29206735523,
+      "branch": "rafa/toolbar-migration-10-link-drag-seam",
+      "inventory": 1195,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24937238493723846
+    },
+    {
+      "sha": "ff9fed8992f9e192c24be8eb26e0e29633939f6c",
+      "run": 28262956089,
+      "branch": "posthog-code/survey-results-dashboard-widget",
+      "inventory": 1052,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "48bf1d8e9b9704493f88ee3a6e4b710c76b16714",
+      "run": 30351627422,
+      "branch": "posthog-code/remove-quill-chart-style-refresh-flag",
+      "inventory": 1325,
+      "shards": 4,
+      "failed": [
+        3
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24981132075471701
+    },
+    {
+      "sha": "075de9291d35e53436082fd0259a33a67c689c76",
+      "run": 29248462116,
+      "branch": "posthog-code/trends-base-series-customizations",
+      "inventory": 1199,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24937447873227692
+    },
+    {
+      "sha": "69d15b2189631c8cc90b1aa77a7123ae8c20c1f3",
+      "run": 28861747966,
+      "branch": "feat/endpoints-ai-materialization-suggestion",
+      "inventory": 1115,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5004484304932735
+    },
+    {
+      "sha": "09fb9814152e60e78fc6dd27fb4c1c29dee80354",
+      "run": 28163444351,
+      "branch": "tasks-run-surface-composer",
+      "inventory": 1029,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.49951409135082603
+    },
+    {
+      "sha": "2bd98f64f21b49a90789cdd1723068eab521ca0c",
+      "run": 28681943899,
+      "branch": "posthog-code/date-1b-quarter-year",
+      "inventory": 1121,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2497769848349688
+    },
+    {
+      "sha": "6e85cb8ba89f2150682a829be5699e9f8dd2e4c6",
+      "run": 31282595893,
+      "branch": "feat/aio-self-driving-tab",
+      "inventory": 1469,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 2,
+      "matched": 1,
+      "chance": 0.4373723621511232
+    },
+    {
+      "sha": "e5384279622a4f79d937996f67cc2157101596f3",
+      "run": 28375433125,
+      "branch": "phai-tasktracker-assignee-filter",
+      "inventory": 1059,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5004721435316336
+    },
+    {
+      "sha": "204aff91c9d3c8b6387151ef8fa139b9e3637ac1",
+      "run": 31517869102,
+      "branch": "posthog-code/conversations-recent-tickets-widget",
+      "inventory": 1516,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25
+    },
+    {
+      "sha": "d285b338e1d4bda8674d5fce80b84ec124bfa97d",
+      "run": 28910905771,
+      "branch": "posthog-code/vision-action-targeting-backend",
+      "inventory": 1152,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 0,
+      "chance": 0.25
+    },
+    {
+      "sha": "0434918c5cb3513e16538802a92b950db904a236",
+      "run": 29206889125,
+      "branch": "rafa/toolbar-migration-12-cleanup-ratchets",
+      "inventory": 1195,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24937238493723846
+    },
+    {
+      "sha": "cbd675ba45cfbc2f5bc88f36aabafc11b6a46d05",
+      "run": 28430394256,
+      "branch": "06-29-feat_phai_add_model_and_effort_pickers_to_run_composer",
+      "inventory": 1063,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 2,
+      "matched": 2,
+      "chance": 0.7507055503292568
+    },
+    {
+      "sha": "f66f6e300039bab6a034229850622e49c06b5b0d",
+      "run": 31600272281,
+      "branch": "worktree-sql-editor-lazy-schema",
+      "inventory": 1527,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25016371971185336
+    },
+    {
+      "sha": "edc301b26be784129bc9ee32743248423423f5aa",
+      "run": 29532376454,
+      "branch": "posthog-code/hog-function-invocations-tab-default",
+      "inventory": 1238,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25040387722132473
+    },
+    {
+      "sha": "f067ef99356eafc3149bada61a94552c22bddaed",
+      "run": 27962575909,
+      "branch": "posthog-code/find-legend-form-field-name",
+      "inventory": 923,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5005417118093174
+    },
+    {
+      "sha": "bc4f3ceff5d0de0da18d9b834bcb9cce690f4a21",
+      "run": 28247697522,
+      "branch": "sam/fix-bar-tooltip-reorder",
+      "inventory": 1050,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 2,
+      "matched": 2,
+      "chance": 0.7502383222116301
+    },
+    {
+      "sha": "867e55fb2fe870783fb8266e370add89a610f6d9",
+      "run": 28286716459,
+      "branch": "sam/feat-quill-charts-tooltip-improvements",
+      "inventory": 1054,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "f77af5a05a4043bee2e2257415768c4e7a61ca21",
+      "run": 29912125363,
+      "branch": "feat/notebooks-collapsible-nodes",
+      "inventory": 1289,
+      "shards": 4,
+      "failed": [
+        3
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24980605120248256
+    },
+    {
+      "sha": "1a142728d3d73be9bc0d3c7a58f3223fe6d0cd6b",
+      "run": 28227907542,
+      "branch": "sam/insight-tooltip-improvements",
+      "inventory": 1046,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 3,
+      "matched": 3,
+      "chance": 0.8753588516746411
+    },
+    {
+      "sha": "91c07bba8b5128dccdd77a4e1a10b70f51bc40e5",
+      "run": 28431047997,
+      "branch": "06-29-feat_phai_center_task_composer_with_footer_repo_pickers",
+      "inventory": 1068,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "96e31cab4004674d5bd05c44663a963cb53159f2",
+      "run": 28386250580,
+      "branch": "06-29-feat_phai_center_task_composer_with_footer_repo_pickers",
+      "inventory": 1063,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5004703668861712
+    },
+    {
+      "sha": "556c46ad4ed271f43f0cf0a035685af2e389d826",
+      "run": 28384291652,
+      "branch": "phai-tasktracker-assignee-filter",
+      "inventory": 1063,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 2,
+      "matched": 2,
+      "chance": 0.7507055503292568
+    },
+    {
+      "sha": "51593c38cd7fde0649ccba7448cf5e1716ebdaae",
+      "run": 28009372503,
+      "branch": "posthog-code/member-picker-show-you-while-loading",
+      "inventory": 928,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "ea69a9bf1f17085e5ea93f56a1128e57fb4ebb58",
+      "run": 31100317873,
+      "branch": "tue/rv-max-vision-tools",
+      "inventory": 1443,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2494802494802495
+    },
+    {
+      "sha": "d7fa3c4f1ca805b6a51e378b227dcfa03a2c6422",
+      "run": 31006392642,
+      "branch": "fix/materialize-cadence-choice",
+      "inventory": 1425,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2505263157894737
+    },
+    {
+      "sha": "04dc15d1bc41ec4736254dfb380f203b0655366c",
+      "run": 28681666221,
+      "branch": "lricoy/web-analytics-path-cleaning-suggestions",
+      "inventory": 1126,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24955595026642985
+    },
+    {
+      "sha": "ca7b0f0d7eba96f7ba3279b9f12838f5399a4934",
+      "run": 29206737056,
+      "branch": "rafa/toolbar-migration-11-eager-audit",
+      "inventory": 1195,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24937238493723846
+    },
+    {
+      "sha": "d3b97962a894e36989380da5e5b8ab9738fd90ac",
+      "run": 28267941282,
+      "branch": "feat/onboarding-context-cloud-run",
+      "inventory": 1050,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "853fc2fdd22aa65c2ac0a2e48cf659907be1e4bc",
+      "run": 31527284414,
+      "branch": "replay-vision-alert-include-reasoning",
+      "inventory": 1510,
+      "shards": 4,
+      "failed": [
+        3
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24966887417218542
+    },
+    {
+      "sha": "d632f021aa902c7a9e98c231507877a4ef4889f9",
+      "run": 28140472104,
+      "branch": "fernandog/pos-33-make-a-poc-for-mmm",
+      "inventory": 1024,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "f656f8df5de27c46b42f27c1830865ed37e01825",
+      "run": 31053561566,
+      "branch": "eli/taxonomic-filter-error-state",
+      "inventory": 1442,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24965325936199723
+    },
+    {
+      "sha": "edb4d55e352be7edb04c51f7a512fb9efe3e2a67",
+      "run": 29576933183,
+      "branch": "feat/phai-permission-mode-selector",
+      "inventory": 1245,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2506024096385542
+    },
+    {
+      "sha": "a1fb2f349afc71a911d93daec6f68d24b3dfcfed",
+      "run": 29842625957,
+      "branch": "posthog-code/vision-action-split-flows",
+      "inventory": 1274,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.250392464678179
+    },
+    {
+      "sha": "9bc5758d775dba9425c33321f4834cf166894bce",
+      "run": 28198506130,
+      "branch": "posthog-code/fix-insight-legend-custom-names",
+      "inventory": 1046,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "5bbad063d8f2898a90e215c5c45bf99d8d30b764",
+      "run": 29838383661,
+      "branch": "fix/web-analytics-filter-loop",
+      "inventory": 1278,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2503912363067292
+    },
+    {
+      "sha": "e19f5529fcd300f0c8d2f475d6a3a57da9870c15",
+      "run": 28621557897,
+      "branch": "jordanm-posthog/heatmaps-replay-vision",
+      "inventory": 1104,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "33777f7c749d3622520c11544531d123c38dcbe6",
+      "run": 31483515443,
+      "branch": "posthog/flag-disable-dialog-primary-disable-only",
+      "inventory": 1494,
+      "shards": 4,
+      "failed": [
+        2,
+        4
+      ],
+      "known": 2,
+      "matched": 2,
+      "chance": 0.7501674480910918
+    },
+    {
+      "sha": "bf4cab799e825585f65b26425bcf665b67faf315",
+      "run": 28182188495,
+      "branch": "06-25-feat_logs_user-configurable_custom_facets_in_the_rail",
+      "inventory": 1038,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "fdbda4afbf43f7b98c8d42f18797503f02d23a2c",
+      "run": 29517025335,
+      "branch": "posthog-code/prioritize-insight-cache-warming",
+      "inventory": 1238,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25040387722132473
+    },
+    {
+      "sha": "a0c4d1e1b54c21fdf5382b3a041c436eb911b0c0",
+      "run": 31751579210,
+      "branch": "ruby/feedback-buttons",
+      "inventory": 1506,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.249667994687915
+    },
+    {
+      "sha": "1aced45dac78b0655a0ebf456bad31bf4a3545a0",
+      "run": 28901472331,
+      "branch": "fcgomes/grow-133-wizard-backend-metrics",
+      "inventory": 1150,
+      "shards": 4,
+      "failed": [
+        3
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24956521739130433
+    },
+    {
+      "sha": "62e6c343fcb51889caad6436d19353783583ea94",
+      "run": 28495757862,
+      "branch": "fix/cli-read-only-llm-gateway-scope",
+      "inventory": 923,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5005417118093174
+    },
+    {
+      "sha": "4821af69cb7176d0abb8761cac55fb326a055b1a",
+      "run": 28825869076,
+      "branch": "posthog-code/customer-analytics-notes-my-accounts-filter",
+      "inventory": 1142,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2504378283712785
+    },
+    {
+      "sha": "7fbdffa47958740491bccefeb30588e11315927d",
+      "run": 28679066251,
+      "branch": "posthog-code/scene-scoped-loader-error-toasts",
+      "inventory": 1122,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.250445632798574
+    },
+    {
+      "sha": "aa9ee35496941dd8d076a555ee6aa35cc0c3b54e",
+      "run": 29040428457,
+      "branch": "chore/upgrade-oxlint-1-72",
+      "inventory": 1180,
+      "shards": 4,
+      "failed": [
+        1,
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "ae5f4c7829a7b954dff35c6bace8163bebe4d659",
+      "run": 27778043656,
+      "branch": "ai-consent-not-showing",
+      "inventory": 902,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "052eccb5104d59d1e440fa80c5b86e60d6dc7f35",
+      "run": 28313582116,
+      "branch": "perf/debounce-sql-editor-decoration-update",
+      "inventory": 923,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.4994582881906826
+    },
+    {
+      "sha": "4173156b0d2705d4f4e12bcd0ed1d90066fc8abb",
+      "run": 28445092647,
+      "branch": "lricoy/wa-precompute-default-on",
+      "inventory": 961,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5005202913631634
+    },
+    {
+      "sha": "f930d540fdcb375c5c104354a4b5d0b691af1012",
+      "run": 31494981998,
+      "branch": "notebook-scene-widgets",
+      "inventory": 1496,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25
+    },
+    {
+      "sha": "1686546ae57c336dc952002ffeb61e5f63a928c1",
+      "run": 31707938476,
+      "branch": "posthog/chart-legend-click-to-isolate",
+      "inventory": 1543,
+      "shards": 4,
+      "failed": [
+        2,
+        3
+      ],
+      "known": 4,
+      "matched": 4,
+      "chance": 0.9379046608093405
+    },
+    {
+      "sha": "6dd7fb8280653209c4f3c7a73b6e8d5093ec52c7",
+      "run": 29919870475,
+      "branch": "tom/dwh-group-props",
+      "inventory": 1292,
+      "shards": 4,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.25
+    },
+    {
+      "sha": "c717fbc2d690b90730317d97494b94a2ba2ad2fd",
+      "run": 28375471966,
+      "branch": "notebook-push",
+      "inventory": 1058,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "28c8e00ab88f260fd700598d9f014146317a37bd",
+      "run": 28248436174,
+      "branch": "ben/agent-spec-schema-mcp",
+      "inventory": 1050,
+      "shards": 2,
+      "failed": [
+        2
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5
+    },
+    {
+      "sha": "581f4d70aabadc885c200473d8c8edaa29e9d818",
+      "run": 28397074522,
+      "branch": "posthog-code/funnel-compare-not-present-backdrop",
+      "inventory": 1057,
+      "shards": 2,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.5004730368968779
+    },
+    {
+      "sha": "33735071f9b15cf55c4477d2a436ee0d766a9d9c",
+      "run": 30258837941,
+      "branch": "posthog-code/workflows-server-side-search",
+      "inventory": 1322,
+      "shards": 4,
+      "failed": [
+        1
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.2503782148260212
+    },
+    {
+      "sha": "e2f12078ff623e9d60058cba05725f50a852be99",
+      "run": 28816028833,
+      "branch": "posthog-code/real-time-alerts-4-frontend",
+      "inventory": 1138,
+      "shards": 4,
+      "failed": [
+        4
+      ],
+      "known": 1,
+      "matched": 1,
+      "chance": 0.24956063268892792
+    }
+  ],
+  "limitations": "Failure evidence is coarsened to a shard. Only complete, informative failed EE matrices with a literal historical shard count were admitted. A match does not establish that the specific assertion failed in CI."
+}

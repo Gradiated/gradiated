@@ -1,0 +1,27 @@
+{
+  "registered": 3,
+  "eligible": 3,
+  "details": {
+    "7376e959ed28b95ad65cb649f34911d4c396e0fd": {
+      "pr": 137636,
+      "branch": "chris/mobile-oauth-prompt-login",
+      "head_currently_listed": false,
+      "listed_commits": 4,
+      "issues": []
+    },
+    "9465cfa1fa9227421e62b7a38c1a5daf08e36d8d": {
+      "pr": 137631,
+      "branch": "chris/mobile-multi-account",
+      "head_currently_listed": false,
+      "listed_commits": 10,
+      "issues": []
+    },
+    "eb2c8deb21900e30e0b351fd517a321a385cae8b": {
+      "pr": 149610,
+      "branch": "rafa/multi-account-login",
+      "head_currently_listed": false,
+      "listed_commits": 4,
+      "issues": []
+    }
+  }
+}

@@ -1,0 +1,219 @@
+{
+  "astra-nov": {
+    "completed": 66,
+    "target": 66,
+    "inventory_files": 233877,
+    "duration_scope": "serialized observed request durations for sharded harness, elapsed harness time for path/two-pass",
+    "token_scope": "successful responses with reported usage",
+    "seconds": {
+      "observations": 66,
+      "median": 36.82702577440068,
+      "p95": 60.67933022696525,
+      "total": 2713.5099774915725
+    },
+    "api_responses": {
+      "observations": 66,
+      "median": 1.0,
+      "p95": 2.0,
+      "total": 86.0
+    },
+    "prompt_tokens": {
+      "observations": 66,
+      "median": 43013.5,
+      "p95": 87241.75,
+      "total": 3505798.0
+    },
+    "completion_tokens": {
+      "observations": 66,
+      "median": 1529.0,
+      "p95": 2768.75,
+      "total": 110890.0
+    },
+    "total_tokens": {
+      "observations": 66,
+      "median": 44552.0,
+      "p95": 89383.75,
+      "total": 3616688.0
+    },
+    "cached_prompt_tokens": {
+      "observations": 66,
+      "median": 0.0,
+      "p95": 44160.0,
+      "total": 996864.0
+    }
+  },
+  "astra-code-nov": {
+    "completed": 66,
+    "target": 66,
+    "inventory_files": 233877,
+    "duration_scope": "serialized observed request durations for sharded harness, elapsed harness time for path/two-pass",
+    "token_scope": "successful responses with reported usage",
+    "seconds": {
+      "observations": 66,
+      "median": 53.69271339382976,
+      "p95": 76.20427602808923,
+      "total": 3620.666811246425
+    },
+    "api_responses": {
+      "observations": 66,
+      "median": 2.0,
+      "p95": 3.0,
+      "total": 152.0
+    },
+    "prompt_tokens": {
+      "observations": 66,
+      "median": 59475.5,
+      "p95": 103524.75,
+      "total": 4545595.0
+    },
+    "completion_tokens": {
+      "observations": 66,
+      "median": 1881.5,
+      "p95": 2979.5,
+      "total": 135461.0
+    },
+    "total_tokens": {
+      "observations": 66,
+      "median": 61584.5,
+      "p95": 106056.25,
+      "total": 4681056.0
+    },
+    "cached_prompt_tokens": {
+      "observations": 66,
+      "median": 0.0,
+      "p95": 44160.0,
+      "total": 996864.0
+    }
+  },
+  "astra-shard-retro": {
+    "completed": 66,
+    "target": 66,
+    "inventory_files": 233877,
+    "duration_scope": "serialized observed request durations for sharded harness, elapsed harness time for path/two-pass",
+    "token_scope": "successful responses with reported usage",
+    "seconds": {
+      "observations": 66,
+      "median": 582.0334940557368,
+      "p95": 1022.3034519676585,
+      "total": 40227.65101268329
+    },
+    "api_responses": {
+      "observations": 66,
+      "median": 27.0,
+      "p95": 31.0,
+      "total": 1830.0
+    },
+    "prompt_tokens": {
+      "observations": 66,
+      "median": 474867.5,
+      "p95": 556950.5,
+      "total": 31728087.0
+    },
+    "completion_tokens": {
+      "observations": 66,
+      "median": 10072.5,
+      "p95": 13857.0,
+      "total": 658884.0
+    },
+    "total_tokens": {
+      "observations": 66,
+      "median": 483176.0,
+      "p95": 566600.25,
+      "total": 32386971.0
+    },
+    "cached_prompt_tokens": {
+      "observations": 66,
+      "median": 36800.0,
+      "p95": 85536.0,
+      "total": 2060288.0
+    }
+  },
+  "replay-only": {
+    "changes": 66,
+    "test_file_pairs": 233877,
+    "scope": "B300, query windows tokenized, model loaded, full test-document vectors on GPU. Includes query forward passes, all-file comparisons and synchronous readback.",
+    "seconds": {
+      "observations": 66,
+      "median": 0.0850265474873595,
+      "p95": 0.5015673992602387,
+      "total": 11.594275374896824
+    },
+    "query_windows": {
+      "observations": 66,
+      "median": 30.5,
+      "p95": 180.25,
+      "total": 4044.0
+    }
+  },
+  "initialized": {
+    "changes": 66,
+    "test_file_pairs": 233877,
+    "scope": "B300, query windows tokenized, model loaded, full test-document vectors on GPU. Includes query forward passes, all-file comparisons and synchronous readback.",
+    "seconds": {
+      "observations": 66,
+      "median": 0.15565034249448217,
+      "p95": 0.8377287862240337,
+      "total": 20.64428254670929
+    },
+    "query_windows": {
+      "observations": 66,
+      "median": 30.5,
+      "p95": 180.25,
+      "total": 4044.0
+    }
+  },
+  "failure-focused": {
+    "changes": 66,
+    "test_file_pairs": 233877,
+    "scope": "B300, query windows tokenized, model loaded, full test-document vectors on GPU. Includes query forward passes, all-file comparisons and synchronous readback.",
+    "seconds": {
+      "observations": 66,
+      "median": 0.08410331100458279,
+      "p95": 0.48786883472348563,
+      "total": 11.308722326124553
+    },
+    "query_windows": {
+      "observations": 66,
+      "median": 30.5,
+      "p95": 180.25,
+      "total": 4044.0
+    }
+  },
+  "large-warm": {
+    "changes": 66,
+    "test_file_pairs": 233877,
+    "scope": "B300, query windows tokenized, model loaded, full test-document vectors on GPU. Includes query forward passes, all-file comparisons and synchronous readback.",
+    "seconds": {
+      "observations": 66,
+      "median": 0.08439025800907984,
+      "p95": 0.49833856022451073,
+      "total": 11.526353032910265
+    },
+    "query_windows": {
+      "observations": 66,
+      "median": 30.5,
+      "p95": 180.25,
+      "total": 4044.0
+    }
+  },
+  "standalone_complete_GTE": {
+    "file_pairs": 233877,
+    "window_pairs": 1469006,
+    "input_tokens": 929306725,
+    "cross_encoder_seconds_p50_p95": [
+      33.36742361399229,
+      46.95813981350511
+    ],
+    "parallel_worker_seconds": 2309.1091147079132
+  },
+  "pointwise_Qwen_tuned": [
+    19.0652441464772,
+    22.369637379728374
+  ],
+  "full_CLI": [
+    92.56369159300812,
+    121.88866659300402,
+    323.6801663222257,
+    338.53617169102654
+  ]
+}

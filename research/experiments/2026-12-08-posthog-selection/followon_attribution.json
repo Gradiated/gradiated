@@ -1,0 +1,282 @@
+{
+  "frontend_repair_full": {
+    "paired_changes": 2,
+    "prs": 2,
+    "metrics": {
+      "import_diffusion": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "import_and_coverage": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "ref-module-astra": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "portfolio-failure-focused": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "native_then_import": {
+        "changes": 1,
+        "caught": [
+          1,
+          1,
+          1
+        ],
+        "files": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "native_missing": [
+      "0fb054c146660321b1b1f5dd146b138d7d0f0a15"
+    ],
+    "uniform_expected_changes": [
+      0.029278229389767454,
+      0.1467133600317399,
+      0.289513815212307
+    ],
+    "native": {
+      "available": 1,
+      "prs": 1,
+      "caught": 1,
+      "found": 1,
+      "gold": 1,
+      "selected": 2006,
+      "inventory": 2495,
+      "matched_model_caught": [
+        1,
+        1,
+        1
+      ],
+      "changes_selecting_zero": 0
+    }
+  },
+  "frontend_repair_targeted": {
+    "paired_changes": 2,
+    "prs": 2,
+    "metrics": {
+      "import_diffusion": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "import_and_coverage": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "ref-module-astra": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "portfolio-failure-focused": {
+        "changes": 2,
+        "caught": [
+          2,
+          2,
+          2
+        ],
+        "files": [
+          3,
+          3,
+          3
+        ]
+      },
+      "native_then_import": {
+        "changes": 1,
+        "caught": [
+          1,
+          1,
+          1
+        ],
+        "files": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    "native_missing": [
+      "0fb054c146660321b1b1f5dd146b138d7d0f0a15"
+    ],
+    "uniform_expected_changes": [
+      0.029278229389767454,
+      0.1467133600317399,
+      0.289513815212307
+    ],
+    "native": {
+      "available": 1,
+      "prs": 1,
+      "caught": 1,
+      "found": 1,
+      "gold": 1,
+      "selected": 2006,
+      "inventory": 2495,
+      "matched_model_caught": [
+        1,
+        1,
+        1
+      ],
+      "changes_selecting_zero": 0
+    }
+  },
+  "repair_followon": {
+    "paired_changes": 1,
+    "prs": 1,
+    "metrics": {
+      "import_diffusion": {
+        "changes": 1,
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "import_and_coverage": {
+        "changes": 1,
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "ref-module-astra": {
+        "changes": 1,
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "portfolio-failure-focused": {
+        "changes": 1,
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      },
+      "native_then_import": {
+        "changes": 1,
+        "caught": [
+          0,
+          0,
+          0
+        ],
+        "files": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    "native_missing": [],
+    "uniform_expected_changes": [
+      0.009930121368150056,
+      0.049650606840750275,
+      0.099668995954395
+    ],
+    "native": {
+      "available": 1,
+      "prs": 1,
+      "caught": 1,
+      "found": 1,
+      "gold": 1,
+      "selected": 2170,
+      "inventory": 2719,
+      "matched_model_caught": [
+        0,
+        0,
+        0
+      ],
+      "changes_selecting_zero": 0
+    }
+  }
+}

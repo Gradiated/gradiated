@@ -1,0 +1,88 @@
+{
+  "preopening": {
+    "locked_at": "2026-12-08T05:40:13.188110+00:00",
+    "panel": "followon",
+    "frame_sha256": "758639c60c7d341b17fed94a73287c48ea39f3aa62f82a326f9847d43fd4cd94",
+    "registered": 105,
+    "inputs": 98,
+    "predictions": {
+      "portfolio-failure-focused": 96,
+      "portfolio-initialized": 96,
+      "trace-challenger": 96,
+      "astra-code": 77,
+      "astra-shard": 10,
+      "ref-module-astra": 77,
+      "astra-shard-module": 10,
+      "mix-coverage-cpu": 98,
+      "dependency_tree": 98,
+      "ref-module-structural": 98
+    },
+    "stress": {
+      "portfolio-focused": 40,
+      "portfolio-replay": 40,
+      "coverage-astra": 13,
+      "dependency_tree-control": 40,
+      "structural-control": 40
+    },
+    "predictions_sha256": "9d9e09752f13fce0cdb61972612dded3dc0d617385d311748c68ff152703f3c8"
+  },
+  "verified_archive": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/followon-preopening/80f5be2ff356eb22.tar.gz",
+    "sha256": "80f5be2ff356eb2215e428afdbb1f1622c1aab8bf328fff1b1b1f606ce3dce87",
+    "verified_bytes": 50090,
+    "files": 3
+  },
+  "eligible_coverage": {
+    "frontend_repair_full": {
+      "eligible": 2,
+      "paired": 2,
+      "paired_both_preopening": 1,
+      "eligible_preopening_by_method": {
+        "astra-code": 2,
+        "astra-shard": 1,
+        "astra-shard-module": 1,
+        "dependency_tree": 2,
+        "mix-coverage-cpu": 2,
+        "portfolio-failure-focused": 2,
+        "portfolio-initialized": 2,
+        "ref-module-astra": 2,
+        "ref-module-structural": 2,
+        "trace-challenger": 2
+      }
+    },
+    "frontend_repair_targeted": {
+      "eligible": 2,
+      "paired": 2,
+      "paired_both_preopening": 1,
+      "eligible_preopening_by_method": {
+        "astra-code": 2,
+        "astra-shard": 1,
+        "astra-shard-module": 1,
+        "dependency_tree": 2,
+        "mix-coverage-cpu": 2,
+        "portfolio-failure-focused": 2,
+        "portfolio-initialized": 2,
+        "ref-module-astra": 2,
+        "ref-module-structural": 2,
+        "trace-challenger": 2
+      }
+    },
+    "repair_followon": {
+      "eligible": 1,
+      "paired": 1,
+      "paired_both_preopening": 0,
+      "eligible_preopening_by_method": {
+        "astra-code": 1,
+        "astra-shard": 0,
+        "astra-shard-module": 0,
+        "dependency_tree": 1,
+        "mix-coverage-cpu": 1,
+        "portfolio-failure-focused": 1,
+        "portfolio-initialized": 1,
+        "ref-module-astra": 1,
+        "ref-module-structural": 1,
+        "trace-challenger": 1
+      }
+    }
+  }
+}

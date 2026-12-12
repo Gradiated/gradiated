@@ -1,0 +1,1048 @@
+{
+  "shard_alignment": {
+    "eligible": 60,
+    "observed": 59,
+    "expected_under_uniform": 24.50323610339938,
+    "excess_95pp": [
+      52.03655173906486,
+      62.50225397713048
+    ],
+    "gate": true,
+    "branches": 58,
+    "files_matched": 68,
+    "known_files": 70
+  },
+  "weak_frame": {
+    "counts": {
+      "candidate_heads": 371,
+      "valid_inventory_and_diff": 70,
+      "independently_counted_and_verified_rule": 57,
+      "enumerated": 3,
+      "distinct_admitted_prs": 60
+    },
+    "static_rule_validation": {
+      "3bfee0540fd5f078cd3500fd80c466e39f6ae3cf80d2e7e3773c76dc0390c0f0": {
+        "exact": 20
+      },
+      "5bdc79a79e606e8e11a6dab54c1e0fe62f0eca7988a25e528778bc5627e4cd7d": {
+        "exact": 25
+      },
+      "a3913d534039502abbf846a8ad01754501d5089e2b1dd9453f2af0e64e386a2b": {
+        "exact": 31
+      },
+      "73a132e5fb3ae6d67bffc34ab88dee98ab9a272e8e809c6f02845e97749e1ff1": {
+        "exact": 33
+      },
+      "a9f428a19e226605bec7cdbba588e19f8281ca53531535dbf949846ad2adc75b": {
+        "exact": 12
+      },
+      "f2c048fa7a0abe9024fec7bebda80ad8a18bea47102b69fdd0d3332b9d96d619": {
+        "exact": 1
+      },
+      "d12a9e3e7a35a1ccf14645e17e5c869f41ae9041cca6edf82ec6164bdff11082": {
+        "exact": 1
+      }
+    }
+  },
+  "archived_frame": {
+    "searched_days": 61,
+    "failed_workflows": 4125,
+    "identity_screened_runs": 4011,
+    "unambiguous_shard_runs": 577,
+    "distinct_candidate_branches": 353,
+    "registered_extra_prs": 128
+  },
+  "horizons": {
+    "through_august": {
+      "shard": {
+        "choices": {
+          "joint": [
+            0.25,
+            0.0625
+          ],
+          "no_extra": [
+            0.0,
+            0.0625
+          ],
+          "standalone": [
+            0.0,
+            1.0
+          ]
+        },
+        "weak_changes": 60,
+        "training_changes": 123,
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                90,
+                97
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                91,
+                97
+              ]
+            },
+            "standalone": {
+              "caught": [
+                54,
+                68,
+                72
+              ],
+              "files": [
+                61,
+                82,
+                92
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                54,
+                68,
+                72
+              ],
+              "files": [
+                61,
+                82,
+                92
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                61,
+                72,
+                76
+              ],
+              "files": [
+                69,
+                90,
+                98
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                14,
+                16,
+                16
+              ],
+              "files": [
+                15,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                14,
+                16,
+                16
+              ],
+              "files": [
+                15,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          }
+        }
+      },
+      "router": {
+        "regularization": 0.0,
+        "rule": {
+          "feature": 12,
+          "threshold": 0.9128787878787878,
+          "left": 1,
+          "right": 2,
+          "constant": 1
+        },
+        "results": {
+          "dev": {
+            "changes": 80,
+            "chosen": {
+              "caught": [
+                58,
+                72,
+                75
+              ],
+              "files": [
+                65,
+                91,
+                97
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 0,
+                "portfolio-initialized": 68,
+                "portfolio-replay-only": 12,
+                "mix-coverage-cpu": 0
+              }
+            },
+            "constant": {
+              "caught": [
+                58,
+                72,
+                75
+              ],
+              "files": [
+                65,
+                90,
+                97
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 0,
+                "portfolio-initialized": 80,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            }
+          },
+          "retro": {
+            "changes": 16,
+            "chosen": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 0,
+                "portfolio-initialized": 14,
+                "portfolio-replay-only": 2,
+                "mix-coverage-cpu": 0
+              }
+            },
+            "constant": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 0,
+                "portfolio-initialized": 16,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            }
+          }
+        }
+      },
+      "archived_shard": {
+        "weak_changes": 158,
+        "training_changes": 123,
+        "choices": {
+          "joint": [
+            0.0,
+            0.0625
+          ],
+          "no_extra": [
+            0.0,
+            0.0625
+          ],
+          "standalone": [
+            1.0,
+            1.0
+          ]
+        },
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                91,
+                97
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                62,
+                72,
+                75
+              ],
+              "files": [
+                70,
+                91,
+                97
+              ]
+            },
+            "standalone": {
+              "caught": [
+                55,
+                68,
+                74
+              ],
+              "files": [
+                60,
+                82,
+                94
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                54,
+                68,
+                72
+              ],
+              "files": [
+                61,
+                82,
+                92
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                61,
+                72,
+                76
+              ],
+              "files": [
+                69,
+                90,
+                98
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                15,
+                16,
+                16
+              ],
+              "files": [
+                16,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                14,
+                16,
+                16
+              ],
+              "files": [
+                15,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          }
+        }
+      },
+      "shard-warm": {
+        "train": {
+          "caught": [
+            101,
+            120,
+            120
+          ],
+          "files": [
+            120,
+            149,
+            151
+          ]
+        },
+        "dev": {
+          "caught": [
+            61,
+            73,
+            75
+          ],
+          "files": [
+            69,
+            92,
+            96
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
+      },
+      "archive-shard-warm": {
+        "train": {
+          "caught": [
+            102,
+            117,
+            118
+          ],
+          "files": [
+            117,
+            148,
+            150
+          ]
+        },
+        "dev": {
+          "caught": [
+            58,
+            72,
+            75
+          ],
+          "files": [
+            65,
+            91,
+            98
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
+      },
+      "failure-focused": {
+        "train": {
+          "caught": [
+            98,
+            120,
+            120
+          ],
+          "files": [
+            117,
+            148,
+            151
+          ]
+        },
+        "dev": {
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        },
+        "retro": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        }
+      }
+    },
+    "through_september": {
+      "shard": {
+        "choices": {
+          "joint": [
+            0.0,
+            0.0
+          ],
+          "no_extra": [
+            0.0,
+            0.0
+          ],
+          "standalone": [
+            0.25,
+            1.0
+          ]
+        },
+        "weak_changes": 60,
+        "training_changes": 203,
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "standalone": {
+              "caught": [
+                57,
+                64,
+                65
+              ],
+              "files": [
+                68,
+                77,
+                79
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                58,
+                64,
+                65
+              ],
+              "files": [
+                69,
+                77,
+                79
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            }
+          }
+        }
+      },
+      "router": {
+        "regularization": 1000.0,
+        "rule": {
+          "constant": 0
+        },
+        "results": {
+          "dev": {
+            "changes": 16,
+            "chosen": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 16,
+                "portfolio-initialized": 0,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            },
+            "constant": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 16,
+                "portfolio-initialized": 0,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            }
+          },
+          "retro": {
+            "changes": 66,
+            "chosen": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 66,
+                "portfolio-initialized": 0,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            },
+            "constant": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ],
+              "routed_to": {
+                "portfolio-failure-focused": 66,
+                "portfolio-initialized": 0,
+                "portfolio-replay-only": 0,
+                "mix-coverage-cpu": 0
+              }
+            }
+          }
+        }
+      },
+      "archived_shard": {
+        "weak_changes": 158,
+        "training_changes": 203,
+        "choices": {
+          "joint": [
+            0.0,
+            0.0
+          ],
+          "no_extra": [
+            0.0,
+            0.0
+          ],
+          "standalone": [
+            1.0,
+            1.0
+          ]
+        },
+        "results": {
+          "dev": {
+            "joint": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                16,
+                16,
+                16
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            }
+          },
+          "retro": {
+            "joint": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "no_extra": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            },
+            "standalone": {
+              "caught": [
+                56,
+                65,
+                65
+              ],
+              "files": [
+                67,
+                78,
+                79
+              ]
+            },
+            "standalone_control": {
+              "caught": [
+                58,
+                64,
+                65
+              ],
+              "files": [
+                69,
+                77,
+                79
+              ]
+            },
+            "original_portfolio": {
+              "caught": [
+                58,
+                65,
+                66
+              ],
+              "files": [
+                69,
+                79,
+                81
+              ]
+            }
+          }
+        }
+      },
+      "shard-warm": {
+        "train": {
+          "caught": [
+            163,
+            191,
+            196
+          ],
+          "files": [
+            189,
+            239,
+            248
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            59,
+            65,
+            66
+          ],
+          "files": [
+            71,
+            79,
+            81
+          ]
+        }
+      },
+      "archive-shard-warm": {
+        "train": {
+          "caught": [
+            159,
+            189,
+            195
+          ],
+          "files": [
+            184,
+            235,
+            247
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            70,
+            79,
+            81
+          ]
+        }
+      },
+      "failure-focused": {
+        "train": {
+          "caught": [
+            164,
+            191,
+            197
+          ],
+          "files": [
+            190,
+            240,
+            249
+          ]
+        },
+        "dev": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "retro": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        }
+      }
+    }
+  },
+  "archived_reconstruction": {
+    "submitted": 102,
+    "enumerated": 98,
+    "omitted": {
+      "source_width_outside_range": 4
+    }
+  }
+}

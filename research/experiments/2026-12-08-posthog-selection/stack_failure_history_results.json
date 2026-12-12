@@ -1,0 +1,199 @@
+{
+  "generated": "2026-12-08T06:47:21.720986+00:00",
+  "jobs": [
+    {
+      "run": 47975632635,
+      "attempt": 1,
+      "job": 147172289475,
+      "sha": "4e10a42f17ba2a0aecf264e8fc6cafabfd6219b6",
+      "pr": 137631,
+      "created": "2026-12-08T03:02:33Z",
+      "completed": "2026-12-08T03:08:44Z",
+      "head_branch": "chris/mobile-multi-account",
+      "base_branch": "rafa/multi-account-login",
+      "log_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "annotated_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "log_sha256": "c33c91761d58249db1ca4c4ebefff7abdaab65326d2b85f5fbd40683e59a48d8"
+    },
+    {
+      "run": 47976297320,
+      "attempt": 1,
+      "job": 147174469714,
+      "sha": "7376e959ed28b95ad65cb649f34911d4c396e0fd",
+      "pr": 137636,
+      "created": "2026-12-08T03:07:24Z",
+      "completed": "2026-12-08T03:12:58Z",
+      "head_branch": "chris/mobile-oauth-prompt-login",
+      "base_branch": "chris/mobile-multi-account",
+      "log_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "annotated_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "log_sha256": "3b8832d072d55fd1fe645ab6296c3379360c98de6c61a1e804d50c62c6862998"
+    },
+    {
+      "run": 47983953094,
+      "attempt": 1,
+      "job": 147199783430,
+      "sha": "eb2c8deb21900e30e0b351fd517a321a385cae8b",
+      "pr": 149610,
+      "created": "2026-12-08T04:06:24Z",
+      "completed": "2026-12-08T04:14:06Z",
+      "head_branch": "rafa/multi-account-login",
+      "base_branch": "rafa/multi-account-sessions",
+      "log_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "annotated_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "log_sha256": "d7c51a8b681184ae965f3a5c5b7be639b98283b310b238e272456be7d6a275ef"
+    },
+    {
+      "run": 47986147068,
+      "attempt": 1,
+      "job": 147207063931,
+      "sha": "9465cfa1fa9227421e62b7a38c1a5daf08e36d8d",
+      "pr": 137631,
+      "created": "2026-12-08T04:23:13Z",
+      "completed": "2026-12-08T04:29:28Z",
+      "head_branch": "chris/mobile-multi-account",
+      "base_branch": "rafa/multi-account-login",
+      "log_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "annotated_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "log_sha256": "4bc706f73b5af126cb74f684a7e6d3fe4e96ab74fd5bf4419379641af9c38986"
+    },
+    {
+      "run": 47986300440,
+      "attempt": 1,
+      "job": 147207556684,
+      "sha": "d0ae665282de1e9aa1d6c759fa77da50f83e1c24",
+      "pr": 137636,
+      "created": "2026-12-08T04:24:23Z",
+      "completed": "2026-12-08T04:31:00Z",
+      "head_branch": "chris/mobile-oauth-prompt-login",
+      "base_branch": "chris/mobile-multi-account",
+      "log_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "annotated_names": [
+        "src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "log_sha256": "88cc0d3e240ea82db43043df91580adf645cedfd67afc9eb7dc18822f2df90d2"
+    }
+  ],
+  "changes": [
+    {
+      "sha": "7376e959ed28b95ad65cb649f34911d4c396e0fd",
+      "pr": 137636,
+      "as_of": "2026-12-08T03:07:24Z",
+      "prior_jobs": [],
+      "prior_paths": [],
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "frozen_files": [
+        0,
+        0,
+        0
+      ],
+      "history_assisted_files": [
+        0,
+        0,
+        0
+      ],
+      "astra_files": [
+        0,
+        0,
+        1
+      ],
+      "astra_history_files": [
+        0,
+        0,
+        1
+      ]
+    },
+    {
+      "sha": "9465cfa1fa9227421e62b7a38c1a5daf08e36d8d",
+      "pr": 137631,
+      "as_of": "2026-12-08T04:23:13Z",
+      "prior_jobs": [
+        147199783430,
+        147174469714,
+        147172289475
+      ],
+      "prior_paths": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "frozen_files": [
+        0,
+        0,
+        0
+      ],
+      "history_assisted_files": [
+        1,
+        1,
+        1
+      ],
+      "astra_files": [
+        0,
+        0,
+        0
+      ],
+      "astra_history_files": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "sha": "eb2c8deb21900e30e0b351fd517a321a385cae8b",
+      "pr": 149610,
+      "as_of": "2026-12-08T04:06:24Z",
+      "prior_jobs": [
+        147174469714,
+        147172289475
+      ],
+      "prior_paths": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "frozen_files": [
+        0,
+        0,
+        0
+      ],
+      "history_assisted_files": [
+        1,
+        1,
+        1
+      ],
+      "astra_files": [
+        0,
+        0,
+        0
+      ],
+      "astra_history_files": [
+        1,
+        1,
+        1
+      ]
+    }
+  ],
+  "design": "After-opening diagnostic on one connected stack. Only earlier completed failed Jest jobs with contemporaneous branch links contributed explicit test names. Absence of earlier jobs in this five-run frame does not establish that no other history existed."
+}

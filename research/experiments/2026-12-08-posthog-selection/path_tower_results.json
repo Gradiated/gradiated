@@ -1,0 +1,675 @@
+{
+  "temporal": {
+    "lexical_alone": {
+      "choice": [
+        "cpu",
+        "lexical",
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          66,
+          78,
+          83
+        ],
+        "files": [
+          77,
+          99,
+          105
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          40,
+          53,
+          55
+        ],
+        "files": [
+          45,
+          64,
+          68
+        ]
+      }
+    },
+    "pretrained_alone": {
+      "choice": [
+        "cpu",
+        0,
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          59,
+          79,
+          81
+        ],
+        "files": [
+          66,
+          96,
+          101
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          23,
+          34,
+          47
+        ],
+        "files": [
+          25,
+          41,
+          56
+        ]
+      }
+    },
+    "tuned_alone": {
+      "choice": [
+        "cpu",
+        8,
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          74,
+          86,
+          94
+        ],
+        "files": [
+          84,
+          106,
+          116
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          23,
+          33,
+          48
+        ],
+        "files": [
+          26,
+          41,
+          59
+        ]
+      }
+    },
+    "cpu": {
+      "choice": [
+        "cpu",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          101,
+          116,
+          119
+        ],
+        "files": [
+          119,
+          145,
+          150
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          60,
+          70,
+          75
+        ],
+        "files": [
+          68,
+          86,
+          95
+        ]
+      }
+    },
+    "cpu_plus_lexical": {
+      "choice": [
+        "cpu",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          100,
+          116,
+          120
+        ],
+        "files": [
+          118,
+          145,
+          151
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          60,
+          70,
+          75
+        ],
+        "files": [
+          68,
+          86,
+          95
+        ]
+      }
+    },
+    "cpu_plus_tower": {
+      "choice": [
+        "cpu",
+        8,
+        0.5
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          100,
+          114,
+          119
+        ],
+        "files": [
+          116,
+          142,
+          149
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          51,
+          70,
+          71
+        ],
+        "files": [
+          58,
+          86,
+          89
+        ]
+      }
+    },
+    "portfolio": {
+      "choice": [
+        "portfolio",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          98,
+          120,
+          120
+        ],
+        "files": [
+          117,
+          148,
+          151
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ]
+      }
+    },
+    "portfolio_plus_lexical": {
+      "choice": [
+        "portfolio",
+        "lexical",
+        0.25
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          97,
+          118,
+          120
+        ],
+        "files": [
+          114,
+          146,
+          151
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          60,
+          72,
+          76
+        ],
+        "files": [
+          68,
+          90,
+          96
+        ]
+      }
+    },
+    "portfolio_plus_tower": {
+      "choice": [
+        "portfolio",
+        8,
+        0.25
+      ],
+      "earlier_branch_held_out": {
+        "changes": 123,
+        "caught": [
+          98,
+          119,
+          120
+        ],
+        "files": [
+          116,
+          147,
+          151
+        ]
+      },
+      "evaluation": {
+        "changes": 80,
+        "caught": [
+          61,
+          71,
+          74
+        ],
+        "files": [
+          69,
+          89,
+          95
+        ]
+      }
+    }
+  },
+  "full": {
+    "lexical_alone": {
+      "choice": [
+        "cpu",
+        "lexical",
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          106,
+          131,
+          138
+        ],
+        "files": [
+          122,
+          163,
+          173
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          31,
+          50,
+          51
+        ],
+        "files": [
+          34,
+          57,
+          59
+        ]
+      }
+    },
+    "pretrained_alone": {
+      "choice": [
+        "cpu",
+        0,
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          82,
+          113,
+          128
+        ],
+        "files": [
+          91,
+          137,
+          157
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          14,
+          25,
+          30
+        ],
+        "files": [
+          15,
+          27,
+          34
+        ]
+      }
+    },
+    "tuned_alone": {
+      "choice": [
+        "cpu",
+        8,
+        1
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          98,
+          132,
+          144
+        ],
+        "files": [
+          111,
+          162,
+          177
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          17,
+          24,
+          36
+        ],
+        "files": [
+          17,
+          25,
+          40
+        ]
+      }
+    },
+    "cpu": {
+      "choice": [
+        "cpu",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          162,
+          189,
+          196
+        ],
+        "files": [
+          188,
+          234,
+          251
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          59,
+          63,
+          65
+        ],
+        "files": [
+          71,
+          77,
+          80
+        ]
+      }
+    },
+    "cpu_plus_lexical": {
+      "choice": [
+        "cpu",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          162,
+          189,
+          196
+        ],
+        "files": [
+          188,
+          234,
+          251
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          59,
+          63,
+          65
+        ],
+        "files": [
+          71,
+          77,
+          80
+        ]
+      }
+    },
+    "cpu_plus_tower": {
+      "choice": [
+        "cpu",
+        8,
+        0.25
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          161,
+          188,
+          194
+        ],
+        "files": [
+          188,
+          233,
+          243
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          59,
+          62,
+          64
+        ],
+        "files": [
+          70,
+          76,
+          79
+        ]
+      }
+    },
+    "portfolio": {
+      "choice": [
+        "portfolio",
+        "lexical",
+        0
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          164,
+          191,
+          197
+        ],
+        "files": [
+          190,
+          240,
+          249
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ]
+      }
+    },
+    "portfolio_plus_lexical": {
+      "choice": [
+        "portfolio",
+        "lexical",
+        0.125
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          166,
+          192,
+          197
+        ],
+        "files": [
+          191,
+          239,
+          249
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          70,
+          79,
+          81
+        ]
+      }
+    },
+    "portfolio_plus_tower": {
+      "choice": [
+        "portfolio",
+        0,
+        0.125
+      ],
+      "earlier_branch_held_out": {
+        "changes": 203,
+        "caught": [
+          165,
+          191,
+          197
+        ],
+        "files": [
+          192,
+          238,
+          249
+        ]
+      },
+      "evaluation": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          70,
+          79,
+          81
+        ]
+      }
+    }
+  },
+  "training": {
+    "rows": 4688,
+    "prs": 4688,
+    "parameters": 3164160,
+    "epochs": [
+      {
+        "epoch": 1,
+        "loss": 0.917612425351547,
+        "seconds": 10.204791333992034
+      },
+      {
+        "epoch": 2,
+        "loss": 0.3492269003290241,
+        "seconds": 0.4642226120340638
+      },
+      {
+        "epoch": 3,
+        "loss": 0.26367128324710715,
+        "seconds": 0.44303261098684743
+      },
+      {
+        "epoch": 4,
+        "loss": 0.19911649696907754,
+        "seconds": 0.40649218001635745
+      },
+      {
+        "epoch": 5,
+        "loss": 0.17296600859549086,
+        "seconds": 0.3962239459506236
+      },
+      {
+        "epoch": 6,
+        "loss": 0.1702038366031849,
+        "seconds": 0.40747024095617235
+      }
+    ]
+  },
+  "cpu": {
+    "logical_cpus": [
+      88,
+      89,
+      90,
+      91
+    ],
+    "epochs": {
+      "0": {
+        "index_seconds": 0.1322755059809424,
+        "unique_test_paths": 4203,
+        "index_bytes": 1613952,
+        "p50_seconds": 0.0018027820042334497,
+        "p95_seconds": 0.0034621492231963202,
+        "largest_absolute_gpu_difference": 2.384185791015625e-07,
+        "changes": 66
+      },
+      "2": {
+        "index_seconds": 0.08522965997690335,
+        "unique_test_paths": 4203,
+        "index_bytes": 1613952,
+        "p50_seconds": 0.0017556209932081401,
+        "p95_seconds": 0.0032644030143273994,
+        "largest_absolute_gpu_difference": 1.7881393432617188e-07,
+        "changes": 66
+      },
+      "8": {
+        "index_seconds": 0.17586449504597113,
+        "unique_test_paths": 4203,
+        "index_bytes": 1613952,
+        "p50_seconds": 0.0017736970039550215,
+        "p95_seconds": 0.0034053137351293117,
+        "largest_absolute_gpu_difference": 1.7881393432617188e-07,
+        "changes": 66
+      }
+    }
+  },
+  "fresh_advance": false
+}

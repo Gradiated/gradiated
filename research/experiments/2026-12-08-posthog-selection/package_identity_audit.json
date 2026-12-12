@@ -1,0 +1,92 @@
+{
+  "registered": 12,
+  "eligible": 11,
+  "details": {
+    "a299b3b3f36867db8a91b4311ce7d23618982f66": {
+      "pr": 114842,
+      "branch": "posthog-js-lite-upgrade",
+      "head_currently_listed": true,
+      "listed_commits": 5,
+      "issues": []
+    },
+    "13033eacc739a7318b0947e1b2045131dccb9ec3": {
+      "pr": 146529,
+      "branch": "cdp/remove-legacy-pubsub-plugin",
+      "head_currently_listed": true,
+      "listed_commits": 1,
+      "issues": []
+    },
+    "e49b5fa8664fcb1603b3bc0d4316f85bad218a91": {
+      "pr": 120205,
+      "branch": "posthog/email-native-unlayer-blocks",
+      "head_currently_listed": true,
+      "listed_commits": 3,
+      "issues": []
+    },
+    "6cbb387de9fbfe9f50cc19aabaae9f899ab21a77": {
+      "pr": 147163,
+      "branch": "posthog-mcp-upgrade",
+      "head_currently_listed": true,
+      "listed_commits": 1,
+      "issues": [
+        "historical branch"
+      ]
+    },
+    "e9561a9f10d4ad908696e6243358e391da194c8c": {
+      "pr": 141469,
+      "branch": "adboio/product-tours-remove-frontend",
+      "head_currently_listed": true,
+      "listed_commits": 8,
+      "issues": []
+    },
+    "a1109bb9774184d0c987c032f13c3fa44c558faf": {
+      "pr": 122176,
+      "branch": "posthog/fix-dashboard-resize-release",
+      "head_currently_listed": true,
+      "listed_commits": 5,
+      "issues": []
+    },
+    "091213a70b4591321a7e7c0fd27a06f9631e71cb": {
+      "pr": 117678,
+      "branch": "feat/self-driving-source-catalog",
+      "head_currently_listed": true,
+      "listed_commits": 9,
+      "issues": []
+    },
+    "95cb7df8a21c9dd5997f093b09819e59e104f3bb": {
+      "pr": 122820,
+      "branch": "tom/bump-codex-0.164.0",
+      "head_currently_listed": true,
+      "listed_commits": 1,
+      "issues": []
+    },
+    "16dafe6541aa39a5c8eb14673d55b03578cc16fa": {
+      "pr": 138435,
+      "branch": "chris/mobile-replay-feed",
+      "head_currently_listed": true,
+      "listed_commits": 16,
+      "issues": []
+    },
+    "7409810ce01a0fcd054703ebb3919c6797904cb5": {
+      "pr": 129759,
+      "branch": "chris/chart-widget-ios",
+      "head_currently_listed": true,
+      "listed_commits": 5,
+      "issues": []
+    },
+    "d2af5a37b56a070eafd3f711763dca1b53483db5": {
+      "pr": 120391,
+      "branch": "posthog/uptime-monitoring-product",
+      "head_currently_listed": true,
+      "listed_commits": 1,
+      "issues": []
+    },
+    "cf5767478fb0e66fc70cc819b5e2bbb690f8a62e": {
+      "pr": 146821,
+      "branch": "zbrown/ingestion-remove-parity-and-old-path-tests",
+      "head_currently_listed": true,
+      "listed_commits": 1,
+      "issues": []
+    }
+  }
+}

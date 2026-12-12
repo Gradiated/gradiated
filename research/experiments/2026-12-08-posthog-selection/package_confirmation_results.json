@@ -1,0 +1,189 @@
+{
+  "as_of": "2026-12-08T06:15:11.399754+00:00",
+  "cohorts": {
+    "package_ci_failure": {
+      "flow": {
+        "registered": 0
+      },
+      "paired_package_controls": {
+        "paired": 0,
+        "known_files": 0,
+        "package-model": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "package-astra": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "paired_parent_controls": {
+        "paired": 0,
+        "known_files": 0,
+        "focused": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "astra-module": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "package_contribution": {
+        "paired": 0,
+        "known_files": 0,
+        "package-model": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "focused": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    "package_uncertain_check": {
+      "flow": {
+        "registered": 12,
+        "completed_full": 11,
+        "verified_manifest_heads": 11,
+        "dependency_only_heads": 5,
+        "zero_confirmed": 11,
+        "identity_excluded": 1
+      },
+      "paired_package_controls": {
+        "paired": 0,
+        "known_files": 0,
+        "package-model": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "package-astra": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "paired_parent_controls": {
+        "paired": 0,
+        "known_files": 0,
+        "focused": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "astra-module": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "package_contribution": {
+        "paired": 0,
+        "known_files": 0,
+        "package-model": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "focused": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "per_change": []
+}

@@ -1,0 +1,3116 @@
+{
+  "as_of": {
+    "collected_at": "2026-12-08T04:00:14.649037+00:00",
+    "panel": "initial",
+    "lock_sha256": "a9eec830591a7223ee53156afd5fa5d3f66bdb93c3ab4ddd6bbbe40d1799aa74"
+  },
+  "ci_enriched_paired": {
+    "by_source": {
+      "ci_full": {
+        "planned": 11,
+        "reported_attempts": 11,
+        "completed_changes": 11,
+        "zero_confirmed": 1,
+        "eligible": 9,
+        "paired": 7
+      },
+      "ci_forward_reserve": {
+        "planned": 53,
+        "reported_attempts": 53,
+        "completed_changes": 53,
+        "zero_confirmed": 43,
+        "eligible": 9,
+        "paired": 3
+      },
+      "october_checks": {
+        "planned": 1,
+        "reported_attempts": 1,
+        "completed_changes": 1,
+        "zero_confirmed": 1,
+        "eligible": 0,
+        "paired": 0
+      },
+      "october_replication": {
+        "planned": 0,
+        "reported_attempts": 0,
+        "completed_changes": 0,
+        "zero_confirmed": 0,
+        "eligible": 0,
+        "paired": 0
+      }
+    },
+    "eligible_unique_heads": 18,
+    "paired_unique_heads": 10,
+    "paired_prs": 7,
+    "reference": "astra-shard-module",
+    "candidate": "portfolio-failure-focused",
+    "known_failing_files": 10,
+    "methods": {
+      "portfolio-failure-focused": {
+        "caught": [
+          10,
+          10,
+          10
+        ],
+        "files": [
+          10,
+          10,
+          10
+        ]
+      },
+      "astra-shard-module": {
+        "caught": [
+          10,
+          10,
+          10
+        ],
+        "files": [
+          10,
+          10,
+          10
+        ]
+      }
+    },
+    "only_candidate": [
+      0,
+      0,
+      0
+    ],
+    "only_reference": [
+      0,
+      0,
+      0
+    ],
+    "difference_95pp": [
+      [
+        0.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        0.0
+      ]
+    ],
+    "paired_pr_permutation_p": [
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "primary": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 53,
+      "completed_prs": 47,
+      "zero_confirmed": 43,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 3,
+      "paired_prs": 3,
+      "sum_other_test_statuses": 170,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 3,
+          "prs": 3,
+          "known_failing_files": 3,
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ]
+        }
+      },
+      "changes": 3,
+      "branches": 3,
+      "known_failures": 3,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-shard-module",
+      "metrics": {
+        "astra-shard-module": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-shard-module": 3,
+        "portfolio-failure-focused": 3
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 9,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 11,
+      "completed_prs": 6,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 7,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 33,
+      "exclusions": {
+        "replay_error_attempts": 5
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 7,
+          "prs": 4,
+          "known_failing_files": 7,
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 7,
+      "branches": 4,
+      "known_failures": 7,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-shard-module",
+      "metrics": {
+        "astra-shard-module": {
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-shard-module": 7,
+        "portfolio-failure-focused": 7
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 12,
+      "completed_prs": 12,
+      "zero_confirmed": 12,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 36,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 1,
+      "exclusions": {
+        "replay_error_attempts": 29
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "completed_prs": 1,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 4,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 96,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 49,
+      "completed_prs": 49,
+      "zero_confirmed": 45,
+      "over_five_confirmed": 0,
+      "eligible": 4,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 195,
+      "exclusions": {
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ]
+        }
+      },
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    }
+  },
+  "ref-module-astra": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 53,
+      "completed_prs": 47,
+      "zero_confirmed": 43,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 9,
+      "sum_other_test_statuses": 170,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 9,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "ref-module-astra",
+      "metrics": {
+        "ref-module-astra": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              -33.33333333333333,
+              -33.33333333333333,
+              -33.33333333333333
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "ref-module-astra": 9,
+        "portfolio-failure-focused": 9
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        1,
+        1,
+        1
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 9,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 11,
+      "completed_prs": 6,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 33,
+      "exclusions": {
+        "replay_error_attempts": 5
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "ref-module-astra",
+      "metrics": {
+        "ref-module-astra": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "ref-module-astra": 9,
+        "portfolio-failure-focused": 9
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 12,
+      "completed_prs": 12,
+      "zero_confirmed": 12,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 36,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 1,
+      "exclusions": {
+        "replay_error_attempts": 29
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "completed_prs": 1,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 4,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 96,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 49,
+      "completed_prs": 49,
+      "zero_confirmed": 45,
+      "over_five_confirmed": 0,
+      "eligible": 4,
+      "paired": 4,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 195,
+      "exclusions": {
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "ref-module-astra": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            3,
+            4,
+            4
+          ],
+          "files": [
+            3,
+            8,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ]
+        }
+      },
+      "changes": 4,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "ref-module-astra",
+      "metrics": {
+        "ref-module-astra": {
+          "caught": [
+            3,
+            4,
+            4
+          ],
+          "files": [
+            3,
+            8,
+            9
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              -100.0,
+              -75.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "ref-module-astra": 4,
+        "portfolio-failure-focused": 4
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        2,
+        1,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        0.5,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    }
+  },
+  "astra-code": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 53,
+      "completed_prs": 47,
+      "zero_confirmed": 43,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 9,
+      "sum_other_test_statuses": 170,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 9,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            79.89204578008503,
+            142.35704582761971
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              -33.33333333333333,
+              -33.33333333333333,
+              -33.33333333333333
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 9,
+        "portfolio-failure-focused": 9
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        1,
+        1,
+        1
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 9,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 11,
+      "completed_prs": 6,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 33,
+      "exclusions": {
+        "replay_error_attempts": 5
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            60.13166246842593,
+            88.00024459678679
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              75.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 9,
+        "portfolio-failure-focused": 9
+      },
+      "only_primary": [
+        2,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 12,
+      "completed_prs": 12,
+      "zero_confirmed": 12,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 36,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 1,
+      "exclusions": {
+        "replay_error_attempts": 29
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "completed_prs": 1,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 4,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 96,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 49,
+      "completed_prs": 49,
+      "zero_confirmed": 45,
+      "over_five_confirmed": 0,
+      "eligible": 4,
+      "paired": 4,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 195,
+      "exclusions": {
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            2,
+            3,
+            4
+          ],
+          "files": [
+            2,
+            7,
+            9
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ]
+        }
+      },
+      "changes": 4,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            2,
+            3,
+            4
+          ],
+          "files": [
+            2,
+            7,
+            9
+          ],
+          "seconds_p50_p95": [
+            77.54575928021222,
+            188.4280896052718
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              -75.0,
+              -75.0,
+              0.0
+            ],
+            [
+              0.0,
+              75.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 4,
+        "portfolio-failure-focused": 4
+      },
+      "only_primary": [
+        0,
+        1,
+        0
+      ],
+      "only_astra": [
+        1,
+        1,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    }
+  },
+  "earlier-tree": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 53,
+      "completed_prs": 47,
+      "zero_confirmed": 43,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 9,
+      "sum_other_test_statuses": 170,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        },
+        "dependency_tree": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 9,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            79.89204578008503,
+            142.35704582761971
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "dependency_tree": {
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            0.4473605090752244,
+            1.373549916036427
+          ],
+          "difference_95pp": [
+            [
+              -55.55555555555556,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 9,
+        "dependency_tree": 9
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        2,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        0.5,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 9,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 11,
+      "completed_prs": 6,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 9,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 33,
+      "exclusions": {
+        "replay_error_attempts": 5
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ]
+        },
+        "dependency_tree": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 9,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            60.13166246842593,
+            88.00024459678679
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "dependency_tree": {
+          "caught": [
+            7,
+            9,
+            9
+          ],
+          "files": [
+            7,
+            9,
+            9
+          ],
+          "seconds_p50_p95": [
+            0.3523107562214136,
+            0.36917663365602493
+          ],
+          "difference_95pp": [
+            [
+              -66.66666666666666,
+              0.0,
+              0.0
+            ],
+            [
+              66.66666666666666,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 9,
+        "dependency_tree": 9
+      },
+      "only_primary": [
+        2,
+        0,
+        0
+      ],
+      "only_astra": [
+        2,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 12,
+      "completed_prs": 12,
+      "zero_confirmed": 12,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 36,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "dependency_tree": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 1,
+      "exclusions": {
+        "replay_error_attempts": 29
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "dependency_tree": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "completed_prs": 1,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 4,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "dependency_tree": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "dependency_tree": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 96,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 0
+        },
+        "dependency_tree": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 51,
+      "completed_prs": 51,
+      "zero_confirmed": 47,
+      "over_five_confirmed": 0,
+      "eligible": 4,
+      "paired": 4,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 203,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-code": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            2,
+            3,
+            4
+          ],
+          "files": [
+            2,
+            7,
+            9
+          ]
+        },
+        "dependency_tree": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            1,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            7,
+            7
+          ]
+        }
+      },
+      "changes": 4,
+      "branches": 4,
+      "known_failures": 9,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-code",
+      "metrics": {
+        "astra-code": {
+          "caught": [
+            2,
+            3,
+            4
+          ],
+          "files": [
+            2,
+            7,
+            9
+          ],
+          "seconds_p50_p95": [
+            77.54575928021222,
+            188.4280896052718
+          ],
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "dependency_tree": {
+          "caught": [
+            1,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            7,
+            7
+          ],
+          "seconds_p50_p95": [
+            0.9108427450992167,
+            1.2672192430589349
+          ],
+          "difference_95pp": [
+            [
+              -75.0,
+              -75.0,
+              -75.0
+            ],
+            [
+              0.0,
+              75.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-code": 4,
+        "dependency_tree": 4
+      },
+      "only_primary": [
+        0,
+        1,
+        0
+      ],
+      "only_astra": [
+        1,
+        1,
+        1
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    }
+  },
+  "primary-strict": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "unknown_suite_statuses": 53
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "replay_error_attempts": 5,
+        "unknown_suite_statuses": 11
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "unknown_suite_statuses": 12
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 31,
+      "completed_prs": 31,
+      "zero_confirmed": 31,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "replay_error_attempts": 29,
+        "unknown_suite_statuses": 1
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "unknown_suite_statuses": 1
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "unknown_suite_statuses": 32
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "unknown_suite_statuses": 49,
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    }
+  },
+  "one-head-per-pr": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 47,
+      "completed_prs": 47,
+      "zero_confirmed": 37,
+      "over_five_confirmed": 1,
+      "eligible": 9,
+      "paired": 3,
+      "paired_prs": 3,
+      "sum_other_test_statuses": 152,
+      "exclusions": {
+        "nonrepresentative_head_attempts": 6
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 3,
+          "prs": 3,
+          "known_failing_files": 3,
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 9,
+          "known_failing_files": 9,
+          "caught": [
+            8,
+            8,
+            8
+          ],
+          "files": [
+            8,
+            8,
+            8
+          ]
+        }
+      },
+      "changes": 3,
+      "branches": 3,
+      "known_failures": 3,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-shard-module",
+      "metrics": {
+        "astra-shard-module": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            3,
+            3,
+            3
+          ],
+          "files": [
+            3,
+            3,
+            3
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-shard-module": 3,
+        "portfolio-failure-focused": 3
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 9,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 6,
+      "completed_prs": 6,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 1,
+      "eligible": 4,
+      "paired": 2,
+      "paired_prs": 2,
+      "sum_other_test_statuses": 18,
+      "exclusions": {
+        "nonrepresentative_head_attempts": 9,
+        "replay_error_attempts": 1
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 2,
+          "prs": 2,
+          "known_failing_files": 2,
+          "caught": [
+            2,
+            2,
+            2
+          ],
+          "files": [
+            2,
+            2,
+            2
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 4,
+          "caught": [
+            4,
+            4,
+            4
+          ],
+          "files": [
+            4,
+            4,
+            4
+          ]
+        }
+      },
+      "changes": 2,
+      "branches": 2,
+      "known_failures": 2,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-shard-module",
+      "metrics": {
+        "astra-shard-module": {
+          "caught": [
+            2,
+            2,
+            2
+          ],
+          "files": [
+            2,
+            2,
+            2
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            2,
+            2,
+            2
+          ],
+          "files": [
+            2,
+            2,
+            2
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-shard-module": 2,
+        "portfolio-failure-focused": 2
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 4,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 12,
+      "completed_prs": 12,
+      "zero_confirmed": 12,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 36,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 1,
+      "exclusions": {
+        "replay_error_attempts": 29
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "completed_prs": 1,
+      "zero_confirmed": 1,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 4,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 32,
+      "completed_prs": 32,
+      "zero_confirmed": 32,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 96,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 49,
+      "completed_prs": 49,
+      "zero_confirmed": 45,
+      "over_five_confirmed": 0,
+      "eligible": 4,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 195,
+      "exclusions": {
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 4,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            1,
+            3,
+            4
+          ],
+          "files": [
+            3,
+            7,
+            8
+          ]
+        }
+      },
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    }
+  },
+  "newly-created": {
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "older_pr_creation": 53
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 9,
+      "completed_prs": 4,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 9,
+      "paired": 7,
+      "paired_prs": 4,
+      "sum_other_test_statuses": 27,
+      "exclusions": {
+        "replay_error_attempts": 5,
+        "older_pr_creation": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 7,
+          "prs": 4,
+          "known_failing_files": 7,
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ]
+        },
+        "portfolio-failure-focused": {
+          "changes": 9,
+          "prs": 4,
+          "known_failing_files": 9,
+          "caught": [
+            9,
+            9,
+            9
+          ],
+          "files": [
+            9,
+            9,
+            9
+          ]
+        }
+      },
+      "changes": 7,
+      "branches": 4,
+      "known_failures": 7,
+      "denominator": "all Jest files enumerated at the commit",
+      "budgets": [
+        0.01,
+        0.05,
+        0.1
+      ],
+      "paired_reference": "astra-shard-module",
+      "metrics": {
+        "astra-shard-module": {
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        },
+        "portfolio-failure-focused": {
+          "caught": [
+            7,
+            7,
+            7
+          ],
+          "files": [
+            7,
+            7,
+            7
+          ],
+          "seconds_p50_p95": null,
+          "difference_95pp": [
+            [
+              0.0,
+              0.0,
+              0.0
+            ],
+            [
+              0.0,
+              0.0,
+              0.0
+            ]
+          ]
+        }
+      },
+      "missing_test_excerpts_across_paired_inventories": 0,
+      "paired_predictions_already_committed": {
+        "astra-shard-module": 7,
+        "portfolio-failure-focused": 7
+      },
+      "only_primary": [
+        0,
+        0,
+        0
+      ],
+      "only_astra": [
+        0,
+        0,
+        0
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ],
+      "eligible_prs": 4,
+      "eligible_known_failing_files": 9,
+      "eligible_zero_other": 0
+    },
+    "edit_full": {
+      "planned": 12,
+      "reported_attempts": 12,
+      "completed_changes": 7,
+      "completed_prs": 7,
+      "zero_confirmed": 7,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 21,
+      "exclusions": {
+        "older_pr_creation": 5
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "edit_targeted": {
+      "planned": 61,
+      "reported_attempts": 61,
+      "completed_changes": 19,
+      "completed_prs": 19,
+      "zero_confirmed": 19,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "replay_error_attempts": 29,
+        "older_pr_creation": 13
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "older_pr_creation": 1
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {},
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "random_recent": {
+      "planned": 32,
+      "reported_attempts": 32,
+      "completed_changes": 17,
+      "completed_prs": 17,
+      "zero_confirmed": 17,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 51,
+      "exclusions": {
+        "older_pr_creation": 15
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    },
+    "repair_parents": {
+      "planned": 51,
+      "reported_attempts": 51,
+      "completed_changes": 0,
+      "completed_prs": 0,
+      "zero_confirmed": 0,
+      "over_five_confirmed": 0,
+      "eligible": 0,
+      "paired": 0,
+      "paired_prs": 0,
+      "sum_other_test_statuses": 0,
+      "exclusions": {
+        "older_pr_creation": 49,
+        "unverified_branch_identity": 2
+      },
+      "eligible_without_blind_inventory": 0,
+      "all_available_by_method": {
+        "astra-shard-module": {
+          "changes": 0
+        },
+        "portfolio-failure-focused": {
+          "changes": 0
+        }
+      },
+      "eligible_prs": 0,
+      "eligible_known_failing_files": 0,
+      "eligible_zero_other": 0
+    }
+  }
+}

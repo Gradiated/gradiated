@@ -1,0 +1,264 @@
+{
+  "snapshots": {
+    "sep30": {
+      "matched_passing_suites": 2362,
+      "median_suite_ms": 588.5,
+      "repeat_spearman": 0.7832259880539084,
+      "median_slow_over_fast": 1.2905220808383233,
+      "batches": 48
+    },
+    "oct31": {
+      "matched_passing_suites": 3024,
+      "median_suite_ms": 566.25,
+      "repeat_spearman": 0.8414985500631073,
+      "median_slow_over_fast": 1.2211511338911774,
+      "batches": 62
+    },
+    "jul31": {
+      "matched_passing_suites": 1388,
+      "median_suite_ms": 765.5,
+      "repeat_spearman": 0.7671942510457997,
+      "median_slow_over_fast": 1.3456713024123492,
+      "batches": 28
+    },
+    "may31": {
+      "matched_passing_suites": 475,
+      "median_suite_ms": 395.0,
+      "repeat_spearman": 0.6749153311184769,
+      "median_slow_over_fast": 1.2317708333333333,
+      "batches": 16
+    },
+    "jun30": {
+      "matched_passing_suites": 1084,
+      "median_suite_ms": 701.25,
+      "repeat_spearman": 0.8230737685744559,
+      "median_slow_over_fast": 1.4098257664466765,
+      "batches": 22
+    },
+    "nov30": {
+      "matched_passing_suites": 3866,
+      "median_suite_ms": 622.5,
+      "repeat_spearman": 0.7321249999116185,
+      "median_slow_over_fast": 1.302461790317921,
+      "batches": 78
+    },
+    "aug31": {
+      "matched_passing_suites": 1773,
+      "median_suite_ms": 724.0,
+      "repeat_spearman": 0.8479718715536632,
+      "median_slow_over_fast": 1.303763440860215,
+      "batches": 36
+    }
+  },
+  "used": {
+    "nov30": 8,
+    "oct31": 58
+  },
+  "methods": {
+    "focused": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1922,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 9125710.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.4153087881569406,
+        "median_change_worker_percent": 3.309312854973715,
+        "pct90_change_worker_percent": 5.223854587571088
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10043,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 47386845.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 17.734588309203904,
+        "median_change_worker_percent": 18.186293029110402,
+        "pct90_change_worker_percent": 20.5412328747819
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20314,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 79930968.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 29.91426849680141,
+        "median_change_worker_percent": 30.534581673884308,
+        "pct90_change_worker_percent": 32.51582231012773
+      }
+    },
+    "replay": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1915,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 8319942.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.1137492575602805,
+        "median_change_worker_percent": 3.015448169391232,
+        "pct90_change_worker_percent": 4.648504442209841
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10031,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 47257226.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 17.686078230556642,
+        "median_change_worker_percent": 18.075545588786284,
+        "pct90_change_worker_percent": 20.56255519227571
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20320,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 79809577.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 29.86883775781199,
+        "median_change_worker_percent": 30.263312558524724,
+        "pct90_change_worker_percent": 32.51863151256521
+      }
+    },
+    "astra": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1962,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 7418064.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 2.776220060719728,
+        "median_change_worker_percent": 2.705191888195198,
+        "pct90_change_worker_percent": 3.982773435008223
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10153,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 28294039.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 10.589080745405587,
+        "median_change_worker_percent": 10.203856259873984,
+        "pct90_change_worker_percent": 16.770091874117377
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20481,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 49747492.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 18.618063319606595,
+        "median_change_worker_percent": 16.816316152573567,
+        "pct90_change_worker_percent": 27.75041718905119
+      }
+    },
+    "initialized": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1927,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 9274469.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 3.470982223722155,
+        "median_change_worker_percent": 3.252288747986504,
+        "pct90_change_worker_percent": 5.38733902886879
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 9972,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 45241978.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 16.931869056178353,
+        "median_change_worker_percent": 17.337369512821578,
+        "pct90_change_worker_percent": 19.704528828260404
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20121,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 77577927.5,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 29.03363985462523,
+        "median_change_worker_percent": 29.25746234334613,
+        "pct90_change_worker_percent": 31.7651581966097
+      }
+    },
+    "astra_sharded_coverage": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "timed_selected_files": 1965,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 7069965.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 2.6459435590723333,
+        "median_change_worker_percent": 2.501452431552071,
+        "pct90_change_worker_percent": 3.90889501643736
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "timed_selected_files": 10163,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 29240327.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 10.943230255145371,
+        "median_change_worker_percent": 10.344699327072776,
+        "pct90_change_worker_percent": 16.666239698355117
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "timed_selected_files": 20551,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 51723716.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 19.357667711436562,
+        "median_change_worker_percent": 17.69800133875583,
+        "pct90_change_worker_percent": 28.419971510668418
+      }
+    },
+    "native": {
+      "policy": {
+        "changes": 66,
+        "selected_files": 102229,
+        "timed_selected_files": 88311,
+        "inventory_files": 233877,
+        "timed_inventory_files": 200288,
+        "selected_worker_ms": 162606654.0,
+        "inventory_worker_ms": 267200144.0,
+        "pooled_worker_percent": 60.85575088612228,
+        "median_change_worker_percent": 54.7158622872951,
+        "pct90_change_worker_percent": 100.0
+      }
+    }
+  },
+  "basis": "Median of two passing uninstrumented Jest file timings on the latest measured ancestor. Unmatched files omitted on both sides."
+}

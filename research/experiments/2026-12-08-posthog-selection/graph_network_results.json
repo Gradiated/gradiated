@@ -1,0 +1,242 @@
+{
+  "full": {
+    "selection": [
+      "learned",
+      10,
+      0.25
+    ],
+    "standalone_selection": [
+      "fixed",
+      10,
+      1.0
+    ],
+    "standalone": {
+      "train": {
+        "caught": [
+          140,
+          164,
+          170
+        ],
+        "files": [
+          159,
+          205,
+          217
+        ]
+      },
+      "dev": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "retro": {
+        "caught": [
+          55,
+          65,
+          65
+        ],
+        "files": [
+          64,
+          79,
+          80
+        ]
+      }
+    },
+    "train": {
+      "caught": [
+        152,
+        184,
+        190
+      ],
+      "files": [
+        173,
+        229,
+        240
+      ]
+    },
+    "dev": {
+      "caught": [
+        16,
+        16,
+        16
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    },
+    "retro": {
+      "caught": [
+        59,
+        65,
+        65
+      ],
+      "files": [
+        70,
+        79,
+        80
+      ]
+    },
+    "fixed_max_training_catch": {
+      "setting": [
+        "fixed",
+        3,
+        0.0
+      ],
+      "caught": [
+        152,
+        182,
+        189
+      ],
+      "files": [
+        172,
+        225,
+        239
+      ]
+    },
+    "learned_max_training_catch": {
+      "setting": [
+        "learned",
+        10,
+        0.25
+      ],
+      "caught": [
+        152,
+        184,
+        190
+      ],
+      "files": [
+        173,
+        229,
+        240
+      ]
+    }
+  },
+  "forward": {
+    "selection": [
+      "fixed",
+      10,
+      0.125
+    ],
+    "standalone_selection": [
+      "fixed",
+      10,
+      1.0
+    ],
+    "standalone": {
+      "train": {
+        "caught": [
+          81,
+          96,
+          100
+        ],
+        "files": [
+          93,
+          124,
+          128
+        ]
+      },
+      "dev": {
+        "caught": [
+          58,
+          66,
+          69
+        ],
+        "files": [
+          65,
+          79,
+          87
+        ]
+      },
+      "retro": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      }
+    },
+    "train": {
+      "caught": [
+        95,
+        113,
+        117
+      ],
+      "files": [
+        109,
+        141,
+        146
+      ]
+    },
+    "dev": {
+      "caught": [
+        55,
+        69,
+        72
+      ],
+      "files": [
+        62,
+        86,
+        91
+      ]
+    },
+    "retro": {
+      "caught": [
+        15,
+        16,
+        16
+      ],
+      "files": [
+        16,
+        17,
+        17
+      ]
+    },
+    "fixed_max_training_catch": {
+      "setting": [
+        "fixed",
+        10,
+        0.125
+      ],
+      "caught": [
+        95,
+        113,
+        117
+      ],
+      "files": [
+        109,
+        141,
+        146
+      ]
+    },
+    "learned_max_training_catch": {
+      "setting": [
+        "learned",
+        10,
+        0.125
+      ],
+      "caught": [
+        95,
+        113,
+        117
+      ],
+      "files": [
+        109,
+        141,
+        146
+      ]
+    }
+  }
+}

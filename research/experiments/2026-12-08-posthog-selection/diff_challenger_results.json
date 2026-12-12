@@ -1,0 +1,649 @@
+{
+  "budget_percent": [
+    1,
+    5,
+    10
+  ],
+  "training_parameters_base": 137174016,
+  "promotion": "Strictly more than 61 September catches at 1%, with at least 71 at 5%.",
+  "frozen_after_openings": [
+    "initial",
+    "followon",
+    "package"
+  ],
+  "models": {
+    "failure-focused": {
+      "temporal": {
+        "changes": 80,
+        "caught": [
+          61,
+          72,
+          76
+        ],
+        "files": [
+          69,
+          90,
+          98
+        ],
+        "query_windows": {
+          "total": 4741,
+          "median": 31.0
+        }
+      },
+      "full": {
+        "changes": 66,
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ],
+        "query_windows": {
+          "total": 4044,
+          "median": 30.5
+        }
+      }
+    },
+    "diff-edits": {
+      "temporal": {
+        "changes": 80,
+        "caught": [
+          62,
+          72,
+          75
+        ],
+        "files": [
+          70,
+          91,
+          97
+        ],
+        "query_windows": {
+          "total": 4218,
+          "median": 27.5
+        }
+      },
+      "full": {
+        "changes": 66,
+        "caught": [
+          61,
+          66,
+          66
+        ],
+        "files": [
+          72,
+          80,
+          81
+        ],
+        "query_windows": {
+          "total": 3602,
+          "median": 24.5
+        }
+      }
+    },
+    "diff-sides": {
+      "temporal": {
+        "changes": 80,
+        "caught": [
+          55,
+          72,
+          75
+        ],
+        "files": [
+          63,
+          90,
+          96
+        ],
+        "query_windows": {
+          "total": 4557,
+          "median": 31.5
+        }
+      },
+      "full": {
+        "changes": 66,
+        "caught": [
+          60,
+          65,
+          66
+        ],
+        "files": [
+          73,
+          79,
+          81
+        ],
+        "query_windows": {
+          "total": 4206,
+          "median": 31.0
+        }
+      }
+    }
+  },
+  "retrospective": {
+    "changes": 66,
+    "branches": 63,
+    "known_failures": 88,
+    "denominator": "all Jest files enumerated at the commit",
+    "budgets": [
+      0.01,
+      0.05,
+      0.1
+    ],
+    "paired_reference": "astra_all_file",
+    "metrics": {
+      "astra_all_file": {
+        "caught": [
+          58,
+          64,
+          66
+        ],
+        "files": [
+          70,
+          78,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            0.0,
+            0.0,
+            0.0
+          ],
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      },
+      "focused": {
+        "caught": [
+          58,
+          65,
+          66
+        ],
+        "files": [
+          69,
+          79,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -7.575757575757576,
+            -3.125,
+            0.0
+          ],
+          [
+            7.462686567164178,
+            6.349206349206349,
+            0.0
+          ]
+        ],
+        "only_model": [
+          3,
+          2,
+          0
+        ],
+        "only_astra": [
+          3,
+          1,
+          0
+        ],
+        "paired_permutation_p": [
+          1.0,
+          1.0,
+          1.0
+        ]
+      },
+      "diff-edits": {
+        "caught": [
+          61,
+          66,
+          66
+        ],
+        "files": [
+          72,
+          80,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -3.076923076923077,
+            0.0,
+            0.0
+          ],
+          [
+            12.307692307692308,
+            7.6923076923076925,
+            0.0
+          ]
+        ],
+        "only_model": [
+          5,
+          2,
+          0
+        ],
+        "only_astra": [
+          2,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          0.453125,
+          0.5,
+          1.0
+        ]
+      },
+      "diff-sides": {
+        "caught": [
+          60,
+          65,
+          66
+        ],
+        "files": [
+          73,
+          79,
+          81
+        ],
+        "seconds_p50_p95": null,
+        "difference_95pp": [
+          [
+            -4.545454545454546,
+            0.0,
+            0.0
+          ],
+          [
+            10.44776119402985,
+            4.6875,
+            0.0
+          ]
+        ],
+        "only_model": [
+          4,
+          1,
+          0
+        ],
+        "only_astra": [
+          2,
+          0,
+          0
+        ],
+        "paired_permutation_p": [
+          0.6875,
+          1.0,
+          1.0
+        ]
+      }
+    }
+  },
+  "previously_opened_diagnostics": {
+    "unique_ci": {
+      "by_source": {
+        "ci_full": {
+          "planned": 11,
+          "reported_attempts": 11,
+          "completed_changes": 11,
+          "zero_confirmed": 1,
+          "eligible": 9,
+          "paired": 9
+        },
+        "ci_forward_reserve": {
+          "planned": 53,
+          "reported_attempts": 53,
+          "completed_changes": 53,
+          "zero_confirmed": 43,
+          "eligible": 9,
+          "paired": 9
+        },
+        "october_checks": {
+          "planned": 1,
+          "reported_attempts": 1,
+          "completed_changes": 1,
+          "zero_confirmed": 1,
+          "eligible": 0,
+          "paired": 0
+        },
+        "october_replication": {
+          "planned": 0,
+          "reported_attempts": 0,
+          "completed_changes": 0,
+          "zero_confirmed": 0,
+          "eligible": 0,
+          "paired": 0
+        }
+      },
+      "eligible_unique_heads": 18,
+      "paired_unique_heads": 18,
+      "paired_prs": 13,
+      "reference": "astra-shard-module",
+      "candidate": "portfolio-diff-edits",
+      "known_failing_files": 18,
+      "methods": {
+        "portfolio-diff-edits": {
+          "caught": [
+            17,
+            17,
+            17
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "astra-shard-module": {
+          "caught": [
+            18,
+            18,
+            18
+          ],
+          "files": [
+            18,
+            18,
+            18
+          ]
+        }
+      },
+      "only_candidate": [
+        0,
+        0,
+        0
+      ],
+      "only_reference": [
+        1,
+        1,
+        1
+      ],
+      "difference_95pp": [
+        [
+          -20.0,
+          -20.0,
+          -20.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "paired_pr_permutation_p": [
+        1.0,
+        1.0,
+        1.0
+      ]
+    },
+    "initial": {
+      "ci_forward_reserve": {
+        "planned": 53,
+        "completed": 53,
+        "eligible": 9,
+        "paired": 9,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              9,
+              9,
+              9
+            ],
+            "files": [
+              9,
+              9,
+              9
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              8,
+              8,
+              8
+            ],
+            "files": [
+              8,
+              8,
+              8
+            ]
+          }
+        }
+      },
+      "ci_full": {
+        "planned": 11,
+        "completed": 11,
+        "eligible": 9,
+        "paired": 9,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              9,
+              9,
+              9
+            ],
+            "files": [
+              9,
+              9,
+              9
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              9,
+              9,
+              9
+            ],
+            "files": [
+              9,
+              9,
+              9
+            ]
+          }
+        }
+      },
+      "repair_parents": {
+        "planned": 51,
+        "completed": 49,
+        "eligible": 4,
+        "paired": 4,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              4,
+              4,
+              4
+            ],
+            "files": [
+              4,
+              9,
+              9
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              1,
+              3,
+              4
+            ],
+            "files": [
+              3,
+              7,
+              8
+            ]
+          }
+        }
+      }
+    },
+    "followon": {
+      "frontend_repair_full": {
+        "planned": 9,
+        "completed": 9,
+        "eligible": 2,
+        "paired": 2,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              2,
+              2,
+              2
+            ],
+            "files": [
+              3,
+              3,
+              3
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              2,
+              2,
+              2
+            ],
+            "files": [
+              3,
+              3,
+              3
+            ]
+          }
+        }
+      },
+      "frontend_repair_targeted": {
+        "planned": 9,
+        "completed": 9,
+        "eligible": 2,
+        "paired": 2,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              2,
+              2,
+              2
+            ],
+            "files": [
+              3,
+              3,
+              3
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              2,
+              2,
+              2
+            ],
+            "files": [
+              3,
+              3,
+              3
+            ]
+          }
+        }
+      },
+      "repair_followon": {
+        "planned": 96,
+        "completed": 96,
+        "eligible": 1,
+        "paired": 1,
+        "metrics": {
+          "astra-shard-module": {
+            "caught": [
+              0,
+              0,
+              0
+            ],
+            "files": [
+              0,
+              0,
+              0
+            ]
+          },
+          "portfolio-diff-edits": {
+            "caught": [
+              0,
+              0,
+              0
+            ],
+            "files": [
+              0,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  },
+  "cli_reproduction": {
+    "sample": "Two historical PRs scored from the Git revisions with a prewarmed document/parser cache.",
+    "ordered_at_one": 2,
+    "rows": [
+      {
+        "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+        "day": "2026-11-04",
+        "inventory": 3115,
+        "k": 31,
+        "seconds": 36.47168126399629,
+        "ordered_match_at_one": 31,
+        "set_overlap_at_one": 31,
+        "ten_percent": 311,
+        "ordered_match_at_ten": 311,
+        "set_overlap_at_ten": 311
+      },
+      {
+        "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+        "day": "2026-12-04",
+        "inventory": 3993,
+        "k": 39,
+        "seconds": 40.04061748099048,
+        "ordered_match_at_one": 39,
+        "set_overlap_at_one": 39,
+        "ten_percent": 399,
+        "ordered_match_at_ten": 399,
+        "set_overlap_at_ten": 399
+      }
+    ]
+  },
+  "separately_registered_stack": {
+    "flow": {
+      "registered": 3,
+      "eligible_by_identity": 3,
+      "completed": 3,
+      "errors": 0,
+      "pending": 0,
+      "zero_confirmed": 0,
+      "over_five": 0,
+      "eligible": 3,
+      "currently_listed_eligible": 0
+    },
+    "comparison": {
+      "paired": 3,
+      "methods": {
+        "diff-edits": {
+          "caught": [
+            0,
+            0,
+            0
+          ],
+          "files": [
+            0,
+            0,
+            0
+          ]
+        },
+        "astra-shard-module": {
+          "caught": [
+            0,
+            0,
+            1
+          ],
+          "files": [
+            0,
+            0,
+            1
+          ]
+        }
+      }
+    },
+    "interpretation": "The registered head branches form one connected stack. Each target is the immutable workflow's base, including feature branches. Outcomes do not supply independent evidence across three stacks."
+  }
+}

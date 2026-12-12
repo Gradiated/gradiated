@@ -1,0 +1,463 @@
+{
+  "retrospective": {
+    "registered": 66,
+    "flow": {
+      "matched": 66,
+      "matched_with_known_failure": 66
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 8,
+        "baseline_files": 2304,
+        "shortcut_files": 2141,
+        "available_files": 233877,
+        "known_files": 88,
+        "base_changes": 58,
+        "shortcut_changes": 58,
+        "base_failing_files": 69,
+        "shortcut_failing_files": 69,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 11,
+        "baseline_files": 11659,
+        "shortcut_files": 10127,
+        "available_files": 233877,
+        "known_files": 88,
+        "base_changes": 65,
+        "shortcut_changes": 65,
+        "base_failing_files": 79,
+        "shortcut_failing_files": 79,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 11,
+        "baseline_files": 23358,
+        "shortcut_files": 19963,
+        "available_files": 233877,
+        "known_files": 88,
+        "base_changes": 66,
+        "shortcut_changes": 66,
+        "base_failing_files": 81,
+        "shortcut_failing_files": 81,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "october": {
+    "registered": 16,
+    "flow": {
+      "matched": 12,
+      "matched_with_known_failure": 12,
+      "missing_or_failed_native": 4
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 328,
+        "shortcut_files": 328,
+        "available_files": 33279,
+        "known_files": 13,
+        "base_changes": 12,
+        "shortcut_changes": 12,
+        "base_failing_files": 13,
+        "shortcut_failing_files": 13,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 1658,
+        "shortcut_files": 1658,
+        "available_files": 33279,
+        "known_files": 13,
+        "base_changes": 12,
+        "shortcut_changes": 12,
+        "base_failing_files": 13,
+        "shortcut_failing_files": 13,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 3323,
+        "shortcut_files": 3323,
+        "available_files": 33279,
+        "known_files": 13,
+        "base_changes": 12,
+        "shortcut_changes": 12,
+        "base_failing_files": 13,
+        "shortcut_failing_files": 13,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "initial/ci_forward_reserve": {
+    "registered": 9,
+    "flow": {
+      "matched": 8,
+      "matched_with_known_failure": 8,
+      "missing_or_failed_native": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 1,
+        "baseline_files": 241,
+        "shortcut_files": 217,
+        "available_files": 24649,
+        "known_files": 8,
+        "base_changes": 7,
+        "shortcut_changes": 7,
+        "base_failing_files": 7,
+        "shortcut_failing_files": 7,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 2,
+        "baseline_files": 1229,
+        "shortcut_files": 978,
+        "available_files": 24649,
+        "known_files": 8,
+        "base_changes": 7,
+        "shortcut_changes": 7,
+        "base_failing_files": 7,
+        "shortcut_failing_files": 7,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 2,
+        "baseline_files": 2461,
+        "shortcut_files": 1871,
+        "available_files": 24649,
+        "known_files": 8,
+        "base_changes": 7,
+        "shortcut_changes": 7,
+        "base_failing_files": 7,
+        "shortcut_failing_files": 7,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "initial/ci_full": {
+    "registered": 9,
+    "flow": {
+      "matched": 9,
+      "matched_with_known_failure": 9
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 360,
+        "shortcut_files": 360,
+        "available_files": 36240,
+        "known_files": 9,
+        "base_changes": 9,
+        "shortcut_changes": 9,
+        "base_failing_files": 9,
+        "shortcut_failing_files": 9,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 1807,
+        "shortcut_files": 1807,
+        "available_files": 36240,
+        "known_files": 9,
+        "base_changes": 9,
+        "shortcut_changes": 9,
+        "base_failing_files": 9,
+        "shortcut_failing_files": 9,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 3621,
+        "shortcut_files": 3621,
+        "available_files": 36240,
+        "known_files": 9,
+        "base_changes": 9,
+        "shortcut_changes": 9,
+        "base_failing_files": 9,
+        "shortcut_failing_files": 9,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "initial/edit_full": {
+    "registered": 0,
+    "flow": {},
+    "by_budget": {
+      "1": {},
+      "5": {},
+      "10": {}
+    }
+  },
+  "initial/edit_targeted": {
+    "registered": 0,
+    "flow": {},
+    "by_budget": {
+      "1": {},
+      "5": {},
+      "10": {}
+    }
+  },
+  "initial/october_checks": {
+    "registered": 0,
+    "flow": {},
+    "by_budget": {
+      "1": {},
+      "5": {},
+      "10": {}
+    }
+  },
+  "initial/october_replication": {
+    "registered": 0,
+    "flow": {},
+    "by_budget": {
+      "1": {},
+      "5": {},
+      "10": {}
+    }
+  },
+  "initial/random_recent": {
+    "registered": 0,
+    "flow": {},
+    "by_budget": {
+      "1": {},
+      "5": {},
+      "10": {}
+    }
+  },
+  "initial/repair_parents": {
+    "registered": 4,
+    "flow": {
+      "matched": 2,
+      "matched_with_known_failure": 2,
+      "missing_or_failed_native": 2
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 53,
+        "shortcut_files": 53,
+        "available_files": 5344,
+        "known_files": 3,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 267,
+        "shortcut_files": 267,
+        "available_files": 5344,
+        "known_files": 3,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 534,
+        "shortcut_files": 534,
+        "available_files": 5344,
+        "known_files": 3,
+        "base_changes": 2,
+        "shortcut_changes": 2,
+        "base_failing_files": 2,
+        "shortcut_failing_files": 2,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "random_registered_call_frequency": {
+    "registered": 32,
+    "flow": {
+      "matched": 32,
+      "matched_with_known_failure": 0
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 10,
+        "baseline_files": 1270,
+        "shortcut_files": 904,
+        "available_files": 128372
+      },
+      "5": {
+        "model_calls_skipped": 15,
+        "baseline_files": 6407,
+        "shortcut_files": 3792,
+        "available_files": 128372
+      },
+      "10": {
+        "model_calls_skipped": 15,
+        "baseline_files": 12826,
+        "shortcut_files": 7200,
+        "available_files": 128372
+      }
+    }
+  },
+  "followon/frontend_repair_full": {
+    "registered": 2,
+    "flow": {
+      "missing_or_failed_native": 1,
+      "matched": 1,
+      "matched_with_known_failure": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 24,
+        "shortcut_files": 24,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 124,
+        "shortcut_files": 124,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 249,
+        "shortcut_files": 249,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "followon/frontend_repair_targeted": {
+    "registered": 2,
+    "flow": {
+      "matched": 1,
+      "matched_with_known_failure": 1,
+      "missing_or_failed_native": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 24,
+        "shortcut_files": 24,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 124,
+        "shortcut_files": 124,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 249,
+        "shortcut_files": 249,
+        "available_files": 2495,
+        "known_files": 1,
+        "base_changes": 1,
+        "shortcut_changes": 1,
+        "base_failing_files": 1,
+        "shortcut_failing_files": 1,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  },
+  "followon/repair_followon": {
+    "registered": 1,
+    "flow": {
+      "matched": 1,
+      "matched_with_known_failure": 1
+    },
+    "by_budget": {
+      "1": {
+        "model_calls_skipped": 0,
+        "baseline_files": 27,
+        "shortcut_files": 27,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "5": {
+        "model_calls_skipped": 0,
+        "baseline_files": 135,
+        "shortcut_files": 135,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      },
+      "10": {
+        "model_calls_skipped": 0,
+        "baseline_files": 271,
+        "shortcut_files": 271,
+        "available_files": 2719,
+        "known_files": 1,
+        "base_changes": 0,
+        "shortcut_changes": 0,
+        "base_failing_files": 0,
+        "shortcut_failing_files": 0,
+        "only_base": 0,
+        "only_shortcut": 0
+      }
+    }
+  }
+}

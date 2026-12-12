@@ -1,0 +1,383 @@
+{
+  "temporal": {
+    "changes": 80,
+    "branches": 76,
+    "metrics": {
+      "249/3107": {
+        "retriever": {
+          "caught": [
+            44,
+            59,
+            66
+          ],
+          "files": [
+            52,
+            73,
+            82
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            62,
+            72,
+            75
+          ],
+          "files": [
+            70,
+            91,
+            97
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "463/4127": {
+        "retriever": {
+          "caught": [
+            44,
+            60,
+            66
+          ],
+          "files": [
+            53,
+            74,
+            83
+          ],
+          "only_this_seed": [
+            0,
+            1,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            72,
+            76
+          ],
+          "files": [
+            68,
+            91,
+            98
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            1
+          ],
+          "only_original": [
+            2,
+            0,
+            0
+          ]
+        }
+      },
+      "701/5189": {
+        "retriever": {
+          "caught": [
+            47,
+            61,
+            66
+          ],
+          "files": [
+            57,
+            76,
+            83
+          ],
+          "only_this_seed": [
+            3,
+            2,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            62,
+            73,
+            75
+          ],
+          "files": [
+            69,
+            92,
+            97
+          ],
+          "only_this_seed": [
+            0,
+            1,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "three_seed_mean": {
+        "retriever": {
+          "caught": [
+            45,
+            60,
+            66
+          ],
+          "files": [
+            54,
+            74,
+            82
+          ],
+          "only_this_seed": [
+            1,
+            1,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            61,
+            73,
+            75
+          ],
+          "files": [
+            69,
+            92,
+            97
+          ],
+          "only_this_seed": [
+            0,
+            1,
+            0
+          ],
+          "only_original": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "full": {
+    "changes": 66,
+    "branches": 63,
+    "metrics": {
+      "249/3107": {
+        "retriever": {
+          "caught": [
+            41,
+            58,
+            59
+          ],
+          "files": [
+            45,
+            68,
+            72
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            61,
+            66,
+            66
+          ],
+          "files": [
+            72,
+            80,
+            81
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        }
+      },
+      "463/4127": {
+        "retriever": {
+          "caught": [
+            40,
+            58,
+            59
+          ],
+          "files": [
+            43,
+            69,
+            72
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            1,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            66,
+            66
+          ],
+          "files": [
+            71,
+            80,
+            81
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "701/5189": {
+        "retriever": {
+          "caught": [
+            41,
+            58,
+            59
+          ],
+          "files": [
+            45,
+            70,
+            72
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            66,
+            66
+          ],
+          "files": [
+            71,
+            80,
+            81
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            1,
+            0,
+            0
+          ]
+        }
+      },
+      "three_seed_mean": {
+        "retriever": {
+          "caught": [
+            41,
+            58,
+            59
+          ],
+          "files": [
+            45,
+            69,
+            72
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            0,
+            0,
+            0
+          ]
+        },
+        "portfolio": {
+          "caught": [
+            60,
+            66,
+            66
+          ],
+          "files": [
+            71,
+            80,
+            81
+          ],
+          "only_this_seed": [
+            0,
+            0,
+            0
+          ],
+          "only_original": [
+            1,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  },
+  "design": "Initialization/data-order seed pairs. Same train set, hard negatives, epoch, query view, structural features and original portfolio allocations in all arms."
+}

@@ -1,0 +1,784 @@
+{
+  "changes": 66,
+  "branches": 63,
+  "known_failures": 88,
+  "denominator": "all Jest files enumerated at the commit",
+  "budgets": [
+    0.01,
+    0.05,
+    0.1
+  ],
+  "paired_reference": "137M",
+  "metrics": {
+    "137M": {
+      "caught": [
+        58,
+        65,
+        66
+      ],
+      "files": [
+        69,
+        79,
+        81
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        0,
+        0,
+        0
+      ],
+      "only_137M_vs_method": [
+        0,
+        0,
+        0
+      ]
+    },
+    "structural_only": {
+      "caught": [
+        44,
+        63,
+        65
+      ],
+      "files": [
+        54,
+        76,
+        82
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -31.3454157782516,
+          -7.6923076923076925,
+          -4.6875
+        ],
+        [
+          -11.940298507462686,
+          0.0,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        0,
+        0,
+        0
+      ],
+      "only_137M_vs_method": [
+        14,
+        2,
+        1
+      ]
+    },
+    "gpt-6.2-astra/paths": {
+      "caught": [
+        48,
+        56,
+        61
+      ],
+      "files": [
+        58,
+        69,
+        75
+      ],
+      "seconds_p50_p95": [
+        36.82702577440068,
+        60.67933022696525
+      ],
+      "difference_95pp": [
+        [
+          -25.757575757575758,
+          -23.076923076923077,
+          -14.925373134328357
+        ],
+        [
+          -4.6875,
+          -4.615384615384616,
+          -1.5384615384615385
+        ]
+      ],
+      "only_method_vs_137M": [
+        2,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        12,
+        10,
+        5
+      ]
+    },
+    "gpt-6.2-astra/paths-fusion": {
+      "caught": [
+        59,
+        64,
+        65
+      ],
+      "files": [
+        71,
+        78,
+        79
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -3.0303030303030303,
+          -6.349206349206349,
+          -4.6875
+        ],
+        [
+          6.349206349206349,
+          3.125,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        2,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        1,
+        2,
+        1
+      ]
+    },
+    "gpt-6.2-astra/sharded": {
+      "caught": [
+        55,
+        60,
+        62
+      ],
+      "files": [
+        68,
+        75,
+        78
+      ],
+      "seconds_p50_p95": [
+        582.0334940557368,
+        1022.3034519676585
+      ],
+      "difference_95pp": [
+        [
+          -13.641608391608388,
+          -15.384615384615385,
+          -12.307692307692308
+        ],
+        [
+          4.689360119047592,
+          0.0,
+          -1.4705882352941175
+        ]
+      ],
+      "only_method_vs_137M": [
+        4,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        7,
+        6,
+        4
+      ]
+    },
+    "gpt-6.2-astra/fusion": {
+      "caught": [
+        58,
+        64,
+        66
+      ],
+      "files": [
+        70,
+        78,
+        81
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -7.462686567164178,
+          -6.349206349206349,
+          0.0
+        ],
+        [
+          7.6923076923076925,
+          3.125,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        3,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        3,
+        2,
+        0
+      ]
+    },
+    "gpt-6-luna/paths": {
+      "caught": [
+        32,
+        40,
+        45
+      ],
+      "files": [
+        35,
+        47,
+        55
+      ],
+      "seconds_p50_p95": [
+        46.49674797663465,
+        98.97926825471222
+      ],
+      "difference_95pp": [
+        [
+          -51.515151515151516,
+          -50.74626865671642,
+          -43.75
+        ],
+        [
+          -26.5625,
+          -25.396825396825395,
+          -20.8955223880597
+        ]
+      ],
+      "only_method_vs_137M": [
+        1,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        27,
+        26,
+        21
+      ]
+    },
+    "gpt-6-luna/paths-fusion": {
+      "caught": [
+        49,
+        61,
+        65
+      ],
+      "files": [
+        59,
+        74,
+        79
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -23.076923076923077,
+          -13.636363636363635,
+          -4.6875
+        ],
+        [
+          -4.615384615384616,
+          0.0,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        1,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        10,
+        5,
+        1
+      ]
+    },
+    "gpt-6-luna/sharded": {
+      "caught": [
+        38,
+        49,
+        54
+      ],
+      "files": [
+        45,
+        62,
+        67
+      ],
+      "seconds_p50_p95": [
+        612.8166117412038,
+        928.279353824677
+      ],
+      "difference_95pp": [
+        [
+          -42.1875,
+          -34.84848484848485,
+          -27.692307692307693
+        ],
+        [
+          -18.461538461538463,
+          -14.285714285714285,
+          -9.230769230769232
+        ]
+      ],
+      "only_method_vs_137M": [
+        1,
+        0,
+        0
+      ],
+      "only_137M_vs_method": [
+        21,
+        16,
+        12
+      ]
+    },
+    "gpt-6-luna/fusion": {
+      "caught": [
+        52,
+        61,
+        64
+      ],
+      "files": [
+        64,
+        75,
+        79
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -16.923076923076923,
+          -12.307692307692308,
+          -7.6923076923076925
+        ],
+        [
+          -1.5384615384615385,
+          -1.4705882352941175,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        1,
+        0,
+        0
+      ],
+      "only_137M_vs_method": [
+        7,
+        4,
+        2
+      ]
+    },
+    "gpt-6.1-terra/paths": {
+      "caught": [
+        42,
+        52,
+        55
+      ],
+      "files": [
+        46,
+        63,
+        68
+      ],
+      "seconds_p50_p95": [
+        25.193342451006174,
+        30.99795031733811
+      ],
+      "difference_95pp": [
+        [
+          -35.38461538461539,
+          -30.891544117647054,
+          -26.153846153846157
+        ],
+        [
+          -12.5,
+          -9.090909090909092,
+          -7.8125
+        ]
+      ],
+      "only_method_vs_137M": [
+        1,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        17,
+        14,
+        11
+      ]
+    },
+    "gpt-6.1-terra/paths-fusion": {
+      "caught": [
+        57,
+        63,
+        65
+      ],
+      "files": [
+        69,
+        77,
+        79
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -7.8125,
+          -9.090909090909092,
+          -4.6875
+        ],
+        [
+          4.6875,
+          2.9850746268656714,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        2,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        3,
+        3,
+        1
+      ]
+    },
+    "gpt-6.1-terra/sharded": {
+      "caught": [
+        56,
+        57,
+        57
+      ],
+      "files": [
+        67,
+        71,
+        71
+      ],
+      "seconds_p50_p95": [
+        185.5423610000871,
+        275.72814366663806
+      ],
+      "difference_95pp": [
+        [
+          -12.121212121212121,
+          -21.53846153846154,
+          -22.388059701492537
+        ],
+        [
+          6.153846153846154,
+          -4.284205231388352,
+          -5.970149253731343
+        ]
+      ],
+      "only_method_vs_137M": [
+        4,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        6,
+        9,
+        9
+      ]
+    },
+    "gpt-6.1-terra/fusion": {
+      "caught": [
+        59,
+        64,
+        65
+      ],
+      "files": [
+        70,
+        78,
+        80
+      ],
+      "seconds_p50_p95": null,
+      "difference_95pp": [
+        [
+          -4.615384615384616,
+          -6.349206349206349,
+          -4.6875
+        ],
+        [
+          7.936507936507936,
+          3.125,
+          0.0
+        ]
+      ],
+      "only_method_vs_137M": [
+        3,
+        1,
+        0
+      ],
+      "only_137M_vs_method": [
+        2,
+        2,
+        1
+      ]
+    }
+  },
+  "costs": {
+    "gpt-6.2-astra/paths": {
+      "responses": {
+        "observations": 66,
+        "median": 1.0,
+        "p95": 2.0,
+        "total": 86.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 36.82702577440068,
+        "p95": 60.67933022696525,
+        "total": 2713.5099774915725
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 43013.5,
+        "p95": 87241.75,
+        "total": 3505798.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 1529.0,
+        "p95": 2768.75,
+        "total": 110890.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 44552.0,
+        "p95": 89383.75,
+        "total": 3616688.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 0.0,
+        "p95": 44160.0,
+        "total": 996864.0
+      }
+    },
+    "gpt-6.2-astra/sharded": {
+      "responses": {
+        "observations": 66,
+        "median": 27.0,
+        "p95": 31.0,
+        "total": 1830.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 582.0334940557368,
+        "p95": 1022.3034519676585,
+        "total": 40227.65101268329
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 474867.5,
+        "p95": 556950.5,
+        "total": 31728087.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 10072.5,
+        "p95": 13857.0,
+        "total": 658884.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 483176.0,
+        "p95": 566600.25,
+        "total": 32386971.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 36800.0,
+        "p95": 85536.0,
+        "total": 2060288.0
+      }
+    },
+    "gpt-6-luna/paths": {
+      "responses": {
+        "observations": 66,
+        "median": 1.0,
+        "p95": 2.0,
+        "total": 83.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 46.49674797663465,
+        "p95": 98.97926825471222,
+        "total": 3719.9700565282255
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 41225.5,
+        "p95": 92335.5,
+        "total": 3387885.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 2432.5,
+        "p95": 4076.75,
+        "total": 177732.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 44108.0,
+        "p95": 96745.75,
+        "total": 3565617.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 0.0,
+        "p95": 70080.0,
+        "total": 729344.0
+      }
+    },
+    "gpt-6-luna/sharded": {
+      "responses": {
+        "observations": 66,
+        "median": 27.0,
+        "p95": 30.75,
+        "total": 1817.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 612.8166117412038,
+        "p95": 928.279353824677,
+        "total": 42027.480540882796
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 483581.0,
+        "p95": 557281.5,
+        "total": 31769876.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 23342.0,
+        "p95": 29046.5,
+        "total": 1582612.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 506605.5,
+        "p95": 583129.25,
+        "total": 33352488.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 0.0,
+        "p95": 86528.0,
+        "total": 1492864.0
+      },
+      "path_plus_sharded_wall_seconds": {
+        "observations": 66,
+        "median": 226.20923149585724,
+        "p95": 336.2948949933052,
+        "total": 16066.273051023483
+      }
+    },
+    "gpt-6.1-terra/paths": {
+      "responses": {
+        "observations": 66,
+        "median": 1.0,
+        "p95": 1.0,
+        "total": 69.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 25.193342451006174,
+        "p95": 30.99795031733811,
+        "total": 1642.5050453282893
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 40835.0,
+        "p95": 45847.0,
+        "total": 2795209.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 1249.0,
+        "p95": 1583.5,
+        "total": 82215.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 42076.5,
+        "p95": 47284.25,
+        "total": 2877424.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 0.0,
+        "p95": 0.0,
+        "total": 114176.0
+      }
+    },
+    "gpt-6.1-terra/sharded": {
+      "responses": {
+        "observations": 66,
+        "median": 27.0,
+        "p95": 30.0,
+        "total": 1793.0
+      },
+      "serialized_seconds": {
+        "observations": 66,
+        "median": 185.5423610000871,
+        "p95": 275.72814366663806,
+        "total": 12786.321608505212
+      },
+      "prompt_tokens": {
+        "observations": 66,
+        "median": 463574.5,
+        "p95": 528517.5,
+        "total": 30502032.0
+      },
+      "completion_tokens": {
+        "observations": 66,
+        "median": 3901.0,
+        "p95": 4723.25,
+        "total": 259056.0
+      },
+      "total_tokens": {
+        "observations": 66,
+        "median": 467996.0,
+        "p95": 532213.0,
+        "total": 30761088.0
+      },
+      "cached_prompt_tokens": {
+        "observations": 66,
+        "median": 0.0,
+        "p95": 43488.0,
+        "total": 372736.0
+      },
+      "path_plus_sharded_wall_seconds": {
+        "observations": 66,
+        "median": 83.85704219341278,
+        "p95": 106.58341735601425,
+        "total": 5635.976321935654
+      }
+    }
+  },
+  "cost_scope": "Successful-response usage. Path timings include request elapsed time. Sharded timings sum request durations, including the path pass; concurrent shards overlap. For Luna and Terra, path_plus_sharded_wall_seconds adds path-pass elapsed time to wall time from the first shard start through atomic final ranking write, including in-stage waits and retries. All-file results use multiplexed access to the gateway. Fusion reuses sharded responses. Structural preprocessing and fusion are excluded. Gateway billing is unavailable.",
+  "evidence": {
+    "file": "zero_shot_model_rankings.jsonl.gz",
+    "sha256": "9003b4afc8c52e1d144bbe630a271dc16beba47543e94c4c4dc46662e9163082",
+    "description": "Per-head top 10% as zero-based indexes into the replay manifest's ordered inventory."
+  },
+  "archived_137M_encoder_only": {
+    "caught": [
+      43,
+      62,
+      62
+    ],
+    "files": [
+      50,
+      75,
+      77
+    ],
+    "source": "inference_text_results.json"
+  },
+  "inventory_pairs": 233877
+}

@@ -1,0 +1,830 @@
+{
+  "locked_at": "2026-12-08T04:00:10.279479+00:00",
+  "preview": false,
+  "primary_candidate": "portfolio-failure-focused",
+  "reference": "astra-shard-module",
+  "retrospective_challenger": "portfolio-initialized",
+  "original_candidate": "dependency_tree",
+  "original_reference": "astra-code",
+  "supplemental_artifacts": {
+    "structural_hard_negative_adapters": {
+      "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/hard-query-adapters/7aa1c180ab3d307e.tar.gz",
+      "sha256": "7aa1c180ab3d307e50e18c66ec01af30022f204b1cf9586aa57116c0f7c7f558",
+      "verified_bytes": 3834108,
+      "files": 10,
+      "contents": "Full-fit failure-focused and graph-negative query adapters, their training negative manifests and portfolio decisions. Extract alongside the main retrieval bundle."
+    },
+    "large_warm_adapter": {
+      "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/large-warm/90e2c1cf37b32f52.tar.gz",
+      "sha256": "90e2c1cf37b32f525ffa490c10d72d13b085b5ce773e11d17bbe0fa5099595df",
+      "verified_bytes": 2876891,
+      "files": 5,
+      "contents": "Full-fit scaled co-edit query adapter, data plan, pooling and portfolio allocations."
+    }
+  },
+  "budgets": [
+    0.01,
+    0.05,
+    0.1
+  ],
+  "selection_evidence": {
+    "cochange-portfolio": {
+      "selection_key": [
+        77,
+        163,
+        73
+      ],
+      "deployable": false,
+      "forward_september": [
+        61,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        188,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "8a8bfe2a03bd8bb5ca4b3c91be81d47c4bdf2a9ad2322e9a5218d29a8b09fb07",
+        "8582e9f5aa9a985c4777caac02b0b3e0067ba8c861dd6d3657118f86ed68b78c"
+      ]
+    },
+    "expert-initialized": {
+      "selection_key": [
+        73,
+        163,
+        72
+      ],
+      "deployable": false,
+      "forward_september": [
+        57,
+        72,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        188,
+        193
+      ],
+      "original_retrospective": [
+        59,
+        65,
+        66
+      ],
+      "metrics_sha256": [
+        "a2ff7ec2409ade0b9368a4afddd0f795b7a033dac28e50103689e8774b4709bc",
+        "9ac6ab020e46227ef0e6550bb2ae03742fb903f7f12c7f9b8303ee2adb3cc65b"
+      ]
+    },
+    "expert-replay-only": {
+      "selection_key": [
+        72,
+        165,
+        70
+      ],
+      "deployable": false,
+      "forward_september": [
+        56,
+        70,
+        73
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        165,
+        190,
+        195
+      ],
+      "original_retrospective": [
+        58,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "14d2021cfc38ee0f65821620d7048b02b8928212820f252da437b56c7720992a",
+        "1e44a964b2e8f7059de2125485b0ff964473a4cd2ddf457c6ac26f6738e27415"
+      ]
+    },
+    "mix-coverage-cpu": {
+      "selection_key": [
+        76,
+        162,
+        70
+      ],
+      "deployable": true,
+      "forward_september": [
+        60,
+        70,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        162,
+        189,
+        196
+      ],
+      "original_retrospective": [
+        59,
+        63,
+        65
+      ],
+      "metrics_sha256": [
+        "c5e7b1b78b7d8c8f57346585a4a1683073bfe781e39c5a6623029a0c9ced5994",
+        "551abd414050520577975e77ba5e9677c621e885d6e5ce74b693003e8ecef4d3"
+      ]
+    },
+    "portfolio-distill-30": {
+      "selection_key": [
+        76,
+        163,
+        74
+      ],
+      "deployable": false,
+      "forward_september": [
+        60,
+        74,
+        76
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        189,
+        195
+      ],
+      "original_retrospective": [
+        58,
+        65,
+        66
+      ],
+      "metrics_sha256": [
+        "52b65a66fee6fafb953e9d78e8df09dc40a481174be53b1fda16880292b59ffe",
+        "46b50410cbe85bdff78e5cb58c1815630c35f531778f67cc91791c9f52893131"
+      ]
+    },
+    "portfolio-distill-70": {
+      "selection_key": [
+        70,
+        158,
+        70
+      ],
+      "deployable": false,
+      "forward_september": [
+        54,
+        70,
+        76
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        158,
+        188,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        63,
+        65
+      ],
+      "metrics_sha256": [
+        "50f2d34fc906c315dd8f2ecec4f10cbb27cd050ead4cf11228fb18338e30cb67",
+        "7abceb276832f411d7b11a075fc7ad8c5aca417685e7762b27ff370aca654fe0"
+      ]
+    },
+    "portfolio-dual": {
+      "selection_key": [
+        74,
+        163,
+        73
+      ],
+      "deployable": false,
+      "forward_september": [
+        58,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        188,
+        194
+      ],
+      "original_retrospective": [
+        60,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "7e01b332a8722476b90b3d8c35c223a2cb85e0b5a427360991a952091d9d7e00",
+        "2491866f95125dbca09d64d94b60c4d57b409bda46f47232a06cbe9b1bacfeeb"
+      ]
+    },
+    "portfolio-failure-focused": {
+      "selection_key": [
+        77,
+        164,
+        72
+      ],
+      "deployable": true,
+      "forward_september": [
+        61,
+        72,
+        76
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        164,
+        191,
+        197
+      ],
+      "original_retrospective": [
+        58,
+        65,
+        66
+      ],
+      "metrics_sha256": [
+        "2bf9b4718e0e081fa7a3c652ea9c9fc1a624624b9ec990c80d305b0bd80493e6",
+        "513fe201162ce41d0abd0ea86356f56c33a7b59ec8c9eeeb0eba46f4d11407dd"
+      ]
+    },
+    "portfolio-graph-negative": {
+      "selection_key": [
+        77,
+        163,
+        72
+      ],
+      "deployable": true,
+      "forward_september": [
+        61,
+        72,
+        76
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        189,
+        195
+      ],
+      "original_retrospective": [
+        59,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "8d4b48bf153513967f65cbe00f1bbed2dd4b7c346a03e961f8237a2131c1c96c",
+        "24b0c5cd56295c4be6627a4add8cbe90d5d2d3405d812e472aa5bf573478c8d3"
+      ]
+    },
+    "portfolio-initialized": {
+      "selection_key": [
+        74,
+        160,
+        72
+      ],
+      "deployable": true,
+      "forward_september": [
+        58,
+        72,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        160,
+        189,
+        194
+      ],
+      "original_retrospective": [
+        61,
+        64,
+        66
+      ],
+      "metrics_sha256": [
+        "cd65d2f64e657f9f8ffeb7ce3ce94d6d06268f24fad537f4decba786225801c3",
+        "2e71ddb4a4fc1c86421e43c660e70b4064ff1712b3256a45d55c21092a233438"
+      ]
+    },
+    "portfolio-interpolated": {
+      "selection_key": [
+        75,
+        163,
+        72
+      ],
+      "deployable": false,
+      "forward_september": [
+        59,
+        72,
+        74
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        189,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "562f0d4b61721369627ff35c301ea394a74032a14a2fcdfbe19bfd5a17651b13",
+        "9957e308a215602ff61d4a434aaa28c04ece4c3408e07b946725ac0a4daafa0d"
+      ]
+    },
+    "portfolio-inverse-initialized": {
+      "selection_key": [
+        76,
+        159,
+        73
+      ],
+      "deployable": false,
+      "forward_september": [
+        60,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        159,
+        189,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        65,
+        66
+      ],
+      "metrics_sha256": [
+        "29c76249d0f8f3a04f9f72fd12b08d551e9f935526a640c79feb8d2f38644a62",
+        "245544c9afe431c1a24b055077abe15343bcef9b0108be30ed42782dc1f45251"
+      ]
+    },
+    "portfolio-joint-replay": {
+      "selection_key": [
+        73,
+        157,
+        73
+      ],
+      "deployable": false,
+      "forward_september": [
+        57,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        157,
+        189,
+        196
+      ],
+      "original_retrospective": [
+        60,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "b5ce7c45c6e3dab747140c8d4e431dd991bdb9b0e0ed36d5a9fee8cafa42fc31",
+        "9641105f84307affb4e434f6ba4e332d9f0405d55ae5901758377dd5e6437643"
+      ]
+    },
+    "portfolio-joint-warmed": {
+      "selection_key": [
+        76,
+        159,
+        72
+      ],
+      "deployable": false,
+      "forward_september": [
+        60,
+        72,
+        74
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        159,
+        188,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "ad2a4a98b9d17b46a7b2a9d048a09a49ebbf517421807c2d1d829ebb9b76f892",
+        "2491e592477f6e133e766b9ec4ae2ae98f9ee0e2216d0c1f43d7061cfb3321e6"
+      ]
+    },
+    "portfolio-large-warm": {
+      "selection_key": [
+        76,
+        163,
+        72
+      ],
+      "deployable": true,
+      "forward_september": [
+        60,
+        72,
+        74
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        189,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        64,
+        65
+      ],
+      "metrics_sha256": [
+        "6d06e9bc708a35b5dd57b64ad4c88b1b0bab4401089af7552473b223cf7980b8",
+        "f9967c6dd3cf56944fa7cfc100e9098afa5d8b4335f64556b91cf08e9852b032"
+      ]
+    },
+    "portfolio-replay-only": {
+      "selection_key": [
+        77,
+        163,
+        73
+      ],
+      "deployable": true,
+      "forward_september": [
+        61,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        188,
+        194
+      ],
+      "original_retrospective": [
+        59,
+        66,
+        66
+      ],
+      "metrics_sha256": [
+        "0974546f79f8ace31ee89d3da9e7d425449cdfaa80603575cd3fe66919f8dc47",
+        "07448563494b425f54481527dbdee155f4df81265b8dfd62aafe3039f94bae7a"
+      ]
+    },
+    "portfolio-shard-warm": {
+      "selection_key": [
+        77,
+        163,
+        73
+      ],
+      "deployable": false,
+      "forward_september": [
+        61,
+        73,
+        75
+      ],
+      "forward_october": [
+        16,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        163,
+        191,
+        196
+      ],
+      "original_retrospective": [
+        59,
+        65,
+        66
+      ],
+      "metrics_sha256": [
+        "fe7e3a8e7d526a6ea9c5e9ccbdd9e19a58c7d3cb9c8b7f4ffd215c39f2316ffe",
+        "8064d137313741046588610661d44338bdd7fc52374f974bdc078310649fca25"
+      ]
+    },
+    "portfolio-token": {
+      "selection_key": [
+        71,
+        160,
+        71
+      ],
+      "deployable": false,
+      "forward_september": [
+        56,
+        71,
+        74
+      ],
+      "forward_october": [
+        15,
+        16,
+        16
+      ],
+      "full_training_oof": [
+        160,
+        187,
+        195
+      ],
+      "original_retrospective": [
+        59,
+        63,
+        65
+      ],
+      "metrics_sha256": [
+        "f2b05c0bbd1ffe8cb743d3223d2a30653c267ecb8f8c8e77adab0734bca024ff",
+        "d2c846afff2f0cb1ee58e1c23d84ccc04206036cdb379e2280a0a22fc2b17488"
+      ]
+    }
+  },
+  "artifact": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/retrieval/c97b02b7f4e33dbd.tar.gz",
+    "sha256": "c97b02b7f4e33dbd2aefc673e4edeff00d57e50bc9bbafdebf058b32a5659330",
+    "verified_bytes": 137334429,
+    "files": 14154,
+    "contents": "Frozen co-edit and replay history, four tree ensembles, CPU slate and rank mixture, seven prior module coverage captures, CodeRank query adapters, pinned base checksums and both portfolio decisions."
+  },
+  "weights": {
+    "portfolio-joint-replay/decision.json": "2f37520bf2c15e1c56c1bd5f5b8b1cb13d749a676a58a6f64121049ffabce84d",
+    "portfolio-initialized-full/decision.json": "eb1f02dec964826405ac0c4d61d34f841594485ba5846d6313a1b8e21cc778d1",
+    "portfolio-failure-focused/decision.json": "08fa1c81a0656c293ffc431c742a4af86893a9c1d328ca0e181dd8ab4ef5829a",
+    "portfolio-replay-only-full/decision.json": "840c74827ab2aadd5202afe389f4b9d53c189c7960a49d894759f80e3c4813c5",
+    "portfolio-failure-focused-full/decision.json": "08fa1c81a0656c293ffc431c742a4af86893a9c1d328ca0e181dd8ab4ef5829a",
+    "portfolio-shard-warm/decision.json": "fa2bed80ff4765be2ea317e35e330ca393a08ea05eb298b75c83a6621d5f167a",
+    "portfolio-initialized/decision.json": "eb1f02dec964826405ac0c4d61d34f841594485ba5846d6313a1b8e21cc778d1",
+    "portfolio-graph-negative/decision.json": "f572e48b05d608991a7c159d4df0eaf725e4f0ed5f8875a7058ce15c4780ce97",
+    "portfolio-distill-70/decision.json": "f8aacc38f1227c3368f563e253897598f916e0687a6cc0e3a6bf254517d2b945",
+    "portfolio-distill-30/decision.json": "d3adadd1d379b8edd881443fc049b58f9e93563c473d909e1bc0ae165077522e",
+    "portfolio-token/decision.json": "a5a2ff298189c9de22868eea00eefb33dad064067741fe3ba119b7a4d953a922",
+    "portfolio-interpolated/decision.json": "640f48b1136c1f154a4f9de300d3430916925b36fc6baa2e876d75438c2b719e",
+    "portfolio-inverse-initialized/decision.json": "79550fac830d9ab1f37ef672f53071dbc517563f03a9b2158673ef06e9e2f6cc",
+    "portfolio-large-warm/decision.json": "4cf99908b0325a23cd860d2788eb35d4a590a89618d1fcf2684a41d259b93745",
+    "portfolio-joint-warmed/decision.json": "038816ebc329ffdfa4dd653c55e0657878ba4420d097e521c15ad060288f2041",
+    "portfolio-replay-only/decision.json": "840c74827ab2aadd5202afe389f4b9d53c189c7960a49d894759f80e3c4813c5",
+    "portfolio-dual/decision.json": "20e75a07fc4b5d3520349f280777fb9ada500e89dbf0feeb31dfdc2c6ec4c297",
+    "mix-coverage-cpu/decision.json": "d750d4ef7980764b9f15ea28128ea26747780d43f5b3fe047aac6474b525e246",
+    "query-eval-initialized/decision.json": "ee6cc9b723a55e8104383c28a82e7f50da6e54737701e37e0cbb8b99ba46f79d",
+    "query-eval-replay-only/decision.json": "b201870d8b33e03a545012f4f82eedacab328719929b638a8c4d7611c384eedd",
+    "query-eval-inverse-initialized/decision.json": "9c05b61db1261d58312aebb345862ea3c3f3836818a7e5e0fa9d8729eb7d3859",
+    "query-eval-graph-negative/decision.json": "88ea3ad276cbb8c2f0b596485ae4dad419b3155ff85bc8f2ecf5cf69a43d2b7f",
+    "query-eval-failure-focused/decision.json": "013ea06a00917c73e4fe6832a4c0c7313e30ecc956fc4c4dc7f4dac3ce695913",
+    "query-eval-distill-70/decision.json": "c187547f6202c7d9c4fb5fc02537542413347979279b6fb6ca7da76b41a9522c",
+    "query-eval-large-warm/decision.json": "332f10009bd278115b4abadf3b6e50aa4a0ce5b129f744eaf49ec63f4b994677",
+    "query-eval-shard-warm/decision.json": "a89ad724561d9d17c0dfd0aa57cace72a1361adc4550da078171eeb0b2f789a9",
+    "query-eval-distill-30/decision.json": "6859d42d150ff56c9b7385e866d30d183c3e60ed6bbb278176bfb3eafd908a95",
+    "remote/query-adapters/large-warm/fold--1/adapter-7/adapter_model.safetensors": "14badeb6e4cc5d67da0dd2244eea73262fc31fb2be1452eb3d50b518246b96e3",
+    "remote/query-adapters/failure-focused/fold--1/adapter-7/adapter_model.safetensors": "53d88ac6599d124ac4462fc9f890133c0b5afc027b028ccd5bec0b03699f7a07",
+    "remote/query-adapters/initialized/fold--1/adapter-7/adapter_model.safetensors": "514831b9b29afe5dc755f36282d4b24e503736be1989f612514126adf07539cd",
+    "remote/query-adapters/replay-only/fold--1/adapter-7/adapter_model.safetensors": "cca6f9170f0d5e8296ab4ad578163f04c3969361c75120203cb7f69b8fd1600d",
+    "remote/query-adapters/graph-negative/fold--1/adapter-7/adapter_model.safetensors": "305add0c8c88b9ffe0f767237d113c2c8e3ca9ec203cad2079df72781b0311b8",
+    "remote/dense/models/nomic/snapshot.json": "e7dcf7def479f5fad61cb588826160164c7dd7d3c1f28d1e42ddea6dcc174653",
+    "slate-eval/budget-45.npz": "a05925420a94ffd5ffef1be410eaaab1e7436d653d221a8ef59bc4de58258c22",
+    "graph-bag/ensemble.json": "42de26af87fcb5ada5ac71bf32b54fb401f2017200f1337db3dde2c117507383",
+    "bag-symbol/ensemble.json": "a7a5c1ba13b42634609ee662284b94c610b30df4463e0d7e7f84aca4389392fe",
+    "bag-profile/ensemble.json": "dd71d454eb93b169665852182d5063de976fc349c54513ba79463b3661f85896",
+    "bag-coverage/ensemble.json": "4771e409dadf867d83fa63c1cbaac2aa9a8624d6554ee14e350aa321f57ad3e3",
+    "base_model": "827529bcd58aef0d9082e66eeff7e7d53a02f62bd005f841a26b3d3e2fb17ebe"
+  },
+  "scoring_scripts": {
+    "adapter_interpolation.py": "4d59de4aad789948e4654a7e1689617e7d09e43538c19ba33c60d50e65aeb02a",
+    "archived_shard_bases.py": "a34f306037e0750cd4c0a5adbc0330c0ecddabaa064d60c86ee01d528d3bb105",
+    "archived_shard_harvest.py": "dfe6048523e4f7cd21a272f76c2d5a86ed377c1943a380c7fc0afd7931f508b2",
+    "archived_shard_reconstruct.py": "d739df64a40d7315f7ba8369712ac8f8a8da0400016cad608fede0c05270660e",
+    "astra_baseline.py": "5665564be4f6a7ae922695a848fa14f6ca094d34ac66055280d7686a4520019a",
+    "astra_graph.py": "77e3d7051c62256ae39467685b9a77159771526ab8a282373d2cbda7c820c7b7",
+    "astra_sharded.py": "7b3cad0d8b448deba6f19868444e67819a2de5609dec31251b02ba96ad8b6ace",
+    "backup_retrieval.py": "08d0608efa9a80a57ae1c48dffda1426dd453db5e10ac769fa15db294d105e7d",
+    "benchmark_cli.py": "a50d625cb4de3122ef7698c6a2d64db52b5a9fdf2df4a689413aca01e00a4339",
+    "benchmark_tree.py": "bedc4d710ec759983f5b5c3226a9197985bd783a5a6c77eb9d30f3bd13271e4d",
+    "branch_audit.py": "72f2125bc6f840436db656b7dda0bcd174f519e3153f05e89a4bc7d765d28068",
+    "cached_dependency.py": "cb428a92f6aac2c0f3863abf7942d791217cb20085185da3909a63a6b2664c88",
+    "choice_fusion.py": "b76e61d518b869c3ffd4e420050e5c028e6a73e89dee19994575c5f24af86949",
+    "choice_inputs.py": "1605b0649dddac2077404af9695c3046951cdba9ea1595765458964c55d1606b",
+    "choice_model.py": "adad8e9e432289a1ed1bf4918f375af5ac860d2fabdaab1abe987e17b78ad4c8",
+    "choose.py": "a0f30df316b616355f9fb039bb2e562dcc4c23441ec3b182fe53d76143caada4",
+    "ci_paired_summary.py": "d6b1b4c3f08c724161fd747d27ecd78562247e3c5d52591c93feb8a703c7f3c3",
+    "cli_latency_report.py": "21a3d2b254da7015a3fbe0ca3ac0c5965576d4c79b43948bce17f074ea695754",
+    "cochange_features.py": "9b1338eed192f05db7515534e92bba7bc8e8b23e0da07a7a2a37279f75a56003",
+    "cochange_history.py": "03534899ded563463736f94f0194a461b7f7c165b94104e5db943fe5d6a22333",
+    "compact_inputs.py": "09c17f6b73df8b36dd080fd1b920abc7aa406536f3af77a88e28a352aadbe3f8",
+    "compare.py": "306d960b60a5cf08736ae6977a5ecc6cc36291b4ecd10f9630aa8541e1da6efb",
+    "conditional_budget.py": "2f686500b31a44f2aad2bcf16ce3688d820834b9aa092c7157bc9f42ea02ace0",
+    "conditional_expert.py": "a2e9ba3e623c0f27981a519700d6fcdfd511ea900450fe59d200ea16afbf6484",
+    "confirmation_archive.py": "e171973570007e8a44642674ba9f26366cbfa8d63d2c04df93755400869e15a3",
+    "context.py": "45c094e8bf923a64480ecc6e0b00e1ff36b498a6027581942b312631b824c16a",
+    "coverage_features.py": "e0bc9107cdfd09c5d8b8b213cda08ef30d4cf84ed1ecefd62755a96a08ee80ef",
+    "coverage_reference.py": "ab08b080a3ea297bc6dac5d6159cbd1e7ca738cf7533fa8fb3d0ed75a5881740",
+    "crossfit.py": "159b2471032eb480450d6ad7d00686c774dfa5279c37272184cce1b6a476f7fb",
+    "crossfit_policy.py": "a3d78af9c737a22145a0ab6097adad724855560d9ba662414aee50bb97aa157d",
+    "dense_corpus.py": "27396b0b96c3a370bba5cd1618add2c58854a1eb19bbada024429adba606fa2b",
+    "dense_encode.py": "4e9c170263e8904831ad43102f5ad5f3290c99618fe2071f7ff4c9584a5b36a6",
+    "dense_eval.py": "db67fafd1509a7df6f9d947a34af5e59e7ed87fc121b48f2581cb7d63229f99f",
+    "dense_rank.py": "7edd6a72d5f55893d3d05d7c5c735de60abe8efed46c8a5019cfa44bb570ef37",
+    "dependency.py": "20350e6e1b4d9af1bf96e7f8d8bd15858e1e84a9df08935df42d06db310e9e9b",
+    "diversify.py": "2817ab8b5b3d8e51052884ee8df99d7fe0efc27b91153e6f5c3027d81428d97f",
+    "edited_test_policy.py": "413e87a77598ebcb8f1c1ac0dac1ba3ad78f37fa752b6a77825fa5a19ebc251e",
+    "embedding_models.py": "bb1c8ae0278e18c346d79a5a37775c28c58dddccb153a032613cf8ee9abaca0d",
+    "expand_fresh_ci.py": "8fb28d46f16b11893cd861f34803605cdd5523d22186fbb14e1dcccbe04d8e7c",
+    "expand_training.py": "ed08b22b47e1c245102c2d36e2da09c83e5466355fc239f1f21cc48012e536a0",
+    "expanded_replay_training.py": "384d21c3cb21712947ba73dda16f3969df7ad3db886c68bd515e3a104172b961",
+    "expert_ranker.py": "993eb2d7e74a229661dfef7eb44bad8adc92c77d20ae52abf6394bb06b36716b",
+    "failure_slices.py": "f33279f497e073f933a7be6833347c5817fcb0abf0c87bde3cfc7b29790d3603",
+    "forward_boost.py": "e849be3923eb4b0b8e249a215085e5207f622e36ecf377c2b0213ec7fa5170f1",
+    "forward_reserve.py": "8ddb396153697f8582b8f3bbf8701ab005a7dca4a85bcd78604c353dc5ab2d95",
+    "freeze_campaign.py": "a68c5eae80ea7e2d366bc59e14dd4a1249a89c8ae17092f636786906d9ce2e3c",
+    "fresh_fixups.py": "3bdf9a96af3a67eb1392226dc8670e006623d31aea9e80dc6bf3d4577b3625bf",
+    "fresh_report.py": "db2b6ebe94e88df2885a43e9a2ac1223ecccadbb90d783e4bae9f2c84d580048",
+    "frontend_repair_frame.py": "2ff892f265b6a7960e9c0d24049fa532fd4c3c3e3d1d01fef3c8364fd9672af1",
+    "fusion.py": "11b7525e2e020f9046cbddf6cf49822f28a656eb6597a71a517b18225589ae1a",
+    "generate_paths.py": "a72a32367cede8521151320c2a988b1928a9937b23e215de7177cc4bd1fa883a",
+    "graph_ablation.py": "ca88eb8a751665dbefe70de11dcdd37ae364053b8b5be2f2cf45ae208ac32ff4",
+    "graph_bagging.py": "90badb608901b4649a1d84ae9a8f969a4047c9874de430b181a091bd7dc5b89a",
+    "graph_heuristic.py": "a3ac5d3a4bb49f1bdd52474c24ce4f6d21712abdd8d243b810b3c92d611b059d",
+    "gte_window_eval.py": "cce6ac0bf4572027334383fcf7b0137135ea04781fc9d60eb38059e980b4c224",
+    "gte_windows.py": "6923658a7ab7e71c17198c64fb79d73c36fbc47ae0a5a47926c3f48a30e44d0c",
+    "infer_code_query.py": "f875064add4238a7a0563ef4ee1dea73825f2d8d722562b5b3a023ca83912e49",
+    "inference_cost_report.py": "8c20d2b8c3d4b3aaefa9cdb4e58380ea0e81e522987e5c441c8199b99f739e27",
+    "inverse_features.py": "0de36c5e8eb7e8d84bb78dc9c6c26788aefcc1f773bf7e453a9881552d279eb8",
+    "inverse_identity.py": "a5d28b3ec8217dff3b9e3ab1b70295e6b71c67f5e0f38aa5c5926552719e7574",
+    "inverse_stress_frame.py": "fc7e6bf173f1e08ed9fc52683c7dc35a4a4fcd3a11562e57e185aa97f042b845",
+    "inverse_stress_predict.py": "fe870072b948f101d3b28c2365050e766ae696ad710b59d2280d6b8eaac91481",
+    "joint_doc_tokens.py": "55a9731e19de6c6476173c858665a6d8f4b431743f02fbbfd31aa0fefd2e1ea3",
+    "joint_tune.py": "8f5105d6518e16041e57f5b94ab6a9e85a7047f975c86e72c6041bb5a711d1f7",
+    "learned_graph.py": "3ef47c91fe091c85eb9637fe931167ede85e3c991be5b07d5d886713b2f1ebac",
+    "learned_graph_inputs.py": "4c30a6196730dea11cf1c59c6080cd7bbc7c98769b5c72a898c668c996ead85f",
+    "line_features.py": "fe504b8e42cdc006b6d8355aaba972c9909bcc251c3e8f2a6e1569cbca3c5a3f",
+    "listwise.py": "6006383ec9df29b63cbfa1775ad71edbbc6a5dd71cb52183a021a8391d7565a1",
+    "manifest.py": "5fab8c266a33de7cdae237c9828c98686d85b6576e2144e6696ff167653eb97e",
+    "merge_adapter.py": "868298dbc26fac0dc5225c6c407c57de558334ac0cc30d30965362be8130382a",
+    "message_features.py": "1ab9705e98fcc61953282e9f885c305967f0d1193834ba0cbff0ae1899e81c37",
+    "mine_history.py": "233203780884211dce8ef75a56da85b82a0a031fb70ee32e696855a5cb7ec4f1",
+    "multiview.py": "0b578a2f2f3f6a0cecdda7ab459840692e651ee80dff9a0b58f6d2d210eddc1a",
+    "mutation_driver.py": "9b46447034f23e6ec695cbd73331af6b2db8e23d8930e45072b769beb1c0c787",
+    "mutation_transfer.py": "a2c536ccc7c8288c9ed8b4c92051ceb57a0b938cf9ee3d7121a68aa992c894c9",
+    "native_policy.py": "dd80cb280d9fc0ec5cc671609e8437e5fbee4bb68dec845fb83f69f43462023d",
+    "native_priority.py": "244ba9d70865e4cfbcbd2eeab741bb87ccfa47d8219f5f49b6c56269437b7b71",
+    "native_report.py": "be1a4c47087ce2295ccaa75716406c59e3ee2c9b30ac8a71bc65c8ec2e75bf8d",
+    "observed_encoder_corpus.py": "03005637c3f2ff1ba5edf3d2069700543580a3286707edb830e8e38c5cfb0a49",
+    "october_checks.py": "38cef3e0ebe7ab2249446022edffa53cb9a52e45896f755274d66b3f39190ea3",
+    "october_replication.py": "de619c2234f1cfa9cab52f6f1d7decd08ed8e2ee545c81f29fc40448d9abf340",
+    "operating_curve.py": "f01d6bb81de93c64ae4e7cc23ac7da6de98e05f4a83130fc8192531963ecb115",
+    "pack_shard_queries.py": "b6f43a90fc18bd64977d0c3fb4eb18e1d008cf6fb4c5e1d5dc58b40162e862f6",
+    "paired_fusion.py": "63c2a69870438b9f4bcbd84a95b10931d2b15230056f5fe97b03fd674c4b6b4c",
+    "plot_confirmation.py": "f8ff3e38b73084363f9de46a77594f677288e979aa09163134c67ab6fe5b4e7d",
+    "portable.py": "0affe29fb8bf6b06a1a75a14d775c33d2bb7e3746f6122258c1b30bb54c8b56c",
+    "portfolio.py": "bea3b0cc08b23c54011db8cdf40b4b3e3c01333989661068645817f7c1fe3644",
+    "predict_joint.py": "a19de597d636462915fe143a37202ac655e5d21fec7ff94faa4665472e540f80",
+    "prepare_blind.py": "65223ca6046759efbeace5cde4b54d2b9f38f2511909b79144ab73db27ccdbcc",
+    "prepare_fresh.py": "1c588dbd13af88645ace510beaefc9eeeaa6f2623a0d27d8a9a9e154e07c88cc",
+    "prompt.py": "abd04b9ceea9ae8965c91b91566e2c87910cbf82305a38036c1b250230ad9e1f",
+    "query_tune.py": "80aee2030f215f6f1d656d9f851be8bd7b561d8cb7561f2071f2319eace734de",
+    "rank_mixture.py": "57770d7a9501f0e5b68be34b8f9918060f28785dde60383044390f6de4bcc15c",
+    "refine_portfolio.py": "6f0e57fda406def0711015488e84c36740f4176afa81cc27b7de02ca6423629e",
+    "repair_parents.py": "2400eda9eb342d5f17b24ea383664e69ace454c7df1e146d331a3684d19df21e",
+    "replay.py": "728bee965c27f6bc5fab2387e6014d13e1ec141206fdefdc964b7e958c09dfda",
+    "retrieve_history.py": "2daaaf88d9411b7a42b1952dfc75102da6f614a043197ff2c9650c10a7956b78",
+    "reuse_blind.py": "667bf362529a21e011e568c7129c691cf04674ed4c8394218607a712a663786e",
+    "reverse_fix_frame.py": "2c613f95e012a5757335e330e817ffd0278580a66275b2f56819ef0fc672182d",
+    "reverse_fix_replay.py": "345798805a38f3218322f5227cd512a29d6948694b948e475d52b381b87f110c",
+    "run_astra.py": "f41fba787664a9456dc1f12f3add737cb70a6ee24d850a00e2d8fc1cfc1a303b",
+    "runtime_reach.py": "aeab61689cab690041c7f18f99a1028143bf8feba9fe4ec7faa9f0f6f9dcb770",
+    "sample_recent_prs.py": "1ebe33ce9d60eb76dce622bd1eb1dd1801077099e929522eb6c4514d204d7e59",
+    "score_choice.py": "f7f88f5625ac8a85ebe39419594a9edce48aff2e43a59e576639dadd4610edf1",
+    "score_dense.py": "6d830c44758521f1936c3a70a42b995cdcf460f49d3db6791fb9873e113a495d",
+    "score_graph_bag.py": "6edb9e6aaed8adecfcc7a7e72aced753f28e046e4707d1b8a48658f5009543fb",
+    "score_mixture.py": "9b8cd6ebe889c977f5182516b23f8f58f56696e28a92f530f39f755bb1c48978",
+    "score_pairs.py": "d9bafb5f50c08fc5479f58066c0d40a9ad07c6296ea388c46b1abb67ad17645d",
+    "score_prepared_stress.py": "ffbf909fe569d933817e778b58be93a9fd3b8f22edbcd6d40af39be4b4a3bb52",
+    "score_slate.py": "779fb5111f5b4299e6e86d6e4f2429926fb6192c676f1a4294f4749e92ef822f",
+    "score_tree.py": "e8e9a81deee63f7bc81644d92f2abeb4f839c4ab608f98fc2d83c5b01a082425",
+    "seed_reach.py": "95ed82bf0cbc7c3d2a1a92925392022af1cab561ae0c775921d4e84858003856",
+    "select_tests.py": "e8d06cb01bf42985e76aff29481fbc5ace8a2e0d9bda944607c2206a98dc4eba",
+    "selection_policy.py": "f0ee11f11672d50bc8d6aecaa53e1c6db0395f36b8d53495da70052c95fc6b4c",
+    "shard_partial_ranker.py": "0036a04e4677970ed9d593020ed86058843733fde4b35413b6e875bbe81801dc",
+    "shard_query_pretrain.py": "ac351dce76f718694f78d3816f94642bf3afc7c4ef4913f1ab2096b567d96c1e",
+    "shard_supervision.py": "286901c38e571863d17635926daf67f11119a7291772f34e97ae6b20b98cc3e7",
+    "shard_training_frame.py": "982c4f138883417b5efe434747566cd2e5cae2c5d5f06ab6880eb71720ab8563",
+    "sharded_comparison.py": "170b96ca008856c72887edadb401d78e3719f8b03b932606029478eda03788b0",
+    "sharded_queue.py": "857e05e57e75fdadd312e59bdec482f101eec1a52076fe3daafeaa923c6e02c1",
+    "slate_eval.py": "60c0950610cf8a975c1a13992537faf5a26f52fc27d7a16aa9dfba8bd278e7ed",
+    "slate_features.py": "e8699b43c85effc5719d248bfaead334905c552548c317b2018c1f716fc8441c",
+    "slate_rank.py": "26d3600ae354cb6e403eb8c8618ca748d81d8c95cae245bf47cfe2913004c880",
+    "snapshot_coverage.py": "865cedc934929a2ce1b9231529fe7ca7e9e463229514eab4ce83e5371cdbe909",
+    "snapshot_lines.py": "18dd93306e25a3f36efea196c6b5b7f9b6d85acfb0377c6ce4b91166a12a2c02",
+    "stack.py": "00f31345829563c3d436c2059977be0847e661701fd8552c34b5cfd12db19202",
+    "stress_report.py": "b79089bf7e7f2a977d09255e9f2901faa05f284ada013c2b264c2ac8811343e1",
+    "strict_historical.py": "bbe96c890d6f35fda9046a80299830d00f087d1fca745516b9fbd06747f6b881",
+    "structural_negatives.py": "1710acb29f965eb443c8f2cc856371516b7c78475743cfb8d1dbd8a64900245a",
+    "structural_training_report.py": "a928b1072f5002bd46820c9c691a932c1499cfebf2aff475c347957155fbd4dc",
+    "suite_cost_report.py": "20f374fb5c5e4b32150f85bbfc1f26cbe8c8cb647dc55efb9218525a0691fb2b",
+    "suite_costs.py": "a9dffb64c9102454389442bd442ee9dee4b1f83ddbf879e4854164701d378a67",
+    "symbol_graph.py": "1c2f4714e85a902590b77f23f579e4a79f06faf78230968048de96ee18839ec8",
+    "temporal_gpu.py": "c4ea0eab6a00f624c09bed4ee2468f400bc3c24528d40269cd7eca9c51d9de21",
+    "temporal_history.py": "9401cb546e7a739191ed01af0c9ad8975a9b7345530e04b7c669876c5598fee2",
+    "temporal_split.py": "25e5356a66c0f81d77526367bd669eb41401f1c84ed6de24c60a39f2bbdfe608",
+    "test_profile.py": "1d14243b4464b562a4207e34fdbbbb7293bd837a143e3b790cf5b49f6653e50a",
+    "token_index.py": "b4eca3ce147ea537c71f465af8d4e9fcf80a1ffb425ed67318dad1e307ccfb3b",
+    "token_rank.py": "27d0f5f162232f21236fa0c027a9113000772c6b0da234f1c12c3c233a95a6c0",
+    "trace_inputs.py": "0440ba391a166d123400d16678e04d545334efdd4f8f6ab79efb3dcf60a9dc06",
+    "train_pointwise.py": "a5a62bd1c7725d32b04cda3113cd1a34c0883446e5ea9051a547adecb969b92c",
+    "unpack_manifest.py": "6eae5e4898a69f02b155eb2f7c858f4f83ad90c070db19acdb6f3150d1f8016b",
+    "unseal_panel.py": "d35cfc94e6b7d672883ede70484bdde4c4570b459194210ce38d22e3838cb503",
+    "weak_data.py": "0721d7c33af0b199c200e38a23079d1190ec3379c005c22007e75c1ceda4ad5c",
+    "weak_dense_corpus.py": "cf52759a1ae8c3a398171a17f48e365f0cfdd3005b090d893d8979f86f9d2549",
+    "worker_budget.py": "8f8bc749b08b86ef9cb12fa5c8a6b2bb1c93dd992cac16417a5aeea342a3e08b"
+  },
+  "denominator": "Historical frontend Jest inventory at each PR head; budgets are max(1,floor(n*fraction)).",
+  "eligibility": "1-5 unchanged test files fail by assertion twice at head and pass at merge base, PR/branch identity verified.",
+  "tie_break": "Higher forward Sep+Oct 1% catch, full term branch-held-out 1%, Sep 5%, smaller parameter count. File rank ties use PCG64 seeded by CRC32 of the SHA.",
+  "reference_harness": "Untuned Astra code excerpts for every file plus the same fixed current import diffusion and prior module coverage.",
+  "panels": {
+    "initial": "9aab145b380e0d6df9769929cd3a99570f345da9d67ba8e369f07cabc453e255",
+    "followon": "758639c60c7d341b17fed94a73287c48ea39f3aa62f82a326f9847d43fd4cd94",
+    "predictions": "562ea6c4fab37507b459859e5e5b3988c041adcd7781924e0905120b1a9f88de"
+  },
+  "references_also_reported": [
+    "astra-shard",
+    "astra-code",
+    "ref-module-astra"
+  ],
+  "stress_frame_sha256": "d23aa8f8c6157e8643fd55c47a33fb4e4f39cf368239fbbe52eb66ffa55d86b4",
+  "stress_eligibility_sha256": "256fd58bb1199b0b6f39aa53147064b6f96fdf792518ddcf94f908491d637a6e",
+  "prediction_commitments": {
+    "astra-shard": 69,
+    "ref-module-astra": 219,
+    "portfolio-failure-focused": 232,
+    "astra-code": 219,
+    "astra-shard-module": 69,
+    "portfolio-initialized": 232,
+    "mix-coverage-cpu": 233,
+    "dependency_tree": 233
+  }
+}

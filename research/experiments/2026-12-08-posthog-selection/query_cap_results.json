@@ -1,0 +1,589 @@
+{
+  "temporal": {
+    "train": {
+      "changes": 123,
+      "budgets": {
+        "4": {
+          "retriever": {
+            "caught": [
+              78,
+              105,
+              116
+            ],
+            "files": [
+              88,
+              126,
+              140
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              97,
+              119,
+              120
+            ],
+            "files": [
+              114,
+              148,
+              150
+            ]
+          },
+          "query_windows": 486
+        },
+        "8": {
+          "retriever": {
+            "caught": [
+              82,
+              110,
+              113
+            ],
+            "files": [
+              92,
+              132,
+              138
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              97,
+              119,
+              120
+            ],
+            "files": [
+              115,
+              147,
+              150
+            ]
+          },
+          "query_windows": 906
+        },
+        "16": {
+          "retriever": {
+            "caught": [
+              81,
+              110,
+              118
+            ],
+            "files": [
+              94,
+              134,
+              143
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              98,
+              119,
+              120
+            ],
+            "files": [
+              116,
+              147,
+              150
+            ]
+          },
+          "query_windows": 1567
+        },
+        "32": {
+          "retriever": {
+            "caught": [
+              84,
+              112,
+              116
+            ],
+            "files": [
+              99,
+              136,
+              140
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              98,
+              119,
+              120
+            ],
+            "files": [
+              116,
+              147,
+              150
+            ]
+          },
+          "query_windows": 2460
+        },
+        "all": {
+          "retriever": {
+            "caught": [
+              88,
+              111,
+              116
+            ],
+            "files": [
+              102,
+              136,
+              141
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              98,
+              120,
+              120
+            ],
+            "files": [
+              117,
+              148,
+              151
+            ]
+          },
+          "query_windows": 5912
+        }
+      },
+      "max_abs_score_error_for_untruncated_cases": 0.000244140625
+    },
+    "dev": {
+      "changes": 80,
+      "budgets": {
+        "4": {
+          "retriever": {
+            "caught": [
+              44,
+              57,
+              61
+            ],
+            "files": [
+              50,
+              74,
+              79
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              60,
+              72,
+              76
+            ],
+            "files": [
+              68,
+              90,
+              97
+            ]
+          },
+          "query_windows": 319
+        },
+        "8": {
+          "retriever": {
+            "caught": [
+              46,
+              59,
+              65
+            ],
+            "files": [
+              53,
+              74,
+              82
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              58,
+              73,
+              76
+            ],
+            "files": [
+              67,
+              91,
+              98
+            ]
+          },
+          "query_windows": 615
+        },
+        "16": {
+          "retriever": {
+            "caught": [
+              46,
+              60,
+              64
+            ],
+            "files": [
+              51,
+              77,
+              82
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              59,
+              72,
+              76
+            ],
+            "files": [
+              68,
+              90,
+              98
+            ]
+          },
+          "query_windows": 1130
+        },
+        "32": {
+          "retriever": {
+            "caught": [
+              47,
+              61,
+              68
+            ],
+            "files": [
+              54,
+              78,
+              85
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              62,
+              72,
+              76
+            ],
+            "files": [
+              71,
+              90,
+              98
+            ]
+          },
+          "query_windows": 1901
+        },
+        "all": {
+          "retriever": {
+            "caught": [
+              51,
+              61,
+              68
+            ],
+            "files": [
+              59,
+              78,
+              85
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              61,
+              72,
+              76
+            ],
+            "files": [
+              69,
+              90,
+              98
+            ]
+          },
+          "query_windows": 4741
+        }
+      },
+      "max_abs_score_error_for_untruncated_cases": 0.000244140625
+    },
+    "selected_cap": "4"
+  },
+  "full": {
+    "train": {
+      "changes": 203,
+      "budgets": {
+        "4": {
+          "retriever": {
+            "caught": [
+              128,
+              165,
+              179
+            ],
+            "files": [
+              144,
+              204,
+              221
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              159,
+              190,
+              196
+            ],
+            "files": [
+              185,
+              238,
+              247
+            ]
+          },
+          "query_windows": 805
+        },
+        "8": {
+          "retriever": {
+            "caught": [
+              132,
+              168,
+              178
+            ],
+            "files": [
+              149,
+              207,
+              221
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              162,
+              191,
+              196
+            ],
+            "files": [
+              188,
+              239,
+              247
+            ]
+          },
+          "query_windows": 1521
+        },
+        "16": {
+          "retriever": {
+            "caught": [
+              130,
+              172,
+              181
+            ],
+            "files": [
+              150,
+              212,
+              225
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              162,
+              191,
+              197
+            ],
+            "files": [
+              188,
+              239,
+              248
+            ]
+          },
+          "query_windows": 2697
+        },
+        "32": {
+          "retriever": {
+            "caught": [
+              137,
+              171,
+              184
+            ],
+            "files": [
+              160,
+              211,
+              227
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              164,
+              192,
+              197
+            ],
+            "files": [
+              191,
+              241,
+              249
+            ]
+          },
+          "query_windows": 4361
+        },
+        "all": {
+          "retriever": {
+            "caught": [
+              142,
+              171,
+              181
+            ],
+            "files": [
+              163,
+              212,
+              226
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              164,
+              191,
+              197
+            ],
+            "files": [
+              190,
+              240,
+              249
+            ]
+          },
+          "query_windows": 10653
+        }
+      },
+      "max_abs_score_error_for_untruncated_cases": 0.000244140625
+    },
+    "retro": {
+      "changes": 66,
+      "budgets": {
+        "4": {
+          "retriever": {
+            "caught": [
+              40,
+              50,
+              57
+            ],
+            "files": [
+              45,
+              61,
+              70
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              58,
+              65,
+              66
+            ],
+            "files": [
+              70,
+              80,
+              81
+            ]
+          },
+          "query_windows": 261
+        },
+        "8": {
+          "retriever": {
+            "caught": [
+              42,
+              51,
+              51
+            ],
+            "files": [
+              48,
+              60,
+              64
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              58,
+              63,
+              66
+            ],
+            "files": [
+              69,
+              77,
+              81
+            ]
+          },
+          "query_windows": 501
+        },
+        "16": {
+          "retriever": {
+            "caught": [
+              39,
+              53,
+              56
+            ],
+            "files": [
+              45,
+              66,
+              71
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              57,
+              63,
+              66
+            ],
+            "files": [
+              68,
+              77,
+              81
+            ]
+          },
+          "query_windows": 906
+        },
+        "32": {
+          "retriever": {
+            "caught": [
+              45,
+              58,
+              58
+            ],
+            "files": [
+              52,
+              71,
+              73
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              58,
+              64,
+              66
+            ],
+            "files": [
+              69,
+              78,
+              81
+            ]
+          },
+          "query_windows": 1512
+        },
+        "all": {
+          "retriever": {
+            "caught": [
+              43,
+              62,
+              62
+            ],
+            "files": [
+              50,
+              75,
+              77
+            ]
+          },
+          "portfolio": {
+            "caught": [
+              58,
+              65,
+              66
+            ],
+            "files": [
+              69,
+              79,
+              81
+            ]
+          },
+          "query_windows": 4044
+        }
+      },
+      "max_abs_score_error_for_untruncated_cases": 0.000244140625
+    },
+    "selected_cap": "32"
+  },
+  "selected_cap_cpu": {
+    "cores": [
+      76,
+      77,
+      78,
+      79
+    ],
+    "precision": "fp32",
+    "query_cap": 32,
+    "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+    "model_load_seconds": 2.6413463670178317,
+    "index_load_seconds": 0.3942791000008583,
+    "requests": 10,
+    "median_seconds": 19.357323211996118,
+    "p95_seconds": 21.184814616292716,
+    "scope": "Tokenize complete query, choose capped windows, run the frozen query encoder and compare against all cached full-file test vectors. A warm-up request precedes the ten chronological benchmark heads."
+  }
+}

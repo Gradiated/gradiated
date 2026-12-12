@@ -1,0 +1,36 @@
+{
+  "locked_at": "2026-12-08T00:08:34.844484+00:00",
+  "primary_candidate": "dependency_tree",
+  "reference": "astra_code",
+  "budgets": [
+    0.01,
+    0.05,
+    0.1
+  ],
+  "model": {
+    "type": "LightGBM binary",
+    "trees": 100,
+    "leaves": 1200,
+    "splits": 1100,
+    "features": 84,
+    "file_bytes": 151741
+  },
+  "selection": "October-only selection of model and blend, then retrospective inspection; fresh labels remain sealed.",
+  "fresh_inputs": "fresh-v2. Sorted historically present changed non-Jest files. Same diff and test input construction as the retrospective benchmark.",
+  "cohorts": [
+    "CI heads with failed Jest checks and full replay",
+    "Independent full-suite pre-edit audits",
+    "Target-only pre-edit replays, reported separately"
+  ],
+  "eligible": "One to five reproducible unedited failing files, fail twice at PR and pass at merge base; paired identical historical file inventories. PR identity audit required.",
+  "challengers": "Additional candidates may be frozen using earlier data before opening any fresh outcomes. This predeclared candidate and code-aware reference will be reported regardless of challenger selection.",
+  "hashes": {
+    "dependency_tree.txt": "e9b8460e47066cb6e508e1b198944f93e6532b00abe3ad6b6bd61077eea58966",
+    "portable.py": "0affe29fb8bf6b06a1a75a14d775c33d2bb7e3746f6122258c1b30bb54c8b56c",
+    "dependency.py": "20350e6e1b4d9af1bf96e7f8d8bd15858e1e84a9df08935df42d06db310e9e9b",
+    "score_tree.py": "e8e9a81deee63f7bc81644d92f2abeb4f839c4ab608f98fc2d83c5b01a082425",
+    "compact_inputs.py": "09c17f6b73df8b36dd080fd1b920abc7aa406536f3af77a88e28a352aadbe3f8",
+    "astra_baseline.py": "5665564be4f6a7ae922695a848fa14f6ca094d34ac66055280d7686a4520019a",
+    "replay_manifest.jsonl.gz": "cf5462b0997e93dfe8f14e8d900ccd2322ea9ed3558a6a71b7f68dad5d53409b"
+  }
+}

@@ -1,0 +1,95 @@
+{
+  "by_source": {
+    "ci_full": {
+      "planned": 11,
+      "reported_attempts": 11,
+      "completed_changes": 11,
+      "zero_confirmed": 1,
+      "eligible": 9,
+      "paired": 9
+    },
+    "ci_forward_reserve": {
+      "planned": 53,
+      "reported_attempts": 53,
+      "completed_changes": 53,
+      "zero_confirmed": 43,
+      "eligible": 9,
+      "paired": 9
+    },
+    "october_checks": {
+      "planned": 1,
+      "reported_attempts": 1,
+      "completed_changes": 1,
+      "zero_confirmed": 1,
+      "eligible": 0,
+      "paired": 0
+    },
+    "october_replication": {
+      "planned": 0,
+      "reported_attempts": 0,
+      "completed_changes": 0,
+      "zero_confirmed": 0,
+      "eligible": 0,
+      "paired": 0
+    }
+  },
+  "eligible_unique_heads": 18,
+  "paired_unique_heads": 18,
+  "paired_prs": 13,
+  "reference": "astra-shard-module",
+  "candidate": "portfolio-failure-focused",
+  "known_failing_files": 18,
+  "methods": {
+    "portfolio-failure-focused": {
+      "caught": [
+        17,
+        17,
+        17
+      ],
+      "files": [
+        17,
+        17,
+        17
+      ]
+    },
+    "astra-shard-module": {
+      "caught": [
+        18,
+        18,
+        18
+      ],
+      "files": [
+        18,
+        18,
+        18
+      ]
+    }
+  },
+  "only_candidate": [
+    0,
+    0,
+    0
+  ],
+  "only_reference": [
+    1,
+    1,
+    1
+  ],
+  "difference_95pp": [
+    [
+      -20.0,
+      -20.0,
+      -20.0
+    ],
+    [
+      0.0,
+      0.0,
+      0.0
+    ]
+  ],
+  "paired_pr_permutation_p": [
+    1.0,
+    1.0,
+    1.0
+  ]
+}

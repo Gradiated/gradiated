@@ -1,0 +1,15 @@
+{
+  "workflows": 2833,
+  "untouched_branches": 1234,
+  "screened": 400,
+  "screening": {
+    "no_failed_jest": 288,
+    "empty_jobs": 53,
+    "unavailable_jobs": 59
+  },
+  "verified_distinct_prs": 0,
+  "registered": 0,
+  "protected_prs": 2189,
+  "protected_aliases": 903,
+  "frame_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+}

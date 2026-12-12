@@ -1,0 +1,294 @@
+{
+  "totals": {
+    "sampled_workflows": 88,
+    "workflows_with_failed_jest": 17,
+    "jobs": 25,
+    "accessible_logs": 7,
+    "named_by_annotation": 2,
+    "named_by_log": 2,
+    "named_by_either": 2
+  },
+  "jobs": [
+    {
+      "run": 22150096133,
+      "month": "2026-02",
+      "job": 64038737447,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 22150096133,
+      "month": "2026-02",
+      "job": 64038737533,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 23361943638,
+      "month": "2026-03",
+      "job": 67967218929,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 24052930009,
+      "month": "2026-04",
+      "job": 70152655759,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 26482854844,
+      "month": "2026-05",
+      "job": 77983780420,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 26204268398,
+      "month": "2026-05",
+      "job": 77100690927,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 27339829057,
+      "month": "2026-06",
+      "job": 80773538974,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 27644416279,
+      "month": "2026-06",
+      "job": 81753148353,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 26968289779,
+      "month": "2026-06",
+      "job": 79576700432,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 26827891336,
+      "month": "2026-06",
+      "job": 79100602831,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 26827891336,
+      "month": "2026-06",
+      "job": 79100603677,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 27224609070,
+      "month": "2026-06",
+      "job": 80388507380,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 31527284414,
+      "month": "2026-08",
+      "job": 93909977963,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 31527284414,
+      "month": "2026-08",
+      "job": 93909978188,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 31800036528,
+      "month": "2026-08",
+      "job": 94765759181,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 35905220108,
+      "month": "2026-09",
+      "job": 107331524033,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 34546985291,
+      "month": "2026-09",
+      "job": 103101943880,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 33756079702,
+      "month": "2026-09",
+      "job": 100651093639,
+      "available": false,
+      "bytes": null,
+      "log_sha256": null,
+      "log_paths": [],
+      "annotation_paths": []
+    },
+    {
+      "run": 46140208846,
+      "month": "2026-11",
+      "job": 140964295939,
+      "available": true,
+      "bytes": 889417,
+      "log_sha256": "56681dbacefaf5bc50f37bfb596f4f156a37bd00c335e515b6b9ee0c3366b89e",
+      "log_paths": [
+        "../products/workflows/frontend/Transactional/impact/AfterClickingCard.test.tsx"
+      ],
+      "annotation_paths": [
+        "../products/workflows/frontend/Transactional/impact/AfterClickingCard.test.tsx"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809912949,
+      "available": true,
+      "bytes": 2735906,
+      "log_sha256": "a91bb863f95bdbfa811b76c7c8360c88a5bfbb6f182c17f04d36e4ddbe3eb6dc",
+      "log_paths": [
+        "src/lib/components/Account/ProjectSwitcher.test.tsx",
+        "src/lib/logic/sceneRenderedLogic.test.ts"
+      ],
+      "annotation_paths": [
+        "src/lib/components/Account/ProjectSwitcher.test.tsx",
+        "src/lib/logic/sceneRenderedLogic.test.ts"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809913046,
+      "available": true,
+      "bytes": 1539553,
+      "log_sha256": "e2937bfc5d85ee6b3114eaeea11e0b0cdd8ac5627107b50006550afef170203c",
+      "log_paths": [
+        "src/layout/today/TodayProjectMenu.test.tsx"
+      ],
+      "annotation_paths": [
+        "src/layout/today/TodayProjectMenu.test.tsx"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809913072,
+      "available": true,
+      "bytes": 19808415,
+      "log_sha256": "ef4901d94f3c35672f0fbc8681bf53ddf79b4b96aad371be5039b9a37ffaa973",
+      "log_paths": [
+        "src/layout/today/todayHelpMenuRedirectLogic.test.ts"
+      ],
+      "annotation_paths": [
+        "src/layout/today/todayHelpMenuRedirectLogic.test.ts"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809913122,
+      "available": true,
+      "bytes": 5496956,
+      "log_sha256": "08677b7f333a559d74741ab7333d50326a500b0a8b267270edafe8f0ef079ebe",
+      "log_paths": [
+        "../products/conversations/frontend/supportTicketCounterLogic.test.ts"
+      ],
+      "annotation_paths": [
+        "../products/conversations/frontend/supportTicketCounterLogic.test.ts"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809913156,
+      "available": true,
+      "bytes": 2573209,
+      "log_sha256": "3cc9657bd495a39a15c906f23e06f25e9879fe17adf9acbc6d3ba63e2ff0f191",
+      "log_paths": [
+        "src/layout/today/TodayPhoneHeader.test.tsx"
+      ],
+      "annotation_paths": [
+        "src/layout/today/TodayPhoneHeader.test.tsx"
+      ]
+    },
+    {
+      "run": 47870724578,
+      "month": "2026-12",
+      "job": 146809913241,
+      "available": true,
+      "bytes": 2915498,
+      "log_sha256": "ba76ac3e6cea5b3e50b305ab8544be81937f736272a760180f287962a9760e0f",
+      "log_paths": [
+        "src/lib/components/Account/newAccountMenuLogic.test.ts"
+      ],
+      "annotation_paths": [
+        "src/lib/components/Account/newAccountMenuLogic.test.ts"
+      ]
+    }
+  ],
+  "scope": "Explicit reported paths only. These observations require revision/path resolution and base controls before becoming change-induced failure labels."
+}

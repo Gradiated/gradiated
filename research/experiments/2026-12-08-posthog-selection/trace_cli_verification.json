@@ -1,0 +1,14 @@
+[
+  {
+    "sha": "0e92fe91c1879c2f33a3fd423928e5f18635852d",
+    "inventory": 3115,
+    "identical_ordered_prefix": 311,
+    "seconds": 56.066031706985086
+  },
+  {
+    "sha": "d7f36a612129778f923b800bc903d54ebdd5a995",
+    "inventory": 3993,
+    "identical_ordered_prefix": 399,
+    "seconds": 72.13714233698556
+  }
+]

@@ -1,0 +1,122 @@
+{
+  "base": "Qwen/Qwen3-Reranker-0.6B",
+  "base_parameters": 595776512,
+  "qwen_pointwise_adapter": {
+    "runtime_path": ".agents/runtime/tsel/data/resume/qwen-ft/adapters/epoch-1/adapter_model.safetensors",
+    "sha256": "bd47a3351998a22e762c1470d48e1ae038c57d6a69e80c3dae0fdf88e5d49ad5",
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/qwen-pointwise-epoch-1/",
+    "verified_bytes": 9189904
+  },
+  "replay_manifest_sha256": "cf5462b0997e93dfe8f14e8d900ccd2322ea9ed3558a6a71b7f68dad5d53409b",
+  "base_revision": "e61197ed45024b0ed8a2d74b80b4d909f1255473",
+  "alternative_coder_revision": "ea3f2471cf1b1f0db85067f1ef93848e38e88c25",
+  "published_replay_manifest": {
+    "file": "replay_manifest.json",
+    "sha256": "908a5e7d88d0f4bf16fd97584f0245569258d8e322ccaa1fc412a3ab222b4cb9",
+    "cases": 285,
+    "distinct_paths": 4771,
+    "verified_identical_to_original": true
+  },
+  "early_graph_and_slate_models": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/early-models/models-0200.tar.gz",
+    "sha256": "f90fb1b7c75287548d1b5cb4f5d887b4023bd0f5df93d7c7cb6abd6218da6543",
+    "verified_bytes": 22439405,
+    "contents": "Three structural ensembles, CPU slate weights, Qwen four-choice adapter, and fitted mixture decisions"
+  },
+  "retrieval_and_coverage_models": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/retrieval/c97b02b7f4e33dbd.tar.gz",
+    "sha256": "c97b02b7f4e33dbd2aefc673e4edeff00d57e50bc9bbafdebf058b32a5659330",
+    "verified_bytes": 137334429,
+    "files": 14154,
+    "contents": "Frozen co-edit and replay history, four tree ensembles, CPU slate and rank mixture, seven prior module coverage captures, CodeRank query adapters, pinned base checksums and both portfolio decisions."
+  },
+  "structural_hard_negative_adapters": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/hard-query-adapters/7aa1c180ab3d307e.tar.gz",
+    "sha256": "7aa1c180ab3d307e50e18c66ec01af30022f204b1cf9586aa57116c0f7c7f558",
+    "verified_bytes": 3834108,
+    "files": 10,
+    "contents": "Full-fit failure-focused and graph-negative query adapters, their training negative manifests and portfolio decisions. Extract alongside the main retrieval bundle."
+  },
+  "large_warm_adapter": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/large-warm/90e2c1cf37b32f52.tar.gz",
+    "sha256": "90e2c1cf37b32f525ffa490c10d72d13b085b5ce773e11d17bbe0fa5099595df",
+    "verified_bytes": 2876891,
+    "files": 5,
+    "contents": "Full-fit scaled co-edit query adapter, data plan, pooling and portfolio allocations."
+  },
+  "pre_unseal_lock": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/freeze/d3badfd67e3e05aa.tar.gz",
+    "sha256": "d3badfd67e3e05aade224286eba7288892b369220a3a86219a9b967326f67b2e",
+    "verified_bytes": 151161,
+    "files": 6,
+    "contents": "Cohorts, frozen eligibility and selection decisions, and SHA256 commitments for the blind inputs and predictions present at 05:00 Berlin."
+  },
+  "secondary_trace_challenger": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/trace-challenger/b602a6de4154bb1d.tar.gz",
+    "sha256": "b602a6de4154bb1d9ccb0fc34a49b3fba1627d1841c9b30a00ea61a7aaf9baaf",
+    "verified_bytes": 11908304,
+    "files": 13,
+    "contents": "Post-release challenger rule, development metrics, reconstructed execution profiles and independent follow-on prediction commitments."
+  },
+  "alternative_query_encoders": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/alternate-encoders/e85a5bc910ab41e3.tar.gz",
+    "sha256": "e85a5bc910ab41e353cb64c50121f67085901c40c39eaf28ffe734408a8f0901",
+    "verified_bytes": 10760511,
+    "files": 22,
+    "contents": "Full-fit Qwen3-Embedding-0.6B and CodeT5+110M query adapters for both training horizons, base revisions and hashes, and the fitted retrieval and portfolio decisions."
+  },
+  "additional_ci_and_passage_training": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/additional-training/b0a9af10b4bc169a.tar.gz",
+    "sha256": "b0a9af10b4bc169affe14d6c805fc311c8bb8060bdd45aed781b4cc481676d62",
+    "verified_bytes": 23243179,
+    "files": 59,
+    "contents": "The 98 April\u2013May PRs, sampled file-level statuses, base and head observations, selected adapters and decisions for the historical CI and passage-selection experiments at both evaluation horizons."
+  },
+  "edited_line_adapter": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/diff-edits/7bf0d37b4223456a.tar.gz",
+    "sha256": "7bf0d37b4223456acf0c30694caeff951ec0ba23c024d43e84bbbe8f8597d459",
+    "verified_bytes": 1657105,
+    "files": 5,
+    "contents": "The 137M edited-line query adapter, fitted portfolio decisions and preopening lock. Extract alongside the main retrieval and structural hard-negative archives."
+  },
+  "package_prediction_checkpoint": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/package-preopening/37d380ea033927f1.tar.gz",
+    "sha256": "37d380ea033927f1d23049accdfbd37b4695842143954ae8d5ed6982b4f58eb5",
+    "verified_bytes": 4051,
+    "files": 2,
+    "contents": "Preopening commitments to all twelve package-panel inputs and all five method rankings."
+  },
+  "training_seed_replication": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/seed-replication/dd60ee7c05b372d1.tar.gz",
+    "sha256": "dd60ee7c05b372d1f89f4bf463459388be4baea3dfbaa75f8787fc5e0eb820f0",
+    "verified_bytes": 11651294,
+    "files": 450,
+    "contents": "Two extra edited-line adapter seeds at each training horizon, checkpoint metadata and the six-cell fixed-encoder inference ablation scores."
+  },
+  "stacked_preopening": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/stacked-preopening/ed5cdd985e931fb2.tar.gz",
+    "sha256": "ed5cdd985e931fb219c0b3c3331e9b9e9e8a505240e94a630ee8bfcd88662cf6",
+    "verified_bytes": 1432,
+    "files": 2,
+    "contents": "Inputs and per-method prediction checksums before revealing the registered stacked-PR comparison."
+  },
+  "confirmation_replays_and_rankings": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/confirmation/2fff03343b20cf98.tar.gz",
+    "sha256": "2fff03343b20cf984e066aafa660970809ddcbad2d7359efdb419d4a4044febb",
+    "verified_bytes": 25891898,
+    "files": 64,
+    "contents": "305 natural inventories, 340 replay attempts, ranked test indexes, assertion controls, synthetic and stacked-PR replays, and matched historic test rankings for 82 October and November\u2013December changes. Includes independent aggregate reconstruction and public source checksums."
+  },
+  "public_frontend_workflow_census": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/workflow-census/f38705b90d077c3f.tar.gz",
+    "sha256": "f38705b90d077c3febcd8f562d687b652a8a8207fc9bcb5c2cdf0075fd3dcb58",
+    "verified_bytes": 22813442,
+    "files": 7,
+    "contents": "Public frontend pull_request workflow run metadata, the separate failure census, the first acquisition cutoff and a preliminary count report. Each run includes the attempt number reported at acquisition.",
+    "final_count_reconciliation": {
+      "file": "workflow_census_results.json",
+      "sha256": "f4d9f73f6967154d7426c4b74a1a3f1d7807c4f70a7111e908ca7f7cb064c3c5",
+      "method": "Recounts remaining intervals in disjoint windows containing at most 900 publicly reported runs to avoid API count saturation."
+    }
+  }
+}

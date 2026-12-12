@@ -1,0 +1,278 @@
+{
+  "as_of": "2026-12-08T06:37:12.467152+00:00",
+  "cohorts": {
+    "stacked": {
+      "flow": {
+        "registered": 3,
+        "eligible_by_identity": 3,
+        "completed": 3,
+        "errors": 0,
+        "pending": 0,
+        "zero_confirmed": 0,
+        "over_five": 0,
+        "eligible": 3,
+        "currently_listed_eligible": 0
+      },
+      "comparisons": {
+        "astra-code": {
+          "paired": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra-code": {
+              "caught": [
+                0,
+                0,
+                2
+              ],
+              "files": [
+                0,
+                0,
+                2
+              ]
+            }
+          }
+        },
+        "astra-module": {
+          "paired": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra-module": {
+              "caught": [
+                0,
+                0,
+                1
+              ],
+              "files": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "astra-shard-module": {
+          "paired": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra-shard-module": {
+              "caught": [
+                0,
+                0,
+                1
+              ],
+              "files": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        },
+        "diff-edits": {
+          "paired": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "diff-edits": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      },
+      "qualified_challengers": {
+        "diff-edits": {
+          "paired": 3,
+          "methods": {
+            "diff-edits": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra-shard-module": {
+              "caught": [
+                0,
+                0,
+                1
+              ],
+              "files": [
+                0,
+                0,
+                1
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "per_change": [
+    {
+      "sha": "7376e959ed28b95ad65cb649f34911d4c396e0fd",
+      "pr": 137636,
+      "cohort": "stacked",
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "inventory": 4041,
+      "files": {
+        "focused": [
+          0,
+          0,
+          0
+        ],
+        "astra-code": [
+          0,
+          0,
+          1
+        ],
+        "astra-module": [
+          0,
+          0,
+          1
+        ],
+        "astra-shard-module": [
+          0,
+          0,
+          1
+        ],
+        "diff-edits": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "sha": "9465cfa1fa9227421e62b7a38c1a5daf08e36d8d",
+      "pr": 137631,
+      "cohort": "stacked",
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "inventory": 4041,
+      "files": {
+        "focused": [
+          0,
+          0,
+          0
+        ],
+        "astra-code": [
+          0,
+          0,
+          0
+        ],
+        "astra-module": [
+          0,
+          0,
+          0
+        ],
+        "astra-shard-module": [
+          0,
+          0,
+          0
+        ],
+        "diff-edits": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "sha": "eb2c8deb21900e30e0b351fd517a321a385cae8b",
+      "pr": 149610,
+      "cohort": "stacked",
+      "known": [
+        "frontend/src/scenes/integrations/components/GithubIntegration.test.tsx"
+      ],
+      "inventory": 4041,
+      "files": {
+        "focused": [
+          0,
+          0,
+          0
+        ],
+        "astra-code": [
+          0,
+          0,
+          1
+        ],
+        "astra-module": [
+          0,
+          0,
+          0
+        ],
+        "astra-shard-module": [
+          0,
+          0,
+          0
+        ],
+        "diff-edits": [
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ],
+  "interpretation": "The registered head branches form one connected stack. Each target is the immutable workflow's base, including feature branches. Outcomes do not supply independent evidence across three stacks."
+}

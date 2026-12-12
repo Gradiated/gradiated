@@ -1,0 +1,1491 @@
+{
+  "budgets_percent": [
+    1,
+    5,
+    10
+  ],
+  "totals": {
+    "registered": 25,
+    "completed": 25,
+    "original_confirmed_files": 31,
+    "after_alternating_audit": 30,
+    "retained_heads": 24
+  },
+  "cohorts": {
+    "ci_identified": {
+      "completed": 18,
+      "retained": 18,
+      "retained_prs": 13,
+      "comparisons": {
+        "astra_sharded_coverage": {
+          "paired": 18,
+          "known_files": 18,
+          "methods": {
+            "focused": {
+              "caught": [
+                17,
+                17,
+                17
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "astra_sharded_coverage": {
+              "caught": [
+                18,
+                18,
+                18
+              ],
+              "files": [
+                18,
+                18,
+                18
+              ]
+            }
+          }
+        },
+        "astra_two_pass_coverage": {
+          "paired": 18,
+          "known_files": 18,
+          "methods": {
+            "focused": {
+              "caught": [
+                17,
+                17,
+                17
+              ],
+              "files": [
+                17,
+                17,
+                17
+              ]
+            },
+            "astra_two_pass_coverage": {
+              "caught": [
+                18,
+                18,
+                18
+              ],
+              "files": [
+                18,
+                18,
+                18
+              ]
+            }
+          }
+        }
+      }
+    },
+    "repair_parents": {
+      "completed": 4,
+      "retained": 4,
+      "retained_prs": 4,
+      "comparisons": {
+        "astra_sharded_coverage": {
+          "paired": 4,
+          "known_files": 9,
+          "methods": {
+            "focused": {
+              "caught": [
+                1,
+                3,
+                4
+              ],
+              "files": [
+                3,
+                7,
+                8
+              ]
+            },
+            "astra_sharded_coverage": {
+              "caught": [
+                4,
+                4,
+                4
+              ],
+              "files": [
+                4,
+                9,
+                9
+              ]
+            }
+          }
+        },
+        "astra_two_pass_coverage": {
+          "paired": 4,
+          "known_files": 9,
+          "methods": {
+            "focused": {
+              "caught": [
+                1,
+                3,
+                4
+              ],
+              "files": [
+                3,
+                7,
+                8
+              ]
+            },
+            "astra_two_pass_coverage": {
+              "caught": [
+                3,
+                4,
+                4
+              ],
+              "files": [
+                3,
+                8,
+                9
+              ]
+            }
+          }
+        }
+      }
+    },
+    "repair_followon": {
+      "completed": 1,
+      "retained": 0,
+      "retained_prs": 0,
+      "comparisons": {
+        "astra_sharded_coverage": {
+          "paired": 0,
+          "known_files": 0,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra_sharded_coverage": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        },
+        "astra_two_pass_coverage": {
+          "paired": 0,
+          "known_files": 0,
+          "methods": {
+            "focused": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            },
+            "astra_two_pass_coverage": {
+              "caught": [
+                0,
+                0,
+                0
+              ],
+              "files": [
+                0,
+                0,
+                0
+              ]
+            }
+          }
+        }
+      }
+    },
+    "frontend_repair_full": {
+      "completed": 2,
+      "retained": 2,
+      "retained_prs": 2,
+      "comparisons": {
+        "astra_sharded_coverage": {
+          "paired": 2,
+          "known_files": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                2,
+                2,
+                2
+              ],
+              "files": [
+                3,
+                3,
+                3
+              ]
+            },
+            "astra_sharded_coverage": {
+              "caught": [
+                2,
+                2,
+                2
+              ],
+              "files": [
+                3,
+                3,
+                3
+              ]
+            }
+          }
+        },
+        "astra_two_pass_coverage": {
+          "paired": 2,
+          "known_files": 3,
+          "methods": {
+            "focused": {
+              "caught": [
+                2,
+                2,
+                2
+              ],
+              "files": [
+                3,
+                3,
+                3
+              ]
+            },
+            "astra_two_pass_coverage": {
+              "caught": [
+                2,
+                2,
+                2
+              ],
+              "files": [
+                3,
+                3,
+                3
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "changes": [
+    {
+      "sha": "57cdbda59a3e71e1ae7092836ae61ec2954f5852",
+      "pr": 148953,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+      ],
+      "suites": {
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "sidebarProductMeta Messaging explains itself in sidebar settings"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "dbdae3e3386eda10d7aaa0458816a5852a18544c",
+      "pr": 149173,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx"
+      ],
+      "suites": {
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "HogFlowEditorPanelBuildDetail message category: names the type of a transactional step saved without a category"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "0e527893a93b8b78d9228f76f9a40ee0ffb97053",
+      "pr": 149173,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx"
+      ],
+      "suites": {
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "HogFlowEditorPanelBuildDetail message category: names the type of a transactional step saved without a category"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "13b3a69d18bf048a16c497fd7f589db834d3ba77",
+      "pr": 148953,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts"
+      ],
+      "suites": {
+        "frontend/src/layout/panel-layout/sidebarProductMeta.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "sidebarProductMeta Messaging explains itself in sidebar settings"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "1d7f9e106fcdb44e9f7edc0700b0ac6ac30c51f1",
+      "pr": 148958,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "HogFunctionConfiguration sends a secret header entered in the destination editor when creating the destination"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "2d02d5dc3e7eef62212cc2d9ad0a5ae07a7ec475",
+      "pr": 148958,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/hog-functions/configuration/HogFunctionConfiguration.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "HogFunctionConfiguration sends a secret header entered in the destination editor when creating the destination"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "41c395851f9512afab8177dc98d91dba0036f972",
+      "pr": 149173,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx"
+      ],
+      "suites": {
+        "products/workflows/frontend/Workflows/hogflows/panel/HogFlowEditorPanelBuildDetail.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "HogFlowEditorPanelBuildDetail message category: names the type of a transactional step saved without a category"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "a0ac7accf0ac47d291a9f69fa7a3f606f20c7d1b",
+      "pr": 148668,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/layout/today/todayShellLogic.test.ts"
+      ],
+      "suites": {
+        "frontend/src/layout/today/todayShellLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "todayShellLogic puts /project/1/web under analytics"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "eb4acdd4c78919d7835e8f1abc1ef29bb074db91",
+      "pr": 148668,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/layout/today/todayShellLogic.test.ts"
+      ],
+      "suites": {
+        "frontend/src/layout/today/todayShellLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "todayShellLogic puts /project/1/web under analytics"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "0ae40b639bae10377ed852b1f4cf6cfceba1a156",
+      "pr": 137772,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/workflows/frontend/Transactional/sendFromCode/SendFromCodeSnippet.test.tsx"
+      ],
+      "suites": {
+        "products/workflows/frontend/Transactional/sendFromCode/SendFromCodeSnippet.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "SendFromCodeSnippet sends to the remote EU region in OAuth mode",
+            "SendFromCodeSnippet sends to the remote US region in OAuth mode",
+            "SendFromCodeSnippet sends to this app without an OAuth session"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "a7bb59868c95ed77d503a0e6fa02fc1a96da7c6b",
+      "pr": 133621,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/dashboard/DashboardHeader.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/dashboard/DashboardHeader.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "DashboardHeader shows customization at 600px",
+            "DashboardHeader shows customization at 768px"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "b01d55724cd21d26c89f73530d988142331167ad",
+      "pr": 125588,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/mcp_analytics/frontend/notifications/mcpRecurringReportsLogic.test.ts"
+      ],
+      "suites": {
+        "products/mcp_analytics/frontend/notifications/mcpRecurringReportsLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "mcpRecurringReportsLogic keeps the toggle when the update succeeds"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "053503c735b3a57cd3909dcdfa1d8247b1d97515",
+      "pr": 123579,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "products/signals/frontend/inbox/components/cards/ReportContextMenu.test.tsx"
+      ],
+      "suites": {
+        "products/signals/frontend/inbox/components/cards/ReportContextMenu.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "ReportContextMenu routes the dismiss submenu's note button through the dialog instead of applying it"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "5a17d3429edbc0116d79ffcf909d1b05a48a34b0",
+      "pr": 122688,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/dashboard/DashboardItems.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/dashboard/DashboardItems.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "DashboardItems shows a query status error from an initially serialized insight",
+            "DashboardItems treats a streamed tile error with insight metadata as a server failure"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "8dfea4d1d7faaf898f7fb61b1a35942fa1ad8cb7",
+      "pr": 123835,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/loadPostHogJS.flagRequests.test.ts"
+      ],
+      "suites": {
+        "frontend/src/loadPostHogJS.flagRequests.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "loadPostHogJS feature flag requests sends one flags request with every input on a reload while logged in",
+            "loadPostHogJS feature flag requests sends one flags request with every input on the first page after login",
+            "loadPostHogJS feature flag requests sends one flags request with every input on the page after a project switch"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "c05f4c7f87310e1e37595cd8da6ac6166564f3dd",
+      "pr": 133880,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/settings/settingsSearch.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/settings/settingsSearch.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "settingsSearch finds a setting by its PostHog Desktop name \"subscriptions\" with today-rail-nav on"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "d1c0f88d219a500b26d24bfc7660f7e660b0e59a",
+      "pr": 132298,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/lib/components/EmojiPicker/EmojiPickerPanel.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/lib/components/EmojiPicker/EmojiPickerPanel.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "EmojiPickerPanel aborts a suggestion request when the picker closes",
+            "EmojiPickerPanel counts Unicode characters when checking the endpoint limit",
+            "EmojiPickerPanel does not request suggestions for queries above the endpoint limit",
+            "EmojiPickerPanel moves from search to related emojis with arrow keys",
+            "EmojiPickerPanel offers related emojis when the normal search has no result",
+            "EmojiPickerPanel renders emojis from the same-origin files the build serves"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          0,
+          0,
+          0
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "eea01c99d83c723d71650881b34744bcbd02122d",
+      "pr": 109229,
+      "cohort": "ci_identified",
+      "confirmed": [
+        "frontend/src/scenes/dashboard/DashboardItems.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/dashboard/DashboardItems.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "DashboardItems disables layout controls for read-only viewers",
+            "DashboardItems matches snapshot in edit mode with layout zoom enabled",
+            "DashboardItems shows a query status error from an initially serialized insight"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "32ee414df7a018e59fb998b7df3523c78fd258f4",
+      "pr": 113417,
+      "cohort": "repair_parents",
+      "confirmed": [
+        "frontend/src/scenes/dashboard/DashboardHeader.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/scenes/dashboard/DashboardHeader.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "DashboardHeader Filter edit mode shows correct action buttons",
+            "DashboardHeader Filter edit mode, cannot edit shows correct action buttons",
+            "DashboardHeader Fullscreen mode shows correct action buttons",
+            "DashboardHeader Layout edit mode shows correct action buttons",
+            "DashboardHeader View mode, can edit shows correct action buttons",
+            "DashboardHeader View mode, cannot edit shows correct action buttons",
+            "DashboardHeader keeps the dashboard name and description visible during a background load",
+            "DashboardHeader keeps the scene header visible while the dashboard is loading",
+            "DashboardHeader pressing E in filter edit mode with editor access enters layout editing=true",
+            "DashboardHeader pressing E in view mode with editor access enters layout editing=true",
+            "DashboardHeader pressing E in view mode with viewer access enters layout editing=false",
+            "DashboardHeader reloads the open dashboard when sandbox AI adds an insight to it",
+            "DashboardHeader shows customization without layout editing at 600px",
+            "DashboardHeader shows customization without layout editing at 768px",
+            "DashboardHeader shows the share button as active when sharing is false and empty is false",
+            "DashboardHeader shows the share button as active when sharing is true and empty is false",
+            "DashboardHeader shows the share button as active when sharing is true and empty is true"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          0,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "345e0213733715b6fcebe94488a81a554156705b",
+      "pr": 118563,
+      "cohort": "repair_parents",
+      "confirmed": [
+        "frontend/src/lib/components/PropertyFilters/PropertyFilters.component.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/lib/components/PropertyFilters/PropertyFilters.component.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "PropertyFilters recent selections searching in recents matches by property filter value"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          0,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    },
+    {
+      "sha": "a1009d2824f91f050b196e5dc553106b6011dc03",
+      "pr": 118626,
+      "cohort": "repair_parents",
+      "confirmed": [
+        "frontend/src/queries/nodes/DataVisualization/Components/Charts/SqlLineGraph.test.tsx",
+        "products/business_intelligence/frontend/biAnalysis.test.ts",
+        "products/business_intelligence/frontend/biCatalog.test.ts",
+        "products/business_intelligence/frontend/biComparisonResults.test.ts",
+        "products/business_intelligence/frontend/biSceneLogic.test.ts"
+      ],
+      "suites": {
+        "frontend/src/queries/nodes/DataVisualization/Components/Charts/SqlLineGraph.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "SqlLineGraph x-axis ticks hides x-axis ticks when showXAxisTicks is false",
+            "SqlLineGraph y-axis tick formatting hides only the right gutter when the right axis turns tick labels off"
+          ],
+          "confirmed": true
+        },
+        "products/business_intelligence/frontend/biAnalysis.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "BI analysis queries filters aggregated and calculated results before the final limit (comparison: false)",
+            "BI analysis queries filters aggregated and calculated results before the final limit (comparison: true)"
+          ],
+          "confirmed": true
+        },
+        "products/business_intelligence/frontend/biCatalog.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "only proposes the successfully executed current query, retaining resolved dates and its row cap"
+          ],
+          "confirmed": true
+        },
+        "products/business_intelligence/frontend/biComparisonResults.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "reports result limits without claiming a complete population for 50000 rows"
+          ],
+          "confirmed": true
+        },
+        "products/business_intelligence/frontend/biSceneLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "biSceneLogic opens catalog definitions as fixed snapshots and waits for Run"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          3,
+          5,
+          5
+        ],
+        "astra_sharded_coverage": [
+          1,
+          5,
+          5
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          5,
+          5
+        ]
+      }
+    },
+    {
+      "sha": "0f02d81f37b19be2c2bbcbdd2cfaa0567a861328",
+      "pr": 116884,
+      "cohort": "repair_parents",
+      "confirmed": [
+        "frontend/src/layout/navigation-3000/sidepanel/panels/activity/buildNotificationSourcePath.test.ts",
+        "frontend/src/scenes/onboarding/legacy/onboardingLogic.test.ts"
+      ],
+      "suites": {
+        "frontend/src/layout/navigation-3000/sidepanel/panels/activity/buildNotificationSourcePath.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "buildNotificationSourcePath builds path from source_type and source_id for error_tracking"
+          ],
+          "confirmed": true
+        },
+        "frontend/src/scenes/onboarding/legacy/onboardingLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "onboardingLogic \u2014 flow composition completion redirect URL error_tracking lands on a product-specific page"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          0,
+          0,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          2,
+          2
+        ],
+        "astra_two_pass_coverage": [
+          0,
+          1,
+          2
+        ]
+      }
+    },
+    {
+      "sha": "5de72a6b71a7fc9b8ac796ff26c9070fe51b11eb",
+      "pr": 108112,
+      "cohort": "repair_followon",
+      "confirmed": [],
+      "suites": {
+        "products/product_analytics/frontend/insights/funnels/FunnelBarHorizontalChart/FunnelBarHorizontalChart.test.tsx": {
+          "head": [
+            "fail",
+            "pass",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [],
+          "confirmed": false
+        }
+      },
+      "files_selected": {
+        "focused": [
+          0,
+          0,
+          0
+        ],
+        "astra_sharded_coverage": [
+          0,
+          0,
+          0
+        ],
+        "astra_two_pass_coverage": [
+          0,
+          0,
+          0
+        ]
+      }
+    },
+    {
+      "sha": "0fb054c146660321b1b1f5dd146b138d7d0f0a15",
+      "pr": 119602,
+      "cohort": "frontend_repair_full",
+      "confirmed": [
+        "frontend/src/lib/components/Cards/InsightCard/EditModeEdgeOverlay.test.tsx",
+        "frontend/src/lib/components/Cards/TextCard/TextCard.test.tsx"
+      ],
+      "suites": {
+        "frontend/src/lib/components/Cards/InsightCard/EditModeEdgeOverlay.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "EditModeEdgeOverlay keeps handles shown while moving between overlapping zones",
+            "EditModeEdgeOverlay reveals all resize handles while any zone is hovered"
+          ],
+          "confirmed": true
+        },
+        "frontend/src/lib/components/Cards/TextCard/TextCard.test.tsx": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "TextCard resize handles shows all 8 handles when showResizeHandles is true"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          2,
+          2,
+          2
+        ],
+        "astra_sharded_coverage": [
+          2,
+          2,
+          2
+        ],
+        "astra_two_pass_coverage": [
+          2,
+          2,
+          2
+        ]
+      }
+    },
+    {
+      "sha": "3e739fd8ac3fff232ed00b2ca4e03799491633bf",
+      "pr": 110219,
+      "cohort": "frontend_repair_full",
+      "confirmed": [
+        "frontend/src/scenes/oauth/oauthAuthorizeLogic.test.ts"
+      ],
+      "suites": {
+        "frontend/src/scenes/oauth/oauthAuthorizeLogic.test.ts": {
+          "head": [
+            "fail",
+            "fail",
+            "fail"
+          ],
+          "base": [
+            "pass",
+            "pass",
+            "pass"
+          ],
+          "common_head_failed_assertions": [
+            "oauthAuthorizeLogic expands the wildcard to read scopes when set to read level"
+          ],
+          "confirmed": true
+        }
+      },
+      "files_selected": {
+        "focused": [
+          1,
+          1,
+          1
+        ],
+        "astra_sharded_coverage": [
+          1,
+          1,
+          1
+        ],
+        "astra_two_pass_coverage": [
+          1,
+          1,
+          1
+        ]
+      }
+    }
+  ]
+}

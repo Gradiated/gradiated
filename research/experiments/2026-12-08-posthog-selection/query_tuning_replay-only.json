@@ -1,0 +1,136 @@
+{
+  "family": "nomic-replay-only",
+  "selected": [
+    7,
+    "max",
+    0.5
+  ],
+  "standalone": [
+    7,
+    "top3",
+    1.0
+  ],
+  "stock": [
+    0,
+    "global_top3",
+    1.0
+  ],
+  "results": {
+    "train": {
+      "blend": {
+        "caught": [
+          163,
+          186,
+          194
+        ],
+        "files": [
+          185,
+          233,
+          244
+        ]
+      },
+      "standalone": {
+        "caught": [
+          140,
+          171,
+          183
+        ],
+        "files": [
+          163,
+          212,
+          229
+        ]
+      },
+      "stock": {
+        "caught": [
+          127,
+          158,
+          170
+        ],
+        "files": [
+          145,
+          200,
+          217
+        ]
+      }
+    },
+    "dev": {
+      "blend": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "standalone": {
+        "caught": [
+          12,
+          15,
+          15
+        ],
+        "files": [
+          12,
+          15,
+          16
+        ]
+      },
+      "stock": {
+        "caught": [
+          12,
+          16,
+          16
+        ],
+        "files": [
+          12,
+          17,
+          17
+        ]
+      }
+    },
+    "retro": {
+      "blend": {
+        "caught": [
+          58,
+          66,
+          66
+        ],
+        "files": [
+          68,
+          80,
+          81
+        ]
+      },
+      "standalone": {
+        "caught": [
+          43,
+          61,
+          62
+        ],
+        "files": [
+          49,
+          74,
+          77
+        ]
+      },
+      "stock": {
+        "caught": [
+          46,
+          58,
+          63
+        ],
+        "files": [
+          53,
+          68,
+          77
+        ]
+      }
+    }
+  },
+  "parameters": 137174016,
+  "trainable_adapter": 442368
+}

@@ -1,0 +1,270 @@
+{
+  "replay": {
+    "family": "path-gen-replay",
+    "selected": [
+      0,
+      "raw_full",
+      0.25
+    ],
+    "standalone": [
+      6,
+      "raw_full",
+      1.0
+    ],
+    "stock": [
+      0,
+      "raw_sqrt",
+      1.0
+    ],
+    "results": {
+      "train": {
+        "blend": {
+          "caught": [
+            156,
+            180,
+            191
+          ],
+          "files": [
+            178,
+            220,
+            237
+          ]
+        },
+        "standalone": {
+          "caught": [
+            101,
+            145,
+            155
+          ],
+          "files": [
+            112,
+            168,
+            183
+          ]
+        },
+        "stock": {
+          "caught": [
+            96,
+            121,
+            136
+          ],
+          "files": [
+            110,
+            148,
+            166
+          ]
+        }
+      },
+      "dev": {
+        "blend": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            8,
+            12,
+            15
+          ],
+          "files": [
+            8,
+            12,
+            15
+          ]
+        },
+        "stock": {
+          "caught": [
+            9,
+            10,
+            10
+          ],
+          "files": [
+            9,
+            10,
+            10
+          ]
+        }
+      },
+      "retro": {
+        "blend": {
+          "caught": [
+            56,
+            62,
+            63
+          ],
+          "files": [
+            66,
+            76,
+            77
+          ]
+        },
+        "standalone": {
+          "caught": [
+            22,
+            38,
+            41
+          ],
+          "files": [
+            26,
+            46,
+            51
+          ]
+        },
+        "stock": {
+          "caught": [
+            25,
+            30,
+            39
+          ],
+          "files": [
+            27,
+            35,
+            44
+          ]
+        }
+      }
+    }
+  },
+  "warmed": {
+    "family": "path-gen-warmed",
+    "selected": [
+      0,
+      "raw_full",
+      0.25
+    ],
+    "standalone": [
+      6,
+      "raw_full",
+      1.0
+    ],
+    "stock": [
+      0,
+      "raw_sqrt",
+      1.0
+    ],
+    "results": {
+      "train": {
+        "blend": {
+          "caught": [
+            156,
+            180,
+            191
+          ],
+          "files": [
+            178,
+            220,
+            237
+          ]
+        },
+        "standalone": {
+          "caught": [
+            107,
+            140,
+            163
+          ],
+          "files": [
+            119,
+            165,
+            193
+          ]
+        },
+        "stock": {
+          "caught": [
+            96,
+            121,
+            136
+          ],
+          "files": [
+            110,
+            148,
+            166
+          ]
+        }
+      },
+      "dev": {
+        "blend": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "standalone": {
+          "caught": [
+            8,
+            12,
+            15
+          ],
+          "files": [
+            8,
+            12,
+            15
+          ]
+        },
+        "stock": {
+          "caught": [
+            9,
+            10,
+            10
+          ],
+          "files": [
+            9,
+            10,
+            10
+          ]
+        }
+      },
+      "retro": {
+        "blend": {
+          "caught": [
+            56,
+            62,
+            63
+          ],
+          "files": [
+            66,
+            76,
+            77
+          ]
+        },
+        "standalone": {
+          "caught": [
+            22,
+            38,
+            39
+          ],
+          "files": [
+            23,
+            44,
+            47
+          ]
+        },
+        "stock": {
+          "caught": [
+            25,
+            30,
+            39
+          ],
+          "files": [
+            27,
+            35,
+            44
+          ]
+        }
+      }
+    }
+  }
+}

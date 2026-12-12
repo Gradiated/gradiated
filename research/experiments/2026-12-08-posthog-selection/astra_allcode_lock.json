@@ -1,0 +1,31 @@
+{
+  "locked_at": "2026-12-08T00:24:45.696270+00:00",
+  "model": "gpt-6.2-astra",
+  "reference": "astra_sharded",
+  "primary_endpoint": "catch any reproducible failure at 1% of all enumerated Jest files",
+  "decision": "October-only selection: strongest of paths, two-pass, and all-test excerpts by primary catch, then secondary catch. Keep the two-pass reference for the originally frozen tree comparison.",
+  "october": {
+    "path": [
+      13,
+      16,
+      16
+    ],
+    "two_pass": [
+      14,
+      16,
+      16
+    ],
+    "all_test_excerpts": [
+      15,
+      16,
+      16
+    ]
+  },
+  "visibility": "No fresh replay outcomes opened; retrospective all-test scoring still in progress.",
+  "hashes": {
+    "astra_sharded.py": "7b3cad0d8b448deba6f19868444e67819a2de5609dec31251b02ba96ad8b6ace",
+    "astra_baseline.py": "5665564be4f6a7ae922695a848fa14f6ca094d34ac66055280d7686a4520019a",
+    "astra_allcode_development.json": "9c7324301b27d85877399e59fff6023c757f9d3df835d9cc27ae0d9fdb247bd3",
+    "compact_inputs.py": "09c17f6b73df8b36dd080fd1b920abc7aa406536f3af77a88e28a352aadbe3f8"
+  }
+}

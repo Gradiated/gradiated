@@ -1,0 +1,940 @@
+{
+  "retrospective": {
+    "Replay-trained portfolio": {
+      "changes": 66,
+      "known_failures": 88,
+      "inventory_pairs": 233877,
+      "points": [
+        {
+          "percent": 0.05,
+          "caught": 10,
+          "known_files": 10,
+          "selected": 66,
+          "min_median_max_files": [
+            1,
+            1.0,
+            1
+          ]
+        },
+        {
+          "percent": 0.1,
+          "caught": 22,
+          "known_files": 23,
+          "selected": 198,
+          "min_median_max_files": [
+            3,
+            3.0,
+            3
+          ]
+        },
+        {
+          "percent": 0.25,
+          "caught": 40,
+          "known_files": 43,
+          "selected": 547,
+          "min_median_max_files": [
+            7,
+            8.0,
+            9
+          ]
+        },
+        {
+          "percent": 0.5,
+          "caught": 54,
+          "known_files": 61,
+          "selected": 1135,
+          "min_median_max_files": [
+            15,
+            17.0,
+            19
+          ]
+        },
+        {
+          "percent": 0.75,
+          "caught": 58,
+          "known_files": 67,
+          "selected": 1718,
+          "min_median_max_files": [
+            23,
+            26.0,
+            29
+          ]
+        },
+        {
+          "percent": 1.0,
+          "caught": 59,
+          "known_files": 70,
+          "selected": 2304,
+          "min_median_max_files": [
+            31,
+            35.0,
+            39
+          ]
+        },
+        {
+          "percent": 1.5,
+          "caught": 60,
+          "known_files": 73,
+          "selected": 3478,
+          "min_median_max_files": [
+            46,
+            53.0,
+            59
+          ]
+        },
+        {
+          "percent": 2.0,
+          "caught": 62,
+          "known_files": 75,
+          "selected": 4639,
+          "min_median_max_files": [
+            62,
+            70.0,
+            79
+          ]
+        },
+        {
+          "percent": 3.0,
+          "caught": 63,
+          "known_files": 77,
+          "selected": 6986,
+          "min_median_max_files": [
+            93,
+            106.0,
+            119
+          ]
+        },
+        {
+          "percent": 5.0,
+          "caught": 66,
+          "known_files": 80,
+          "selected": 11659,
+          "min_median_max_files": [
+            155,
+            176.0,
+            199
+          ]
+        },
+        {
+          "percent": 7.5,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 17510,
+          "min_median_max_files": [
+            233,
+            265.0,
+            299
+          ]
+        },
+        {
+          "percent": 10.0,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 23358,
+          "min_median_max_files": [
+            311,
+            353.0,
+            399
+          ]
+        },
+        {
+          "percent": 15.0,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 35051,
+          "min_median_max_files": [
+            467,
+            530.0,
+            599
+          ]
+        },
+        {
+          "percent": 20.0,
+          "caught": 66,
+          "known_files": 82,
+          "selected": 46753,
+          "min_median_max_files": [
+            623,
+            707.0,
+            798
+          ]
+        },
+        {
+          "percent": 25.0,
+          "caught": 66,
+          "known_files": 83,
+          "selected": 58446,
+          "min_median_max_files": [
+            778,
+            884.0,
+            998
+          ]
+        },
+        {
+          "percent": 35.0,
+          "caught": 66,
+          "known_files": 87,
+          "selected": 81825,
+          "min_median_max_files": [
+            1090,
+            1237.0,
+            1397
+          ]
+        },
+        {
+          "percent": 50.0,
+          "caught": 66,
+          "known_files": 87,
+          "selected": 116923,
+          "min_median_max_files": [
+            1557,
+            1768.0,
+            1997
+          ]
+        },
+        {
+          "percent": 75.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 175382,
+          "min_median_max_files": [
+            2336,
+            2652.0,
+            2995
+          ]
+        },
+        {
+          "percent": 100.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 233877,
+          "min_median_max_files": [
+            3115,
+            3537.0,
+            3994
+          ]
+        }
+      ]
+    },
+    "Co-edit-initialized portfolio": {
+      "changes": 66,
+      "known_failures": 88,
+      "inventory_pairs": 233877,
+      "points": [
+        {
+          "percent": 0.05,
+          "caught": 10,
+          "known_files": 10,
+          "selected": 66,
+          "min_median_max_files": [
+            1,
+            1.0,
+            1
+          ]
+        },
+        {
+          "percent": 0.1,
+          "caught": 20,
+          "known_files": 20,
+          "selected": 198,
+          "min_median_max_files": [
+            3,
+            3.0,
+            3
+          ]
+        },
+        {
+          "percent": 0.25,
+          "caught": 34,
+          "known_files": 38,
+          "selected": 547,
+          "min_median_max_files": [
+            7,
+            8.0,
+            9
+          ]
+        },
+        {
+          "percent": 0.5,
+          "caught": 55,
+          "known_files": 65,
+          "selected": 1135,
+          "min_median_max_files": [
+            15,
+            17.0,
+            19
+          ]
+        },
+        {
+          "percent": 0.75,
+          "caught": 58,
+          "known_files": 69,
+          "selected": 1718,
+          "min_median_max_files": [
+            23,
+            26.0,
+            29
+          ]
+        },
+        {
+          "percent": 1.0,
+          "caught": 61,
+          "known_files": 72,
+          "selected": 2304,
+          "min_median_max_files": [
+            31,
+            35.0,
+            39
+          ]
+        },
+        {
+          "percent": 1.5,
+          "caught": 61,
+          "known_files": 75,
+          "selected": 3478,
+          "min_median_max_files": [
+            46,
+            53.0,
+            59
+          ]
+        },
+        {
+          "percent": 2.0,
+          "caught": 63,
+          "known_files": 77,
+          "selected": 4639,
+          "min_median_max_files": [
+            62,
+            70.0,
+            79
+          ]
+        },
+        {
+          "percent": 3.0,
+          "caught": 63,
+          "known_files": 77,
+          "selected": 6986,
+          "min_median_max_files": [
+            93,
+            106.0,
+            119
+          ]
+        },
+        {
+          "percent": 5.0,
+          "caught": 64,
+          "known_files": 78,
+          "selected": 11659,
+          "min_median_max_files": [
+            155,
+            176.0,
+            199
+          ]
+        },
+        {
+          "percent": 7.5,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 17510,
+          "min_median_max_files": [
+            233,
+            265.0,
+            299
+          ]
+        },
+        {
+          "percent": 10.0,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 23358,
+          "min_median_max_files": [
+            311,
+            353.0,
+            399
+          ]
+        },
+        {
+          "percent": 15.0,
+          "caught": 66,
+          "known_files": 81,
+          "selected": 35051,
+          "min_median_max_files": [
+            467,
+            530.0,
+            599
+          ]
+        },
+        {
+          "percent": 20.0,
+          "caught": 66,
+          "known_files": 82,
+          "selected": 46753,
+          "min_median_max_files": [
+            623,
+            707.0,
+            798
+          ]
+        },
+        {
+          "percent": 25.0,
+          "caught": 66,
+          "known_files": 84,
+          "selected": 58446,
+          "min_median_max_files": [
+            778,
+            884.0,
+            998
+          ]
+        },
+        {
+          "percent": 35.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 81825,
+          "min_median_max_files": [
+            1090,
+            1237.0,
+            1397
+          ]
+        },
+        {
+          "percent": 50.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 116923,
+          "min_median_max_files": [
+            1557,
+            1768.0,
+            1997
+          ]
+        },
+        {
+          "percent": 75.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 175382,
+          "min_median_max_files": [
+            2336,
+            2652.0,
+            2995
+          ]
+        },
+        {
+          "percent": 100.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 233877,
+          "min_median_max_files": [
+            3115,
+            3537.0,
+            3994
+          ]
+        }
+      ]
+    },
+    "Astra \u00b7 two-pass + coverage": {
+      "changes": 66,
+      "known_failures": 88,
+      "inventory_pairs": 233877,
+      "points": [
+        {
+          "percent": 0.05,
+          "caught": 9,
+          "known_files": 9,
+          "selected": 66,
+          "min_median_max_files": [
+            1,
+            1.0,
+            1
+          ]
+        },
+        {
+          "percent": 0.1,
+          "caught": 19,
+          "known_files": 20,
+          "selected": 198,
+          "min_median_max_files": [
+            3,
+            3.0,
+            3
+          ]
+        },
+        {
+          "percent": 0.25,
+          "caught": 35,
+          "known_files": 42,
+          "selected": 547,
+          "min_median_max_files": [
+            7,
+            8.0,
+            9
+          ]
+        },
+        {
+          "percent": 0.5,
+          "caught": 51,
+          "known_files": 61,
+          "selected": 1135,
+          "min_median_max_files": [
+            15,
+            17.0,
+            19
+          ]
+        },
+        {
+          "percent": 0.75,
+          "caught": 55,
+          "known_files": 67,
+          "selected": 1718,
+          "min_median_max_files": [
+            23,
+            26.0,
+            29
+          ]
+        },
+        {
+          "percent": 1.0,
+          "caught": 59,
+          "known_files": 71,
+          "selected": 2304,
+          "min_median_max_files": [
+            31,
+            35.0,
+            39
+          ]
+        },
+        {
+          "percent": 1.5,
+          "caught": 59,
+          "known_files": 71,
+          "selected": 3478,
+          "min_median_max_files": [
+            46,
+            53.0,
+            59
+          ]
+        },
+        {
+          "percent": 2.0,
+          "caught": 60,
+          "known_files": 73,
+          "selected": 4639,
+          "min_median_max_files": [
+            62,
+            70.0,
+            79
+          ]
+        },
+        {
+          "percent": 3.0,
+          "caught": 61,
+          "known_files": 75,
+          "selected": 6986,
+          "min_median_max_files": [
+            93,
+            106.0,
+            119
+          ]
+        },
+        {
+          "percent": 5.0,
+          "caught": 64,
+          "known_files": 78,
+          "selected": 11659,
+          "min_median_max_files": [
+            155,
+            176.0,
+            199
+          ]
+        },
+        {
+          "percent": 7.5,
+          "caught": 64,
+          "known_files": 78,
+          "selected": 17510,
+          "min_median_max_files": [
+            233,
+            265.0,
+            299
+          ]
+        },
+        {
+          "percent": 10.0,
+          "caught": 65,
+          "known_files": 79,
+          "selected": 23358,
+          "min_median_max_files": [
+            311,
+            353.0,
+            399
+          ]
+        },
+        {
+          "percent": 15.0,
+          "caught": 66,
+          "known_files": 83,
+          "selected": 35051,
+          "min_median_max_files": [
+            467,
+            530.0,
+            599
+          ]
+        },
+        {
+          "percent": 20.0,
+          "caught": 66,
+          "known_files": 83,
+          "selected": 46753,
+          "min_median_max_files": [
+            623,
+            707.0,
+            798
+          ]
+        },
+        {
+          "percent": 25.0,
+          "caught": 66,
+          "known_files": 83,
+          "selected": 58446,
+          "min_median_max_files": [
+            778,
+            884.0,
+            998
+          ]
+        },
+        {
+          "percent": 35.0,
+          "caught": 66,
+          "known_files": 85,
+          "selected": 81825,
+          "min_median_max_files": [
+            1090,
+            1237.0,
+            1397
+          ]
+        },
+        {
+          "percent": 50.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 116923,
+          "min_median_max_files": [
+            1557,
+            1768.0,
+            1997
+          ]
+        },
+        {
+          "percent": 75.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 175382,
+          "min_median_max_files": [
+            2336,
+            2652.0,
+            2995
+          ]
+        },
+        {
+          "percent": 100.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 233877,
+          "min_median_max_files": [
+            3115,
+            3537.0,
+            3994
+          ]
+        }
+      ]
+    },
+    "Dependency tree": {
+      "changes": 66,
+      "known_failures": 88,
+      "inventory_pairs": 233877,
+      "points": [
+        {
+          "percent": 0.05,
+          "caught": 8,
+          "known_files": 8,
+          "selected": 66,
+          "min_median_max_files": [
+            1,
+            1.0,
+            1
+          ]
+        },
+        {
+          "percent": 0.1,
+          "caught": 16,
+          "known_files": 16,
+          "selected": 198,
+          "min_median_max_files": [
+            3,
+            3.0,
+            3
+          ]
+        },
+        {
+          "percent": 0.25,
+          "caught": 29,
+          "known_files": 34,
+          "selected": 547,
+          "min_median_max_files": [
+            7,
+            8.0,
+            9
+          ]
+        },
+        {
+          "percent": 0.5,
+          "caught": 46,
+          "known_files": 54,
+          "selected": 1135,
+          "min_median_max_files": [
+            15,
+            17.0,
+            19
+          ]
+        },
+        {
+          "percent": 0.75,
+          "caught": 54,
+          "known_files": 62,
+          "selected": 1718,
+          "min_median_max_files": [
+            23,
+            26.0,
+            29
+          ]
+        },
+        {
+          "percent": 1.0,
+          "caught": 56,
+          "known_files": 65,
+          "selected": 2304,
+          "min_median_max_files": [
+            31,
+            35.0,
+            39
+          ]
+        },
+        {
+          "percent": 1.5,
+          "caught": 56,
+          "known_files": 67,
+          "selected": 3478,
+          "min_median_max_files": [
+            46,
+            53.0,
+            59
+          ]
+        },
+        {
+          "percent": 2.0,
+          "caught": 59,
+          "known_files": 70,
+          "selected": 4639,
+          "min_median_max_files": [
+            62,
+            70.0,
+            79
+          ]
+        },
+        {
+          "percent": 3.0,
+          "caught": 61,
+          "known_files": 74,
+          "selected": 6986,
+          "min_median_max_files": [
+            93,
+            106.0,
+            119
+          ]
+        },
+        {
+          "percent": 5.0,
+          "caught": 61,
+          "known_files": 75,
+          "selected": 11659,
+          "min_median_max_files": [
+            155,
+            176.0,
+            199
+          ]
+        },
+        {
+          "percent": 7.5,
+          "caught": 65,
+          "known_files": 80,
+          "selected": 17510,
+          "min_median_max_files": [
+            233,
+            265.0,
+            299
+          ]
+        },
+        {
+          "percent": 10.0,
+          "caught": 65,
+          "known_files": 80,
+          "selected": 23358,
+          "min_median_max_files": [
+            311,
+            353.0,
+            399
+          ]
+        },
+        {
+          "percent": 15.0,
+          "caught": 65,
+          "known_files": 84,
+          "selected": 35051,
+          "min_median_max_files": [
+            467,
+            530.0,
+            599
+          ]
+        },
+        {
+          "percent": 20.0,
+          "caught": 65,
+          "known_files": 85,
+          "selected": 46753,
+          "min_median_max_files": [
+            623,
+            707.0,
+            798
+          ]
+        },
+        {
+          "percent": 25.0,
+          "caught": 65,
+          "known_files": 85,
+          "selected": 58446,
+          "min_median_max_files": [
+            778,
+            884.0,
+            998
+          ]
+        },
+        {
+          "percent": 35.0,
+          "caught": 65,
+          "known_files": 86,
+          "selected": 81825,
+          "min_median_max_files": [
+            1090,
+            1237.0,
+            1397
+          ]
+        },
+        {
+          "percent": 50.0,
+          "caught": 65,
+          "known_files": 87,
+          "selected": 116923,
+          "min_median_max_files": [
+            1557,
+            1768.0,
+            1997
+          ]
+        },
+        {
+          "percent": 75.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 175382,
+          "min_median_max_files": [
+            2336,
+            2652.0,
+            2995
+          ]
+        },
+        {
+          "percent": 100.0,
+          "caught": 66,
+          "known_files": 88,
+          "selected": 233877,
+          "min_median_max_files": [
+            3115,
+            3537.0,
+            3994
+          ]
+        }
+      ]
+    }
+  },
+  "forward_calibration": {
+    "replay-only": {
+      "train_changes": 123,
+      "september_changes": 80,
+      "october_changes": 16,
+      "thresholds": [
+        {
+          "training_target": 0.8,
+          "percent": 1.0,
+          "train": 100,
+          "september": 61,
+          "october": 16
+        },
+        {
+          "training_target": 0.9,
+          "percent": 2.0,
+          "train": 111,
+          "september": 67,
+          "october": 16
+        },
+        {
+          "training_target": 0.95,
+          "percent": 3.0,
+          "train": 117,
+          "september": 70,
+          "october": 16
+        },
+        {
+          "training_target": 0.99,
+          "percent": 35.0,
+          "train": 122,
+          "september": 79,
+          "october": 16
+        }
+      ]
+    },
+    "initialized": {
+      "train_changes": 123,
+      "september_changes": 80,
+      "october_changes": 16,
+      "thresholds": [
+        {
+          "training_target": 0.8,
+          "percent": 0.75,
+          "train": 101,
+          "september": 49,
+          "october": 16
+        },
+        {
+          "training_target": 0.9,
+          "percent": 3.0,
+          "train": 115,
+          "september": 71,
+          "october": 16
+        },
+        {
+          "training_target": 0.95,
+          "percent": 5.0,
+          "train": 117,
+          "september": 72,
+          "october": 16
+        },
+        {
+          "training_target": 0.99,
+          "percent": 35.0,
+          "train": 122,
+          "september": 79,
+          "october": 16
+        }
+      ]
+    }
+  }
+}

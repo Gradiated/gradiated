@@ -1,0 +1,780 @@
+{
+  "frame": "Ninety-eight April\u2013May PRs with a mapped failed shard and a disjoint passing shard; sampled paths include up to 28 unchanged suites per change.",
+  "ground_truth": "A positive failed twice at the head and passed at the merge base. A negative passed at the head. Error, missing and inconclusive statuses produce no training labels. Adapters train on a PR only when it has both a positive and an observed passing file.",
+  "budgets_percent": [
+    1,
+    5,
+    10
+  ],
+  "observed": {
+    "original_first_64": {
+      "registered": 64,
+      "finished": 64,
+      "valid_changes": 63,
+      "positive_changes": 3,
+      "positive_files": 3,
+      "passing_files": 984,
+      "observed_pairs": 1719,
+      "admitted_changes": 3,
+      "errors": 1,
+      "awaiting_result": 0
+    },
+    "hogvm_first_64": {
+      "registered": 64,
+      "finished": 64,
+      "valid_changes": 63,
+      "positive_changes": 14,
+      "positive_files": 16,
+      "passing_files": 1395,
+      "observed_pairs": 1719,
+      "admitted_changes": 14,
+      "errors": 1,
+      "awaiting_result": 0
+    },
+    "hogvm_remaining_34": {
+      "registered": 34,
+      "finished": 34,
+      "valid_changes": 34,
+      "positive_changes": 8,
+      "positive_files": 8,
+      "passing_files": 756,
+      "observed_pairs": 932,
+      "admitted_changes": 8,
+      "awaiting_result": 0
+    },
+    "hogvm_combined_98": {
+      "registered": 98,
+      "finished": 98,
+      "valid_changes": 97,
+      "positive_changes": 22,
+      "positive_files": 24,
+      "passing_files": 2151,
+      "observed_pairs": 2651,
+      "admitted_changes": 22,
+      "errors": 1,
+      "awaiting_result": 0
+    },
+    "hogvm_quill_combined_98": {
+      "registered": 98,
+      "finished": 98,
+      "valid_changes": 97,
+      "positive_changes": 26,
+      "positive_files": 28,
+      "passing_files": 2577,
+      "observed_pairs": 2651,
+      "admitted_changes": 26,
+      "errors": 1,
+      "awaiting_result": 0
+    }
+  },
+  "neural_training_pairs": {
+    "rebuilt-ci": {
+      "pre_june_prs": 14,
+      "real_positive_files": 16,
+      "measured_passing_files": 368
+    },
+    "extended-ci": {
+      "pre_june_prs": 22,
+      "real_positive_files": 24,
+      "measured_passing_files": 568
+    },
+    "quill-ci": {
+      "pre_june_prs": 26,
+      "real_positive_files": 28,
+      "measured_passing_files": 684
+    }
+  },
+  "structural_ensembles": {
+    "no_extra_labels": {
+      "september_80": {
+        "caught": [
+          54,
+          69,
+          70
+        ],
+        "files": [
+          61,
+          84,
+          89
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          57,
+          63,
+          64
+        ],
+        "files": [
+          67,
+          77,
+          79
+        ]
+      }
+    },
+    "original_first_64": {
+      "september_80": {
+        "caught": [
+          57,
+          69,
+          74
+        ],
+        "files": [
+          66,
+          86,
+          95
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          55,
+          62,
+          65
+        ],
+        "files": [
+          64,
+          76,
+          80
+        ]
+      }
+    },
+    "hogvm_first_64": {
+      "september_80": {
+        "caught": [
+          57,
+          71,
+          75
+        ],
+        "files": [
+          66,
+          88,
+          96
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          58,
+          63,
+          65
+        ],
+        "files": [
+          68,
+          77,
+          80
+        ]
+      }
+    },
+    "hogvm_combined_98": {
+      "september_80": {
+        "caught": [
+          56,
+          71,
+          73
+        ],
+        "files": [
+          63,
+          88,
+          94
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          56,
+          61,
+          65
+        ],
+        "files": [
+          65,
+          75,
+          80
+        ]
+      }
+    },
+    "hogvm_quill_combined_98": {
+      "september_80": {
+        "caught": [
+          58,
+          72,
+          74
+        ],
+        "files": [
+          66,
+          90,
+          95
+        ]
+      },
+      "october_16": {
+        "caught": [
+          16,
+          16,
+          16
+        ],
+        "files": [
+          17,
+          17,
+          17
+        ]
+      },
+      "november_december_66": {
+        "caught": [
+          56,
+          61,
+          65
+        ],
+        "files": [
+          65,
+          75,
+          81
+        ]
+      }
+    }
+  },
+  "trained_encoders": {
+    "failure-focused": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            72,
+            76
+          ],
+          "files": [
+            69,
+            90,
+            98
+          ]
+        },
+        "encoder": {
+          "caught": [
+            51,
+            61,
+            68
+          ],
+          "files": [
+            59,
+            78,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            15,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            43,
+            62,
+            62
+          ],
+          "files": [
+            50,
+            75,
+            77
+          ]
+        }
+      }
+    },
+    "rebuilt-ci": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            60,
+            72,
+            75
+          ],
+          "files": [
+            67,
+            90,
+            97
+          ]
+        },
+        "encoder": {
+          "caught": [
+            51,
+            59,
+            67
+          ],
+          "files": [
+            60,
+            75,
+            84
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            15,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            41,
+            60,
+            62
+          ],
+          "files": [
+            48,
+            73,
+            77
+          ]
+        }
+      }
+    },
+    "extended-ci": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            59,
+            73,
+            75
+          ],
+          "files": [
+            67,
+            92,
+            96
+          ]
+        },
+        "encoder": {
+          "caught": [
+            50,
+            59,
+            68
+          ],
+          "files": [
+            57,
+            74,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            12,
+            14,
+            16
+          ],
+          "files": [
+            12,
+            14,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            64,
+            65
+          ],
+          "files": [
+            71,
+            79,
+            80
+          ]
+        },
+        "encoder": {
+          "caught": [
+            42,
+            59,
+            62
+          ],
+          "files": [
+            49,
+            73,
+            77
+          ]
+        }
+      }
+    },
+    "archive-mix-1": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            74,
+            75
+          ],
+          "files": [
+            69,
+            93,
+            97
+          ]
+        },
+        "encoder": {
+          "caught": [
+            53,
+            60,
+            66
+          ],
+          "files": [
+            62,
+            77,
+            83
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            13,
+            16,
+            16
+          ],
+          "files": [
+            13,
+            16,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            57,
+            65,
+            66
+          ],
+          "files": [
+            67,
+            79,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            43,
+            61,
+            62
+          ],
+          "files": [
+            50,
+            74,
+            77
+          ]
+        }
+      }
+    },
+    "archive-mix-3": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            61,
+            73,
+            74
+          ],
+          "files": [
+            69,
+            93,
+            96
+          ]
+        },
+        "encoder": {
+          "caught": [
+            54,
+            61,
+            68
+          ],
+          "files": [
+            63,
+            78,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            13,
+            15,
+            16
+          ],
+          "files": [
+            13,
+            15,
+            17
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            58,
+            63,
+            66
+          ],
+          "files": [
+            70,
+            77,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            43,
+            59,
+            62
+          ],
+          "files": [
+            49,
+            73,
+            76
+          ]
+        }
+      }
+    },
+    "quill-ci": {
+      "september_80": {
+        "portfolio": {
+          "changes": 80,
+          "caught": [
+            57,
+            72,
+            75
+          ],
+          "files": [
+            64,
+            91,
+            97
+          ]
+        },
+        "encoder": {
+          "caught": [
+            51,
+            59,
+            68
+          ],
+          "files": [
+            58,
+            74,
+            85
+          ]
+        }
+      },
+      "october_16": {
+        "portfolio": {
+          "changes": 16,
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "encoder": {
+          "caught": [
+            12,
+            14,
+            15
+          ],
+          "files": [
+            12,
+            14,
+            16
+          ]
+        }
+      },
+      "november_december_66": {
+        "portfolio": {
+          "changes": 66,
+          "caught": [
+            59,
+            65,
+            66
+          ],
+          "files": [
+            70,
+            79,
+            81
+          ]
+        },
+        "encoder": {
+          "caught": [
+            41,
+            59,
+            62
+          ],
+          "files": [
+            48,
+            72,
+            77
+          ]
+        }
+      }
+    }
+  },
+  "advancement": "Strictly more than 61 catches at 1% in September and at least 71 at 5%. The historical 66-change result is descriptive."
+}

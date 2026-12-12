@@ -1,0 +1,36 @@
+{
+  "model": "diff-edits",
+  "locked_at": "2026-12-08T06:16:27.534046+00:00",
+  "forward_development": {
+    "changes": 80,
+    "caught": [
+      62,
+      72,
+      75
+    ],
+    "files": [
+      70,
+      91,
+      97
+    ]
+  },
+  "original_primary": "portfolio-failure-focused",
+  "reference": "astra-shard-module",
+  "independent_sample": "Three separately registered PR heads in one connected stack, sealed until 07:37 Berlin. Previously opened CI and repair outcomes are diagnostic for this challenger.",
+  "files": {
+    "query-eval-diff-edits/decision.json": "bbf3f9b0069295616c096e641628a79c52e8244632189822c2c6a9f1c353c04b",
+    "portfolio-diff-edits/decision.json": "b3e1fd5edd52a00aa67fe42215ab30422b5da52d3567dd24710c9be2282456c5",
+    "remote/hard-queries/full-diff-edits/fold--1/adapter-7/adapter_model.safetensors": "6e2632ce89773cb42cde2dd37fa38c430cc90ff3c4a2d263b2c2c30d34cfde7c",
+    "remote/hard-queries/full-diff-edits/fold--1/adapter-7/adapter_config.json": "1e15bbe575b02faafd6acba8f149bd72efc6a015bd424cc3d6617e3931a67006",
+    "stacked-ci/frame.json": "9ddf9ab5ca18ee466b3e19ac610ae4dc1255e9156f7883d53755b0be4aa27af9",
+    "stacked-ci/states.jsonl": "8b24f03257f2fab79c2a7929535b1fa88d2eda0e3d945c20fbde1639730244c7",
+    "stacked-ci/identity-audit.json": "b5e13555dd98440e3569b1d31b1ca202d0d1a84acc53a3f1dd74cc0420e1d338"
+  },
+  "scripts": {
+    "query_tune.py": "2b6f67bca760883044a3efcfdc3cf22c08b1edae920ca15170bcfd512f25f3e5",
+    "infer_code_query.py": "c41a5b1214be18b781b7a041f683d8fb49f8aa9ec185c78c1b41be551ff20e6a",
+    "select_tests.py": "2467420260a8ce6482be4dad3f5b35a363a7564a923a441cbfaca126906698d4",
+    "score_dense.py": "6d830c44758521f1936c3a70a42b995cdcf460f49d3db6791fb9873e113a495d",
+    "portfolio.py": "de3875f3322b7e7aa972ac9e7041a234059a4c6d43ca3add6504dfeaef125349"
+  }
+}

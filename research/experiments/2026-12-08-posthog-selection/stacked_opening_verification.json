@@ -1,0 +1,38 @@
+{
+  "preopening": {
+    "locked_at": "2026-12-08T06:33:08.951586+00:00",
+    "panel": "stacked",
+    "frame_sha256": "8b24f03257f2fab79c2a7929535b1fa88d2eda0e3d945c20fbde1639730244c7",
+    "registered": 3,
+    "inputs": 3,
+    "predictions": {
+      "focused": 3,
+      "diff-edits": 3,
+      "diff-sides": 0,
+      "astra-code": 3,
+      "astra-module": 3,
+      "astra-shard-module": 3
+    },
+    "stress": {},
+    "predictions_sha256": "49600730cfee746bb9a80945dd026cf115ad4f3d6f31dca15d26931dc4d49629"
+  },
+  "verified_archive": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/stacked-preopening/ed5cdd985e931fb2.tar.gz",
+    "sha256": "ed5cdd985e931fb219c0b3c3331e9b9e9e8a505240e94a630ee8bfcd88662cf6",
+    "verified_bytes": 1432,
+    "files": 2
+  },
+  "eligible_coverage": {
+    "stacked": {
+      "eligible": 3,
+      "eligible_preopening_by_method": {
+        "astra-code": 3,
+        "astra-module": 3,
+        "astra-shard-module": 3,
+        "diff-edits": 3,
+        "diff-sides": 0,
+        "focused": 3
+      }
+    }
+  }
+}

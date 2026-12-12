@@ -1,0 +1,8 @@
+{
+  "commits_seen": 27946,
+  "with_test_edit": 4882,
+  "production_only": 7479,
+  "rows": 12361,
+  "distinct_paths": 14714,
+  "excluded_ids": 707
+}

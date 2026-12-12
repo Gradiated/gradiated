@@ -1,0 +1,71 @@
+{
+  "changes": 16,
+  "branches": 16,
+  "known_failures": 17,
+  "denominator": "all Jest files enumerated at the commit",
+  "budgets": [
+    0.01,
+    0.05,
+    0.1
+  ],
+  "paired_reference": "1",
+  "metrics": {
+    "1": {
+      "caught": [
+        10,
+        13,
+        14
+      ],
+      "files": [
+        10,
+        14,
+        15
+      ],
+      "seconds_p50_p95": [
+        13.70258720748825,
+        19.887023347968352
+      ],
+      "difference_95pp": [
+        [
+          0.0,
+          0.0,
+          0.0
+        ],
+        [
+          0.0,
+          0.0,
+          0.0
+        ]
+      ]
+    },
+    "2": {
+      "caught": [
+        11,
+        13,
+        13
+      ],
+      "files": [
+        11,
+        14,
+        14
+      ],
+      "seconds_p50_p95": [
+        9.929240206023678,
+        18.841473399254028
+      ],
+      "difference_95pp": [
+        [
+          0.0,
+          0.0,
+          -18.75
+        ],
+        [
+          18.75,
+          0.0,
+          0.0
+        ]
+      ]
+    }
+  },
+  "chosen": "2"
+}

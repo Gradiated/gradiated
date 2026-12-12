@@ -1,0 +1,191 @@
+{
+  "changes": 66,
+  "known_failing_files": 88,
+  "budgets_percent": [
+    1,
+    5,
+    10
+  ],
+  "adapter": "137M failure-focused CodeRankEmbed query adapter",
+  "scope": "Resident frozen encoder on four logical CPUs. Includes reading and tokenizing the diff and scoring all cached test windows. Structural features, model or index loading, and running tests are separate.",
+  "methods": {
+    "gpu_reference": {
+      "caught": [
+        58,
+        65,
+        66
+      ],
+      "files": [
+        69,
+        79,
+        81
+      ],
+      "top_one_percent_overlap": 1.0,
+      "identical_top_one_percent_sets": 66,
+      "identical_top_one_percent_orders": 66
+    },
+    "fp32": {
+      "caught": [
+        58,
+        65,
+        66
+      ],
+      "files": [
+        69,
+        79,
+        81
+      ],
+      "top_one_percent_overlap": 0.9986979166666666,
+      "identical_top_one_percent_sets": 63,
+      "identical_top_one_percent_orders": 53,
+      "precision": "fp32",
+      "parameters_before_quantization": 136731648,
+      "cores": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+      "torch_version": "2.10.0+cu130",
+      "quantized_engine": "x86",
+      "model_load_seconds": 2.1962021340150386,
+      "index_load_seconds": 0.37233326298883185,
+      "resident_document_versions": 6879,
+      "index_embedding_bytes": 107492352,
+      "first_pass": {
+        "requests": 66,
+        "seconds": {
+          "total": {
+            "median": 17.438245883997297,
+            "p95": 105.91855923700496,
+            "maximum": 348.92588047502795
+          },
+          "read_and_tokenize": {
+            "median": 0.01842335649416782,
+            "p95": 0.11358430796826724,
+            "maximum": 0.2898949690279551
+          },
+          "query_forward": {
+            "median": 17.37200198697974,
+            "p95": 105.71094375901157,
+            "maximum": 348.4069357269909
+          },
+          "all_file_comparison": {
+            "median": 0.049800987500930205,
+            "p95": 0.10919834276137408,
+            "maximum": 0.22904977900907397
+          }
+        }
+      },
+      "repeated_requests": {
+        "requests": 10,
+        "seconds": {
+          "total": {
+            "median": 22.913359197496902,
+            "p95": 72.12157598339252,
+            "maximum": 80.59011227998417
+          },
+          "read_and_tokenize": {
+            "median": 0.0186679310281761,
+            "p95": 0.07575483316322786,
+            "maximum": 0.08823439199477434
+          },
+          "query_forward": {
+            "median": 22.84899643799872,
+            "p95": 71.97710412177547,
+            "maximum": 80.42529976903461
+          },
+          "all_file_comparison": {
+            "median": 0.05377757045789622,
+            "p95": 0.07370087701419833,
+            "maximum": 0.07657811895478517
+          }
+        }
+      }
+    },
+    "int8": {
+      "caught": [
+        58,
+        63,
+        65
+      ],
+      "files": [
+        69,
+        77,
+        80
+      ],
+      "top_one_percent_overlap": 0.8797743055555556,
+      "identical_top_one_percent_sets": 0,
+      "identical_top_one_percent_orders": 0,
+      "precision": "int8",
+      "query_cap": null,
+      "partition": 0,
+      "parts": 1,
+      "parameters_before_quantization": 136731648,
+      "cores": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "worker_cpu_model": "Intel(R) Xeon(R) 6776P",
+      "torch_version": "2.10.0+cu130",
+      "quantized_engine": "x86",
+      "model_load_seconds": 3.1498447969788685,
+      "index_load_seconds": 0.3365021719946526,
+      "resident_document_versions": 6879,
+      "index_embedding_bytes": 107492352,
+      "first_pass": {
+        "requests": 66,
+        "seconds": {
+          "total": {
+            "median": 11.56892822298687,
+            "p95": 71.05559313573758,
+            "maximum": 227.85109805496177
+          },
+          "read_and_tokenize": {
+            "median": 0.017088747496018186,
+            "p95": 0.08744381123688072,
+            "maximum": 0.27765978197567165
+          },
+          "query_forward": {
+            "median": 11.486145341012161,
+            "p95": 70.87161655252567,
+            "maximum": 227.35726255900227
+          },
+          "all_file_comparison": {
+            "median": 0.05536435000249185,
+            "p95": 0.10441246372647583,
+            "maximum": 0.21617571398383006
+          }
+        }
+      },
+      "repeated_requests": {
+        "requests": 10,
+        "seconds": {
+          "total": {
+            "median": 13.707032125006663,
+            "p95": 48.014705563420996,
+            "maximum": 53.59261801704997
+          },
+          "read_and_tokenize": {
+            "median": 0.01866579198394902,
+            "p95": 0.06154855331114958,
+            "maximum": 0.0673148290370591
+          },
+          "query_forward": {
+            "median": 13.627640068996698,
+            "p95": 47.880139417972515,
+            "maximum": 53.4386767129763
+          },
+          "all_file_comparison": {
+            "median": 0.05916166101815179,
+            "p95": 0.08464544991438742,
+            "maximum": 0.08662647503660992
+          }
+        }
+      }
+    }
+  }
+}

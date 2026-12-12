@@ -1,0 +1,70 @@
+{
+  "metadata_sources": {
+    "runs_frontend": {
+      "unique_runs": 26995,
+      "days_with_rows": 32,
+      "earliest": "2026-11-03",
+      "latest": "2026-12-04",
+      "row_conclusions": {
+        "failure": 906,
+        "success": 21463,
+        "cancelled": 4479,
+        "startup_failure": 38,
+        "action_required": 101,
+        "null": 9
+      }
+    },
+    "ci_frontend": {
+      "unique_runs": 1814,
+      "days_with_rows": 30,
+      "earliest": "2026-11-02",
+      "latest": "2026-12-02",
+      "row_conclusions": {
+        "unspecified": 1814
+      }
+    },
+    "failed_frontend_runs": {
+      "unique_runs": 13660,
+      "days_with_rows": 178,
+      "earliest": "2026-06-01",
+      "latest": "2026-12-04",
+      "row_conclusions": {
+        "listed_failure": 13660
+      }
+    },
+    "failed_harvest": {
+      "unique_runs": 2770,
+      "days_with_rows": 56,
+      "earliest": "2026-10-01",
+      "latest": "2026-12-04",
+      "row_conclusions": {
+        "listed_failure": 2775
+      }
+    },
+    "april_may_failed_frontend": {
+      "unique_runs": 4125,
+      "days_with_rows": 60,
+      "earliest": "2026-04-01",
+      "latest": "2026-05-31",
+      "row_conclusions": {
+        "listed_failure": 4125
+      }
+    }
+  },
+  "union_unique_workflow_runs": 43958,
+  "union_days_with_rows": 238,
+  "union_months": {
+    "2026-04": 2360,
+    "2026-05": 1765,
+    "2026-06": 2836,
+    "2026-07": 3142,
+    "2026-08": 2196,
+    "2026-09": 2653,
+    "2026-10": 842,
+    "2026-11": 24352,
+    "2026-12": 3812
+  },
+  "earliest": "2026-04-01",
+  "latest": "2026-12-04",
+  "scope": "Deduplicated by public frontend workflow run ID across the five specified local archives. Coverage may be partial within a day. Workflow metadata alone does not establish a per-file regression. Separate prospective PR sampling frames are recorded independently."
+}

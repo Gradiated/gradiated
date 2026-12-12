@@ -1,0 +1,123 @@
+{
+  "changes": 66,
+  "edited_files_total": 227,
+  "changes_with_edits": 55,
+  "median_edits": 1.5,
+  "max_edits": 43,
+  "methods": {
+    "cpu": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "baseline_caught": 59,
+        "baseline_gold_files": 71,
+        "edited_inside_baseline": 178,
+        "baseline_plus_edited_files": 2353,
+        "baseline_plus_edited_caught": 59,
+        "mandatory_within_budget_caught": 58,
+        "mandatory_within_budget_gold_files": 70,
+        "changes_edited_exceed_budget": 1
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "baseline_caught": 63,
+        "baseline_gold_files": 77,
+        "edited_inside_baseline": 193,
+        "baseline_plus_edited_files": 11693,
+        "baseline_plus_edited_caught": 63,
+        "mandatory_within_budget_caught": 63,
+        "mandatory_within_budget_gold_files": 77,
+        "changes_edited_exceed_budget": 0
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "baseline_caught": 65,
+        "baseline_gold_files": 80,
+        "edited_inside_baseline": 202,
+        "baseline_plus_edited_files": 23383,
+        "baseline_plus_edited_caught": 65,
+        "mandatory_within_budget_caught": 65,
+        "mandatory_within_budget_gold_files": 80,
+        "changes_edited_exceed_budget": 0
+      }
+    },
+    "code_encoder": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "baseline_caught": 59,
+        "baseline_gold_files": 69,
+        "edited_inside_baseline": 177,
+        "baseline_plus_edited_files": 2354,
+        "baseline_plus_edited_caught": 59,
+        "mandatory_within_budget_caught": 58,
+        "mandatory_within_budget_gold_files": 68,
+        "changes_edited_exceed_budget": 1
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "baseline_caught": 65,
+        "baseline_gold_files": 79,
+        "edited_inside_baseline": 194,
+        "baseline_plus_edited_files": 11692,
+        "baseline_plus_edited_caught": 65,
+        "mandatory_within_budget_caught": 65,
+        "mandatory_within_budget_gold_files": 79,
+        "changes_edited_exceed_budget": 0
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "baseline_caught": 66,
+        "baseline_gold_files": 80,
+        "edited_inside_baseline": 204,
+        "baseline_plus_edited_files": 23381,
+        "baseline_plus_edited_caught": 66,
+        "mandatory_within_budget_caught": 66,
+        "mandatory_within_budget_gold_files": 80,
+        "changes_edited_exceed_budget": 0
+      }
+    },
+    "astra_coverage": {
+      "1": {
+        "changes": 66,
+        "selected_files": 2304,
+        "baseline_caught": 59,
+        "baseline_gold_files": 71,
+        "edited_inside_baseline": 165,
+        "baseline_plus_edited_files": 2366,
+        "baseline_plus_edited_caught": 59,
+        "mandatory_within_budget_caught": 58,
+        "mandatory_within_budget_gold_files": 70,
+        "changes_edited_exceed_budget": 1
+      },
+      "5": {
+        "changes": 66,
+        "selected_files": 11659,
+        "baseline_caught": 64,
+        "baseline_gold_files": 78,
+        "edited_inside_baseline": 189,
+        "baseline_plus_edited_files": 11697,
+        "baseline_plus_edited_caught": 64,
+        "mandatory_within_budget_caught": 64,
+        "mandatory_within_budget_gold_files": 78,
+        "changes_edited_exceed_budget": 0
+      },
+      "10": {
+        "changes": 66,
+        "selected_files": 23358,
+        "baseline_caught": 65,
+        "baseline_gold_files": 79,
+        "edited_inside_baseline": 199,
+        "baseline_plus_edited_files": 23386,
+        "baseline_plus_edited_caught": 65,
+        "mandatory_within_budget_caught": 65,
+        "mandatory_within_budget_gold_files": 79,
+        "changes_edited_exceed_budget": 0
+      }
+    }
+  }
+}

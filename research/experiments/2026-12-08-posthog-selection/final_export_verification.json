@@ -1,0 +1,232 @@
+{
+  "artifact": {
+    "storage": "s3://gradiated-dev-training-873716897517/posthog-test-selection/2026-12-08-overnight/confirmation/2fff03343b20cf98.tar.gz",
+    "sha256": "2fff03343b20cf984e066aafa660970809ddcbad2d7359efdb419d4a4044febb",
+    "verified_bytes": 25891898,
+    "files": 64
+  },
+  "registered_changes": 305,
+  "inventories": 305,
+  "replay_attempts": 340,
+  "presence_by_method": {
+    "portfolio-failure-focused": 305,
+    "portfolio-initialized": 305,
+    "astra-shard-module": 130,
+    "dependency_tree": 305,
+    "mix-coverage-cpu": 305,
+    "astra-shard": 134,
+    "ref-module-astra": 305,
+    "astra-code": 305,
+    "trace-challenger": 305,
+    "portfolio-diff-edits": 305
+  },
+  "paired_comparison_groups": 33,
+  "reconstructed_historical": {
+    "dev": {
+      "changes": 16,
+      "inventory_pairs": 44962,
+      "metrics": {
+        "focused": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "initialized": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "replay_only": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "edited_line": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "astra_sharded_coverage": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "astra_sharded_text": {
+          "caught": [
+            15,
+            16,
+            16
+          ],
+          "files": [
+            16,
+            17,
+            17
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            16,
+            16,
+            16
+          ],
+          "files": [
+            17,
+            17,
+            17
+          ]
+        },
+        "qwen_finetuned": {
+          "caught": [
+            11,
+            16,
+            16
+          ],
+          "files": [
+            12,
+            17,
+            17
+          ]
+        }
+      }
+    },
+    "retro": {
+      "changes": 66,
+      "inventory_pairs": 233877,
+      "metrics": {
+        "focused": {
+          "caught": [
+            58,
+            65,
+            66
+          ],
+          "files": [
+            69,
+            79,
+            81
+          ]
+        },
+        "initialized": {
+          "caught": [
+            61,
+            64,
+            66
+          ],
+          "files": [
+            72,
+            78,
+            81
+          ]
+        },
+        "replay_only": {
+          "caught": [
+            59,
+            66,
+            66
+          ],
+          "files": [
+            70,
+            80,
+            81
+          ]
+        },
+        "edited_line": {
+          "caught": [
+            61,
+            66,
+            66
+          ],
+          "files": [
+            72,
+            80,
+            81
+          ]
+        },
+        "astra_sharded_coverage": {
+          "caught": [
+            58,
+            64,
+            66
+          ],
+          "files": [
+            70,
+            78,
+            81
+          ]
+        },
+        "astra_sharded_text": {
+          "caught": [
+            55,
+            60,
+            62
+          ],
+          "files": [
+            68,
+            75,
+            78
+          ]
+        },
+        "astra_two_pass_coverage": {
+          "caught": [
+            59,
+            64,
+            65
+          ],
+          "files": [
+            71,
+            78,
+            79
+          ]
+        },
+        "qwen_finetuned": {
+          "caught": [
+            42,
+            59,
+            60
+          ],
+          "files": [
+            50,
+            69,
+            73
+          ]
+        }
+      }
+    }
+  },
+  "stacked_evidence": "stacked_assertion_audit.json",
+  "synthetic_evidence": "inverse_stress_results.json"
+}

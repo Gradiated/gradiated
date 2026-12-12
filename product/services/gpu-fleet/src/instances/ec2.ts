@@ -19,6 +19,7 @@ import type {
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
 export interface AwsOptions {
+  readonly signal?: AbortSignal;
   readonly client: AwsGpuClient;
   // Mints the single-use tag:gpu-bootstrap key the instance joins the tailnet
   // with; it reaches the host only through its bootstrap secret.
@@ -50,6 +51,7 @@ const MINUTE = 60_000;
 export const createAwsProvider = ({
   client,
   bootstrapKey,
+  signal,
   audit,
   tailnet,
   pollMs = 10_000,
@@ -57,7 +59,11 @@ export const createAwsProvider = ({
   reimageTimeoutMs = 30 * MINUTE,
 }: AwsOptions): InstanceProvider => {
   const enrollment = tailnetEnrollment(tailnet, audit);
-  const sleep = () => new Promise((resolve) => setTimeout(resolve, pollMs));
+  const sleep = async () => {
+    signal?.throwIfAborted();
+    await new Promise((resolve) => setTimeout(resolve, pollMs));
+    signal?.throwIfAborted();
+  };
 
   const managed = (instanceId: string) => managedInstance(client, instanceId);
 
@@ -108,7 +114,9 @@ export const createAwsProvider = ({
     try {
       return await work(async () => {
         await replacementsSettled(instanceId);
+        signal?.throwIfAborted();
         joining ??= await mint(instanceId);
+        signal?.throwIfAborted();
         await client.writeBootstrapSecret(instanceId, {
           image,
           tailscaleAuthKey: joining.key,
@@ -142,6 +150,7 @@ export const createAwsProvider = ({
   ) => {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
+      signal?.throwIfAborted();
       const { state } = await client.instance(instanceId);
       if (state === "shutting-down" || state === "terminated")
         throw new Error(`GPU bootstrap failed: the instance is ${state}`);
@@ -172,6 +181,7 @@ export const createAwsProvider = ({
 
   const running = (instanceId: string, what: string, timeoutMs: number) =>
     waitFor(what, timeoutMs, async () => {
+      signal?.throwIfAborted();
       const { state } = await client.instance(instanceId);
       if (state === "shutting-down" || state === "terminated")
         throw new Error(`EC2 instance ${instanceId} is ${state}`);
@@ -224,6 +234,7 @@ export const createAwsProvider = ({
     deliver: () => Promise<void>,
   ) => {
     const { id: instanceId, state } = current;
+    signal?.throwIfAborted();
     if (await prepareReplacement(client, current))
       audit?.({
         event: "aws_bootstrap_profile_removed",
@@ -231,6 +242,7 @@ export const createAwsProvider = ({
       });
     // Replacing a root volume needs a running instance.
     if (state === "stopped") {
+      signal?.throwIfAborted();
       await client.start(instanceId);
       await running(
         instanceId,
@@ -238,6 +250,7 @@ export const createAwsProvider = ({
         10 * MINUTE,
       );
     }
+    signal?.throwIfAborted();
     const { imageId, task } = await replaceWithTemplateImage(
       client,
       instanceId,
@@ -269,6 +282,7 @@ export const createAwsProvider = ({
       `EC2 instance ${instanceId} to run on its new root volume`,
       10 * MINUTE,
     );
+    signal?.throwIfAborted();
     if (await client.associateBootstrapProfile(instanceId))
       audit?.({
         event: "aws_bootstrap_profile_associated",
@@ -362,6 +376,7 @@ export const createAwsProvider = ({
     async bootstrap(instance, image, payload, options) {
       const instanceId = instance.providerInstanceId;
       const current = await managed(instanceId);
+      signal?.throwIfAborted();
       const reset = options?.allowReset === true || current.state === "stopped";
 
       if (!reset) {

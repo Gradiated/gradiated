@@ -11,6 +11,7 @@ import {
 import type { GpuInventory } from "./provider.js";
 
 export type TailnetAccess = {
+  readonly signal?: AbortSignal;
   readonly run: RunSsh;
   readonly status: () => Promise<TailnetStatus>;
   readonly promotionTimeoutMs?: number;
@@ -50,6 +51,7 @@ export const tailnetEnrollment = (
     if (!tailnet.releaseName || !tailnet.claimName)
       throw new Error("GPU tailnet name management is not configured");
     const instanceId = payload.instance_id;
+    tailnet.signal?.throwIfAborted();
     const released = await tailnet.releaseName(instanceId);
     if (released)
       audit?.({
@@ -58,6 +60,7 @@ export const tailnetEnrollment = (
         count: released,
       });
 
+    tailnet.signal?.throwIfAborted();
     const started = new Date();
     const {
       version: _version,
@@ -67,7 +70,10 @@ export const tailnetEnrollment = (
     if (!promotion) return inventory;
 
     await waitForPromotion(
-      tailnet.status,
+      () => {
+        tailnet.signal?.throwIfAborted();
+        return tailnet.status();
+      },
       found.host,
       tailnet.promotionTimeoutMs,
       tailnet.promotionPollMs,
@@ -76,6 +82,7 @@ export const tailnetEnrollment = (
     // re-authenticated device appears in the device list.
     const deadline = Date.now() + (tailnet.promotionTimeoutMs ?? 180_000);
     for (;;) {
+      tailnet.signal?.throwIfAborted();
       try {
         return {
           ...inventory,

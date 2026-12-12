@@ -277,11 +277,58 @@ describe("Kubernetes GPU enrollment", () => {
       expect(s.provider.bootstrap).not.toHaveBeenCalled();
     }
   });
-  it("does not report success until key cleanup succeeds", async () => {
+  it("preserves inventory and reports a separate cleanup failure", async () => {
     const s = setup();
-    s.revoke.mockRejectedValueOnce(new Error("revocation failed"));
-    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
-      "revocation failed",
+    const revocationFailed = vi.fn();
+    s.revoke.mockRejectedValueOnce(new Error("private provider response"));
+
+    const result = await registerInstance(s.dependencies, request, {
+      revocationFailed,
+    });
+    expect(result.kubernetes.inventoryEntry.instance_id).toBe(id);
+    expect(JSON.stringify(result)).not.toContain("private");
+    expect(revocationFailed).toHaveBeenCalledWith();
+  });
+
+  it("distinguishes a preflight refusal from an interrupted bootstrap", async () => {
+    const revocationFailed = vi.fn();
+    const progress = vi.fn();
+    const control = { progress, revocationFailed };
+    const refused = setup(false, false);
+    await expect(
+      registerInstance(refused.dependencies, request, control),
+    ).rejects.toThrow("Pinned SSH");
+    expect(progress).toHaveBeenLastCalledWith("tailnet_preflight");
+
+    const s = setup();
+    vi.mocked(s.provider.bootstrap).mockRejectedValueOnce(
+      new Error("interrupted"),
     );
+    s.revoke.mockRejectedValueOnce(new Error("private"));
+    await expect(
+      registerInstance(s.dependencies, request, control),
+    ).rejects.toThrow("interrupted");
+    expect(progress).toHaveBeenLastCalledWith("host_bootstrap");
+    expect(revocationFailed).toHaveBeenCalledOnce();
+  });
+
+  it("revokes a minted key and skips bootstrap when termination is requested", async () => {
+    const s = setup();
+    const stop = new AbortController();
+    await expect(
+      registerInstance(
+        {
+          ...s.dependencies,
+          enrollmentPayload: async () => {
+            stop.abort();
+            return payload;
+          },
+        },
+        request,
+        { signal: stop.signal, revocationFailed: vi.fn() },
+      ),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(s.provider.bootstrap).not.toHaveBeenCalled();
+    expect(s.revoke).toHaveBeenCalledOnce();
   });
 });

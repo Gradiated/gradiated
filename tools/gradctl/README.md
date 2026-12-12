@@ -195,6 +195,10 @@ gradctl gpu register-instance --infra-root ../infrastructure --provider aws --in
 gradctl gpu register-instance --infra-root ../infrastructure --provider runpod --instance-id example123
 ```
 
+When several AWS roles are configured, add `--aws-account-id ACCOUNT_ID`.
+The Job receives only the matching fleet role. An unknown or ambiguous
+account prevents rendering. RunPod registrations omit AWS GPU role settings.
+
 Only request a reset with explicit authorization to wipe that instance and
 risk losing its GPU reservation. Append both `--reset-running-pod` and
 `--confirm-instance-id ID`, repeating the exact instance ID.
@@ -210,6 +214,14 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
 3. Separately sync only `gpu-registration` to the reviewed revision. Inspect
    `Job/register-instance` in `gpu-inference` and verify the provider and
    database outcome. The Job has a three-hour deadline and no retries.
+   The failure event records the stage without printing provider errors.
+   A preflight refusal precedes enrollment. At `host_bootstrap`, treat the
+   host as potentially changed. If key revocation fails after enrollment,
+   the Job exits unsuccessfully and still prints the inventory. Keep it,
+   verify revocation and host identity, and avoid replaying the reset.
+   Termination requests allow three minutes for cleanup. A forced stop or
+   stalled provider request can interrupt cleanup. Verify bootstrap access
+   and key revocation separately after any interruption.
 4. Keep the finished Job until a reviewed removal of the manifest has merged.
    Sync that removal with prune before the next registration. Never force-sync,
    delete or recreate a Job while its manifest is desired. After failure or

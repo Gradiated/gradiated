@@ -59,6 +59,22 @@ export type RegistrationRequest = {
   readonly resetRunningPod: boolean;
 };
 
+export type RegistrationStage =
+  | "database_lock"
+  | "provider_lookup"
+  | "account_check"
+  | "tailnet_preflight"
+  | "reset_preflight"
+  | "inventory_registration"
+  | "enrollment_credentials"
+  | "host_bootstrap";
+
+export type RegistrationControl = {
+  signal?: AbortSignal;
+  progress?: (stage: RegistrationStage) => void;
+  revocationFailed: () => void;
+};
+
 export type RegistrationDependencies = {
   readonly providers: Readonly<Record<string, () => Promise<InstanceProvider>>>;
   readonly instances: () => Promise<InstanceService>;
@@ -84,12 +100,21 @@ export type RegistrationDependencies = {
 export const registerInstance = async (
   dependencies: RegistrationDependencies,
   request: RegistrationRequest,
+  control?: RegistrationControl,
 ) => {
+  const enter = (stage: RegistrationStage) => {
+    control?.signal?.throwIfAborted();
+    control?.progress?.(stage);
+  };
+
+  enter("provider_lookup");
   const { provider: name, providerInstanceId, resetRunningPod } = request;
   const createProvider = dependencies.providers[name];
   if (!createProvider) throw new Error("Provider is not configured");
   const provider = await createProvider();
   const instance = await provider.describe(providerInstanceId);
+
+  enter("account_check");
   if (
     instance.provider !== name ||
     instance.providerInstanceId !== providerInstanceId ||
@@ -99,7 +124,11 @@ export const registerInstance = async (
   const spec = gpuHostProvider(instance);
   const image = dependencies.hostImages?.[name] ?? dependencies.hostImage;
   const options = { allowReset: resetRunningPod };
+
+  enter("tailnet_preflight");
   await provider.checkTailscaleEnrollment(providerInstanceId, options);
+
+  enter("reset_preflight");
   if (
     !(await provider.isStopped(providerInstanceId)) &&
     !resetRunningPod &&
@@ -109,16 +138,23 @@ export const registerInstance = async (
       "Refusing to reset a running host. Enroll it in place over the tailnet.",
     );
 
+  enter("inventory_registration");
   const { id } = await (await dependencies.instances()).register(instance);
+
+  enter("enrollment_credentials");
   const management = await dependencies.managementKey(id);
+  control?.signal?.throwIfAborted();
   const enrollment = await dependencies.tailscaleAuthKey(id);
   try {
+    control?.signal?.throwIfAborted();
     const payload = await dependencies.enrollmentPayload(
       instance,
       id,
       management.key,
       enrollment.key,
     );
+
+    enter("host_bootstrap");
     const inventory = await provider.bootstrap(
       instance,
       image,
@@ -146,6 +182,11 @@ export const registerInstance = async (
       },
     };
   } finally {
-    await enrollment.revoke();
+    try {
+      await enrollment.revoke();
+    } catch {
+      if (control) control.revocationFailed();
+      else process.emitWarning("tailscale_auth_key_revocation_failed");
+    }
   }
 };

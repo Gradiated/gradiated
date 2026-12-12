@@ -8,6 +8,7 @@ import type { InstanceProvider, ProviderInstance } from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
 export interface RunPodOptions {
+  readonly signal?: AbortSignal;
   readonly apiKey: string;
   readonly fetch?: typeof fetch;
   // Mints the single-use tag:gpu-bootstrap key a reset or stopped pod joins
@@ -23,6 +24,7 @@ export const createRunPodProvider = ({
   apiKey,
   fetch: request = fetch,
   bootstrapKey,
+  signal,
   audit,
   tailnet,
 }: RunPodOptions): InstanceProvider => {
@@ -126,12 +128,14 @@ export const createRunPodProvider = ({
       }
 
       // Each pod gets its own single-use key, revoked once enrollment ends.
+      signal?.throwIfAborted();
       const joining = bootstrapKey && (await bootstrapKey(current.id));
       try {
         // Any PATCH resets the pod and wipes its container filesystem. The
         // image pulls through the account's ECR delegation, so no registry
         // login is set. v5 pods expose no ports: Tailscale SSH is the only
         // shell, so the public SSH key is dropped too.
+        signal?.throwIfAborted();
         await runpod.update(current.id, {
           imageName: image,
           ports: [],
@@ -147,10 +151,12 @@ export const createRunPodProvider = ({
         });
         // Updating a stopped pod only changes its configuration; it stays stopped.
         if (current.desiredStatus === "EXITED") {
+          signal?.throwIfAborted();
           await runpod.start(current.id);
         }
         const deadline = Date.now() + 30 * 60 * 1000;
         while (Date.now() < deadline) {
+          signal?.throwIfAborted();
           const ready = await pod(current.id);
           if (
             ready.desiredStatus === "ERROR" ||
@@ -167,6 +173,7 @@ export const createRunPodProvider = ({
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }
           }
+          signal?.throwIfAborted();
           await new Promise((resolve) => setTimeout(resolve, 10000));
         }
         throw new Error(

@@ -30,7 +30,11 @@ import {
 } from "../credentials.js";
 import { readPins } from "../pins.js";
 import { createAwsProvider } from "./ec2.js";
-import { registerInstance, type RegistrationRequest } from "./registration.js";
+import {
+  registerInstance,
+  type RegistrationRequest,
+  type RegistrationControl,
+} from "./registration.js";
 import { createRunPodProvider } from "./runpod.js";
 
 // Keep the lock on a dedicated session while the instance service uses the
@@ -69,7 +73,10 @@ export const registrationKey = async (id: string) => {
   return { key: await storedManagementKey(id, { key }), secretId: key };
 };
 
-export const productionRegistration = async (request: RegistrationRequest) => {
+export const productionRegistration = async (
+  request: RegistrationRequest,
+  control?: RegistrationControl,
+) => {
   const config = enrollmentConfig.parse(process.env);
   const pins = await readPins(config.PINS_FILE);
   const baseId = (
@@ -84,7 +91,9 @@ export const productionRegistration = async (request: RegistrationRequest) => {
   const enrollment = oauth("tailscale-gpu-enrollment");
   const bootstrap = oauth("tailscale-gpu-bootstrap");
   const providerOptions = {
+    ...(control?.signal && { signal: control.signal }),
     tailnet: {
+      ...(control?.signal && { signal: control.signal }),
       run: sshRunner(socksConnector("127.0.0.1", config.TAILSCALE_SOCKS5_PORT)),
       status: () => localStatus(config.TAILSCALE_LOCALAPI_SOCKET),
       releaseName: (id: string) => releaseInstanceName(id, fetch, enrollment),
@@ -96,12 +105,19 @@ export const productionRegistration = async (request: RegistrationRequest) => {
     // Only fixed event names reach stderr. Provider responses may contain credentials.
     audit: ({ event }: Record<string, unknown>) => {
       process.stderr.write(JSON.stringify({ event }) + "\n");
+      if (
+        event === "tailscale_bootstrap_key_revocation_failed" ||
+        event === "aws_bootstrap_secret_deletion_failed"
+      )
+        process.exitCode = 1;
     },
   };
   const url = z
     .string()
     .min(1)
     .parse((await readFile(config.DATABASE_URL_FILE, "utf8")).trim());
+  control?.signal?.throwIfAborted();
+  control?.progress?.("database_lock");
   const { database, pool } = createControlDatabase(url, 2);
   try {
     return await withRegistrationLock(pool, request, () =>
@@ -117,6 +133,7 @@ export const productionRegistration = async (request: RegistrationRequest) => {
                   .parse(await runPodKey()),
               }),
             aws: async () => {
+              // gradctl selects one fleet role for the reviewed Job.
               const [role] = config.AWS_GPU_OPERATOR_ROLE_ARNS;
               if (!role || config.AWS_GPU_OPERATOR_ROLE_ARNS.length !== 1)
                 throw new Error(
@@ -154,6 +171,7 @@ export const productionRegistration = async (request: RegistrationRequest) => {
           tailscaleAuthKey: (id) => tailscaleAuthKey(id, fetch, enrollment),
         },
         request,
+        control,
       ),
     );
   } finally {

@@ -1,14 +1,42 @@
 import { parseRegistration } from "./instances/command.js";
 import { productionRegistration } from "./instances/production.js";
+import type { RegistrationStage } from "./instances/registration.js";
 
-let event = "invalid_registration_arguments";
+const stop = new AbortController();
+const interrupt = () => {
+  stop.abort();
+  process.exitCode = 1;
+};
+process.on("SIGTERM", interrupt);
+process.on("SIGINT", interrupt);
+
+let stage: "arguments" | "configuration" | RegistrationStage = "arguments";
 try {
   const request = parseRegistration(process.argv.slice(2));
-  event = "instance_registration_failed";
-  const result = await productionRegistration(request);
+  stage = "configuration";
+  const result = await productionRegistration(request, {
+    signal: stop.signal,
+    progress: (next) => {
+      stage = next;
+    },
+    revocationFailed: () => {
+      process.stderr.write(
+        '{"event":"tailscale_auth_key_revocation_failed"}\n',
+      );
+      process.exitCode = 1;
+    },
+  });
   process.stdout.write(JSON.stringify(result) + "\n");
 } catch {
-  // Do not forward provider errors, signed URLs or validation input.
-  process.stderr.write(JSON.stringify({ event }) + "\n");
+  // Only fixed stage names are safe. Provider errors can contain signed URLs.
+  const event = stop.signal.aborted
+    ? "instance_registration_interrupted"
+    : stage === "arguments"
+      ? "invalid_registration_arguments"
+      : "instance_registration_failed";
+  process.stderr.write(JSON.stringify({ event, stage }) + "\n");
   process.exitCode = 1;
+} finally {
+  process.off("SIGTERM", interrupt);
+  process.off("SIGINT", interrupt);
 }

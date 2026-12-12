@@ -57,7 +57,8 @@ class RegistrationTests(RegistrationFixture):
         self.settings.update(DATABASE_URL_FILE='/var/run/gpu-fleet/database-url',
                              PINS_FILE='/etc/gpu-fleet/pins.json', TAILSCALE_SOCKS5_PORT='1055',
                              TAILSCALE_LOCALAPI_SOCKET='/var/run/tailscale/tailscaled.sock',
-                             AWS_REGION='us-east-1', FLEET_ACCOUNTS='aws/000000000000,runpod/test')
+                             AWS_REGION='us-east-1', AWS_GPU_OPERATOR_ROLE_ARNS='arn:aws:iam::000000000000:role/operator',
+                             FLEET_ACCOUNTS='aws/000000000000,runpod/test')
         self.image = 'test/product@sha256:' + 'a' * 64
         self.tailscale = 'test/tailscale@sha256:' + 'b' * 64
         pod = {'containers': [{'name': 'gpu-fleet', 'image': self.image,
@@ -108,6 +109,31 @@ class RegistrationTests(RegistrationFixture):
         for container in [main, sidecar]:
             self.assertEqual(container['securityContext']['capabilities']['drop'], ['ALL'])
             self.assertFalse(container['securityContext']['allowPrivilegeEscalation'])
+
+    def test_only_selected_aws_role_reaches_the_job(self):
+        second = 'arn:aws:iam::111122223333:role/operator'
+        self.source.write_text(self.source.read_text().replace('runpod/test', 'aws/111122223333,runpod/test')
+                               .replace('role/operator', 'role/operator,' + second))
+        aws = dict(provider='aws', instance='i-1234abcd')
+        with self.assertRaises(UsageError):
+            self.render(**aws)
+        with self.assertRaises(CliError):
+            self.render('--aws-account-id', '999999999999', **aws)
+        with self.assertRaises(UsageError):
+            self.render('--aws-account-id', '111122223333')
+        job = self.render('--aws-account-id', '111122223333', **aws).data['manifest']
+        env = job['spec']['template']['spec']['containers'][0]['env']
+        self.assertEqual([e['value'] for e in env if e['name'] == 'AWS_GPU_OPERATOR_ROLE_ARNS'], [second])
+        self.assertNotIn('AWS_GPU_REGION', str(env))
+
+    def test_runpod_requires_no_aws_overrides(self):
+        self.source.write_text(self.source.read_text().replace('AWS_GPU_OPERATOR_ROLE_ARNS', 'UNRELATED')
+                               .replace('aws/000000000000,runpod/test', 'runpod/test'))
+        pod = self.render().data['manifest']['spec']['template']['spec']
+        self.assertNotIn('AWS_GPU_', str(pod))
+        self.assertEqual(pod['terminationGracePeriodSeconds'], 180)
+        with self.assertRaises(CliError):
+            self.render(provider='aws', instance='i-1234abcd')
 
     def test_requires_manual_application_and_exclusive_write(self):
         with self.assertRaises(CliError):

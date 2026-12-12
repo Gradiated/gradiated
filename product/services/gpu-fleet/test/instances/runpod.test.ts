@@ -79,6 +79,28 @@ describe("RunPod Kubernetes enrollment", () => {
       ).toBe(true);
     },
   );
+  it("revokes the bootstrap key without a provider update if interrupted after minting", async () => {
+    const stop = new AbortController();
+    const base = fakeRunPod(running);
+    const revoke = vi.fn(async () => {});
+    const provider = createRunPodProvider({
+      apiKey: "test",
+      fetch: base.fetch,
+      signal: stop.signal,
+      bootstrapKey: async () => {
+        stop.abort();
+        return { key: "test", revoke };
+      },
+      tailnet: { run: vi.fn(), status: async () => bootstrapStatus() },
+    });
+    const instance = await provider.describe("pod1");
+    await expect(
+      provider.bootstrap(instance, image, payload, { allowReset: true }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(revoke).toHaveBeenCalledOnce();
+    expect(base.calls.some((c) => c.method === "PATCH")).toBe(false);
+  });
+
   it("re-images and starts a stopped pod with its own bootstrap key and no public SSH", async () => {
     const s = setup();
     let started = false;

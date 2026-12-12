@@ -13,7 +13,10 @@ OUTPUT = KUBE / 'operations/gpu-registration/register-instance.yaml'
 IDS = {'aws': r'i-[0-9a-f]{8,17}', 'runpod': r'[a-z0-9]{1,40}'}
 FLEET_ENV = (
     'DATABASE_URL_FILE', 'FLEET_ACCOUNTS', 'PINS_FILE', 'GPU_CONTROL_ENDPOINT',
-    'TAILSCALE_SOCKS5_PORT', 'TAILSCALE_LOCALAPI_SOCKET', 'AWS_REGION', 'AWS_GPU_OPERATOR_ROLE_ARNS',
+    'TAILSCALE_SOCKS5_PORT', 'TAILSCALE_LOCALAPI_SOCKET',
+)
+AWS_ENV = (
+    'AWS_GPU_OPERATOR_ROLE_ARNS',
     'AWS_GPU_REGION', 'AWS_GPU_BOOTSTRAP_INSTANCE_PROFILE', 'AWS_GPU_LAUNCH_TEMPLATE', 'AWS_GPU_SECRET_KMS_KEY',
 )
 
@@ -45,12 +48,35 @@ def security():
     return {'allowPrivilegeEscalation': False, 'readOnlyRootFilesystem': True, 'capabilities': {'drop': ['ALL']}}
 
 
-def job(fleet, arguments):
+def job(fleet, arguments, provider, aws_account_id):
     operator = named(fleet['containers'], 'gpu-fleet')
     sidecar = named(fleet['initContainers'], 'tailscale')
-    env = {key: named(operator['env'], key)['value'] for key in FLEET_ENV}
+    settings = operator['env']
+    env = {key: named(settings, key)['value'] for key in FLEET_ENV}
+    # AWS_REGION is also used for fleet secrets on RunPod. Pod Identity
+    # supplies the region when the Deployment has no explicit override.
+    for key in ('AWS_REGION', *(AWS_ENV if provider == 'aws' else ())):
+        if any(e['name'] == key for e in settings):
+            value = named(settings, key)['value']
+            if value != '':
+                env[key] = value
     if not all(isinstance(value, str) and value for value in env.values()):
         raise CliError(f'expected literal fleet settings in {SOURCE}')
+    if provider == 'aws':
+        roles = [role.strip() for role in env.get('AWS_GPU_OPERATOR_ROLE_ARNS', '').split(',') if role.strip()]
+        accounts = [pair.strip() for pair in env['FLEET_ACCOUNTS'].split(',')]
+        if len(roles) > 1 and not aws_account_id:
+            raise UsageError('multiple GPU roles configured, specify --aws-account-id')
+        selected = []
+        for role in roles:
+            match = re.fullmatch(r'arn:aws:iam::([0-9]{12}):role/[\w+=,.@/-]{1,512}', role)
+            if not match or f'aws/{match[1]}' not in accounts:
+                raise CliError('GPU role must belong to a configured fleet account')
+            if not aws_account_id or aws_account_id == match[1]:
+                selected.append(role)
+        if len(selected) != 1:
+            raise CliError('expected one GPU operator role for the selected AWS account')
+        env['AWS_GPU_OPERATOR_ROLE_ARNS'] = selected[0]
     if (env['DATABASE_URL_FILE'] != '/var/run/gpu-fleet/database-url' or
             env['PINS_FILE'] != '/etc/gpu-fleet/pins.json' or
             env['TAILSCALE_LOCALAPI_SOCKET'] != '/var/run/tailscale/tailscaled.sock'):
@@ -99,7 +125,7 @@ def job(fleet, arguments):
     }
     pod = {
         'serviceAccountName': 'gpu-fleet', 'automountServiceAccountToken': False,
-        'enableServiceLinks': False, 'restartPolicy': 'Never',
+        'enableServiceLinks': False, 'restartPolicy': 'Never', 'terminationGracePeriodSeconds': 180,
         'securityContext': {'runAsNonRoot': True, 'runAsUser': 1000, 'runAsGroup': 1000,
                             'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}},
         'initContainers': [tailscale], 'containers': [command],
@@ -126,6 +152,8 @@ def run(ctx: Context) -> Result:
     args = ctx.args
     if not re.fullmatch(IDS[args.provider], args.instance_id):
         raise UsageError(f'invalid {args.provider} instance ID')
+    if args.aws_account_id is not None and (args.provider != 'aws' or not re.fullmatch(r'[0-9]{12}', args.aws_account_id)):
+        raise UsageError('--aws-account-id requires an AWS registration and a 12-digit account ID')
     arguments = ['--provider', args.provider, '--instance-id', args.instance_id]
     if args.reset_running_pod:
         if args.confirm_instance_id != args.instance_id:
@@ -144,7 +172,7 @@ def run(ctx: Context) -> Result:
         docs = yaml.safe_load_all((root / SOURCE).read_text())
         fleet, = (doc['spec']['template']['spec'] for doc in docs if doc and doc.get('kind') == 'Deployment'
                   and doc['metadata']['name'] == 'gpu-fleet' and doc['metadata']['namespace'] == 'gpu-inference')
-        manifest = job(fleet, arguments)
+        manifest = job(fleet, arguments, args.provider, args.aws_account_id)
         rendered = yaml.safe_dump(manifest, sort_keys=False, width=120)
         if args.write:
             app = yaml.safe_load((root / APPLICATION).read_text())
@@ -172,6 +200,7 @@ def register(gpu, common) -> None:
         effects='write', network=False), common)
     parser.add_argument('--infra-root', action=Once, required=True, help='local infrastructure checkout')
     parser.add_argument('--provider', action=Once, choices=tuple(IDS), required=True, help='GPU provider')
+    parser.add_argument('--aws-account-id', action=Once, help='select a configured GPU account for AWS registration')
     parser.add_argument('--instance-id', action=Once, required=True, help='AWS instance ID or RunPod pod ID')
     parser.add_argument('--reset-running-pod', action=Once, nargs=0, help='request an authorized destructive reset')
     parser.add_argument('--confirm-instance-id', action=Once, help='repeat the exact instance ID to confirm reset')

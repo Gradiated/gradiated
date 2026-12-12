@@ -52,6 +52,7 @@ jobs:
         with:
           python-version: "3.13"
       - run: tools/gradctl/gradctl devex check
+      - run: python3 -m pip install PyYAML==6.0.3
       - run: python3 -m unittest discover -s tools/gradctl/tests -v
       - name: Build the single-file gradctl and run it outside the checkout
         working-directory: ${{ runner.temp }}

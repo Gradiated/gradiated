@@ -33,6 +33,7 @@ const setup = (
   ec2: ReturnType<typeof fakeEc2> = fakeEc2(),
   // UUIDs that already have a gpu-<id> device in the tailnet.
   promoted: string[] = [],
+  signal?: AbortSignal,
 ) => {
   const run = vi.fn<RunSsh>(async () => enrolled);
   const revoke = vi.fn(async () => undefined);
@@ -43,6 +44,7 @@ const setup = (
   const audit = vi.fn();
   const provider = createAwsProvider({
     client: ec2.client,
+    ...(signal && { signal }),
     bootstrapKey,
     audit,
     tailnet: {
@@ -130,6 +132,26 @@ describe("EC2 GPU hosts", () => {
       "disassociateBootstrapProfile",
     ]);
     expect(s.host.profile).toBe(false);
+  });
+
+  it("cleans up the secret and key on termination during bootstrap", async () => {
+    const stop = new AbortController();
+    const ec2 = fakeEc2();
+    const write = ec2.client.writeBootstrapSecret;
+    vi.spyOn(ec2.client, "writeBootstrapSecret").mockImplementation(
+      async (id, value) => {
+        await write(id, value);
+        stop.abort();
+      },
+    );
+    const s = setup(ec2, [], stop.signal);
+    const instance = await s.provider.describe(INSTANCE);
+    await expect(
+      s.provider.bootstrap(instance, image, payload),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(s.revoke).toHaveBeenCalledOnce();
+    expect(s.host.secret).toBeUndefined();
+    expect(s.run).not.toHaveBeenCalled();
   });
 
   it("gives a fresh instance its key through its bootstrap secret without resetting it", async () => {

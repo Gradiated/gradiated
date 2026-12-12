@@ -64,9 +64,12 @@ export const UseModelCard = ({
                 )}
               </p>
               <pre className="overflow-x-auto rounded-lg border bg-muted p-4 font-mono text-xs leading-6">
-                <div className="text-destructive">
-                  <span className="select-none">- </span>model: "{currentModel}"
-                </div>
+                {currentModel ? (
+                  <div className="text-destructive">
+                    <span className="select-none">- </span>model: "
+                    {currentModel}"
+                  </div>
+                ) : null}
                 <div className="text-emerald-700">
                   <span className="select-none">+ </span>model: "{id}"
                 </div>

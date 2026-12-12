@@ -18,7 +18,7 @@ import {
 } from "@/components/pixel-icons";
 import { useState } from "react";
 
-import { getTask } from "@/api/tasks";
+import { getTask, listTaskVersions } from "@/api/tasks";
 import { TrafficChart } from "@/components/fine-tuning/traffic-chart";
 import { UseModelCard } from "@/components/fine-tuning/use-model-card";
 import { UntrainedTaskState } from "@/components/fine-tuning/untrained-task-state";
@@ -76,17 +76,46 @@ export const TaskPage = () => {
   const { workspaceId } = useProductContext();
   const { taskId } = useParams({ from: "/tasks/$taskId" });
   const queryClient = useQueryClient();
+  const { version: versionId } = useSearch({ from: "/tasks/$taskId" });
   const query = useTask(taskId);
+  // A link to a version looks for the workspace that holds that version, not
+  // just a model of that name: two workspaces can share a model's name.
+  const history = useTaskVersions(versionId ? (query.data?.name ?? "") : "");
+  const versionMissing = Boolean(
+    versionId &&
+    query.data &&
+    history.isSuccess &&
+    !history.data.some((candidate) => candidate.id === versionId),
+  );
   const { resolving, retry } = useSwitchToResourceWorkspace({
-    resourceKey: `task:${taskId}`,
-    missing: isMissingResourceError(query.error),
-    found: Boolean(query.data),
-    probe: (candidateId, signal) => getTask(candidateId, taskId, signal),
+    resourceKey: versionId
+      ? `version:${taskId}:${versionId}`
+      : `task:${taskId}`,
+    missing: isMissingResourceError(query.error) || versionMissing,
+    found: Boolean(
+      query.data &&
+      (!versionId ||
+        history.data?.some((candidate) => candidate.id === versionId)),
+    ),
+    probe: async (candidateId, signal) => {
+      const task = await getTask(candidateId, taskId, signal);
+      if (!versionId) return { task, versions: null };
+      const versions = (await listTaskVersions(candidateId, task.name, signal))
+        .data;
+      return versions.some((candidate) => candidate.id === versionId)
+        ? { task, versions }
+        : null;
+    },
     onFound: (workspace, found) => {
       queryClient.setQueryData(
         [...tasksKey(workspace.id), "task", taskId],
-        found,
+        found.task,
       );
+      if (found.versions)
+        queryClient.setQueryData(
+          [...tasksKey(workspace.id), "versions", found.task.name],
+          found.versions,
+        );
     },
   });
 

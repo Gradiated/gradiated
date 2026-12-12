@@ -75,4 +75,17 @@ describe("versionLabels", () => {
     ]);
     expect([...labels.values()]).toEqual(["support-v2", "v2", "v3"]);
   });
+
+  it("uses full names everywhere when a short label meets a full one", () => {
+    const labels = versionLabels("support", [
+      { id: "a", name: "support-v2" },
+      { id: "b", name: "v2" },
+      { id: "c", name: "support-support-v2" },
+    ]);
+    expect([...labels.values()]).toEqual([
+      "support-v2",
+      "v2",
+      "support-support-v2",
+    ]);
+  });
 });

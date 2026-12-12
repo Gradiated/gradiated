@@ -65,7 +65,12 @@ export const VersionFiles = ({
   // A file can be the version's benchmark, which the Models list shows, so
   // the list refreshes with the files.
   const refresh = () =>
-    client.invalidateQueries({ queryKey: tasksKey(workspaceId) });
+    Promise.all([
+      client.invalidateQueries({ queryKey: filesKey }),
+      client.invalidateQueries({
+        queryKey: [...tasksKey(workspaceId), "list"],
+      }),
+    ]);
 
   const download = useMutation({
     mutationFn: (file: VersionFile) =>

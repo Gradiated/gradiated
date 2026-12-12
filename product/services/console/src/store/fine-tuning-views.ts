@@ -14,18 +14,24 @@ export const versionLabel = (task: string, version: string) => {
 };
 
 /* Each version's tab label: shortened where that leaves every label
-   distinct, the full name where two would read the same. */
+   distinct, the full name where two would read the same; if a shortened
+   label still matches another version's full name, every tab uses its full
+   name. */
 export const versionLabels = (
   task: string,
   versions: readonly Pick<VersionView, "id" | "name">[],
 ): Map<string, string> => {
   const short = versions.map((version) => versionLabel(task, version.name));
+  const labels = versions.map((version, index) =>
+    short.filter((label) => label === short[index]).length > 1
+      ? version.name
+      : short[index]!,
+  );
+  const distinct = new Set(labels).size === labels.length;
   return new Map(
     versions.map((version, index) => [
       version.id,
-      short.filter((label) => label === short[index]).length > 1
-        ? version.name
-        : short[index]!,
+      distinct ? labels[index]! : version.name,
     ]),
   );
 };

@@ -66,29 +66,29 @@ const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
   tabs[next]?.click();
 };
 
+/* The tab that holds the list's place in the page's tab order: the selected
+   one, or the first when none is selected. */
+const TabStopContext = React.createContext<string | null>(null);
+
 const TabsList = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
->(({ className, onKeyDown, ...props }, ref) => {
-  const list = React.useRef<HTMLDivElement | null>(null);
-  // With no tab selected, the first one takes the list's place in the
-  // page's tab order, so the list stays reachable.
-  React.useLayoutEffect(() => {
-    const tabs = list.current?.querySelectorAll<HTMLElement>('[role="tab"]');
-    if (!tabs?.length) return;
-    const selected = Array.from(tabs).some(
-      (tab) => tab.getAttribute("aria-selected") === "true",
-    );
-    if (!selected) tabs[0]!.tabIndex = 0;
-  });
+>(({ className, onKeyDown, children, ...props }, ref) => {
+  const ctx = useTabsContext();
+  const values = React.Children.toArray(children).flatMap((child) =>
+    React.isValidElement<{ value?: unknown }>(child) &&
+    typeof child.props.value === "string"
+      ? [child.props.value]
+      : [],
+  );
+  // Tabs nested deeper than the list's children are not seen here; then the
+  // selected one alone holds the stop.
+  const stop =
+    values.includes(ctx.value) || !values.length ? ctx.value : values[0]!;
 
   return (
     <div
-      ref={(node) => {
-        list.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) ref.current = node;
-      }}
+      ref={ref}
       role="tablist"
       aria-orientation="horizontal"
       className={cn("flex h-10 items-center gap-1 border-b", className)}
@@ -97,7 +97,9 @@ const TabsList = React.forwardRef<
         if (!event.defaultPrevented) moveFocus(event);
       }}
       {...props}
-    />
+    >
+      <TabStopContext.Provider value={stop}>{children}</TabStopContext.Provider>
+    </div>
   );
 });
 TabsList.displayName = "TabsList";
@@ -112,6 +114,7 @@ const TabsTrigger = ({
   children: React.ReactNode;
 }) => {
   const ctx = useTabsContext();
+  const stop = React.useContext(TabStopContext);
   const active = ctx.value === value;
   return (
     <button
@@ -120,7 +123,7 @@ const TabsTrigger = ({
       id={tabId(ctx.id, value)}
       aria-selected={active}
       aria-controls={active ? panelId(ctx.id, value) : undefined}
-      tabIndex={active ? 0 : -1}
+      tabIndex={stop === value ? 0 : -1}
       onClick={() => ctx.onValueChange(value)}
       className={cn(
         "relative -mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm font-medium transition-colors",

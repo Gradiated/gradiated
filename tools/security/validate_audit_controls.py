@@ -107,7 +107,7 @@ def main():
     # than trusting that a syntactically valid tag condition enforces the scope.
     tags = {"KubernetesCluster": "gradiated-prod", "kubernetes.io/created-for/pvc/namespace": "observability", "kubernetes.io/created-for/pvc/name": "observability-grafana"}
     selection_cases = [("grafana", tags, True)]
-    for key, value in [("KubernetesCluster", "another-cluster"), ("kubernetes.io/created-for/pvc/namespace", "another-namespace"), ("kubernetes.io/created-for/pvc/name", "ops-mcp-sessions"), ("kubernetes.io/created-for/pvc/name", "storage-loki-0")]:
+    for key, value in [("KubernetesCluster", "another-cluster"), ("kubernetes.io/created-for/pvc/namespace", "another-namespace"), ("kubernetes.io/created-for/pvc/name", "unrelated-sessions"), ("kubernetes.io/created-for/pvc/name", "storage-loki-0")]:
         selection_cases.append((value, {**tags, key: value}, False))
     selection_cases.append(("untagged-node-disk", {}, False))
     for name, selected_tags, expected in selection_cases:

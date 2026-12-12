@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { createEnrollment } from "../src/enroll.js";
 import type { GpuHost } from "../src/hosts.js";
+import { fakeEc2 } from "./support/aws.js";
 
 const host = {
   metadata: { name: "gpu-019d5a4a-0000-7000-8000-000000000001" },
@@ -43,6 +44,7 @@ describe("re-imaging a pod", () => {
     const { pod, client } = runpod({
       GRADIATED_TAILSCALE_LOGIN_SERVER: "https://attacker.example",
       GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-stale",
+      GRADIATED_PROVIDER_INSTANCE_ID: "previousregistration",
       PUBLIC_KEY: "ssh-ed25519 AAAA",
       HF_TOKEN_SECRET_NAME: "kept",
     });
@@ -142,6 +144,58 @@ describe("reaching an AWS host", () => {
       "instance i-0123456789abcdef0",
       "instance i-0123456789abcdef0",
     ]);
+  });
+
+  it("resumes a replacement with an omitted profile ARN only while the bootstrap association is verified", async () => {
+    const { client, host } = fakeEc2({ profile: false });
+    const enrollment = using(client);
+    const target = ec2Host(client.accountId);
+    const { task } = await enrollment.replaceRoot(
+      target,
+      "2026-11-23T12:00:00Z",
+    );
+    await enrollment.rootVolumeTask(target, task.id);
+    await enrollment.rootVolumeTask(target, task.id);
+    await enrollment.attachBootstrapProfile(target, task.id);
+    host.instance = { ...host.instance, instanceProfileArn: null };
+
+    // A retry can revisit attach before delivering the recorded key.
+    await enrollment.attachBootstrapProfile(target, task.id);
+    const deliver = () =>
+      enrollment.deliverBootstrapKey(target, task.id, "image", "synthetic");
+    await deliver();
+    expect(host.secrets).toHaveLength(1);
+    expect(host.tasks).toBe(1);
+    expect(
+      host.calls.filter((call) =>
+        call.startsWith("associateBootstrapProfile "),
+      ),
+    ).toHaveLength(1);
+
+    host.profile = false;
+    await expect(deliver()).rejects.toThrow("no bootstrap instance profile");
+    await expect(
+      enrollment.attachBootstrapProfile(target, task.id),
+    ).rejects.toThrow("unidentified instance profile");
+    expect(host.secrets).toHaveLength(1);
+    expect(host.profile).toBe(false);
+  });
+
+  it("keeps an unidentified profile blocked before starting or replacing the old root", async () => {
+    const { client, host } = fakeEc2({ instanceProfileArn: null });
+    const enrollment = using(client);
+    const target = ec2Host(client.accountId);
+
+    await expect(enrollment.ec2Refusal(target)).rejects.toThrow(
+      "unidentified instance profile",
+    );
+    await expect(enrollment.startInstance(target)).rejects.toThrow(
+      "unidentified instance profile",
+    );
+    await expect(
+      enrollment.replaceRoot(target, "2026-11-23T12:00:00Z"),
+    ).rejects.toThrow("unidentified instance profile");
+    expect(host.calls.every((call) => call.startsWith("instance "))).toBe(true);
   });
 
   it("sends a repeated replace request with the same client token", async () => {

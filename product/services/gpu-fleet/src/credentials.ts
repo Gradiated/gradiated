@@ -29,6 +29,7 @@ import { z } from "zod";
 
 import { createEnrollment, type EnrollmentDependencies } from "./enroll.js";
 import { isElastic, type GpuHost } from "./hosts.js";
+import { artifactAccount } from "./instances/image.js";
 import type { Pins } from "./pins.js";
 
 export const PLATFORM = "gradiated/prod/platform";
@@ -81,7 +82,7 @@ export const oauth =
       })
       .parse(JSON.parse((await readSecret(`${PLATFORM}/${name}`)) ?? "null"));
 
-const runPodKey = async () =>
+export const runPodKey = async () =>
   z
     .object({ "runpod-api-key": z.string().min(1) })
     .safeParse(JSON.parse((await readSecret(`${PLATFORM}/gpu-fleet`)) ?? "{}"))
@@ -109,50 +110,55 @@ export const managementKey =
     if (isElastic(host))
       throw new Error("The elastic host's management key is not mounted yet");
 
-    const { key, property } = host.spec.managementSecret;
-    const stored = await readSecret(key);
-    const value = property
-      ? (JSON.parse(stored ?? "{}") as Record<string, unknown>)[property]
-      : stored;
-    if (typeof value === "string" && value.length >= 32) return value;
-    if (key !== `${PLATFORM}/gpu-host/${id}` || stored !== undefined)
-      throw new Error(`The management key ${key} is missing or invalid`);
-
-    const created = randomBytes(48).toString("base64url");
-    try {
-      await secrets.send(
-        new CreateSecretCommand({
-          Name: key,
-          SecretString: created,
-          Tags: [
-            { Key: "Project", Value: "gradiated" },
-            { Key: "Environment", Value: "prod" },
-          ],
-        }),
-      );
-      return created;
-    } catch (error) {
-      if ((error as Error).name !== "ResourceExistsException") throw error;
-      return z
-        .string()
-        .min(32)
-        .parse(await readSecret(key));
-    }
+    return storedManagementKey(id, host.spec.managementSecret);
   };
 
-const bundleUrl = (pins: () => Promise<Pins>) => async (sha256: string) => {
-  const account = (await pins()).image.match(/^(\d{12})\.dkr\.ecr\./)?.[1];
-  if (!account) throw new Error("The pinned image names no artifact account");
+export const storedManagementKey = async (
+  id: string,
+  { key, property }: { key: string; property?: string | undefined },
+): Promise<string> => {
+  const stored = await readSecret(key);
+  const value = property
+    ? (JSON.parse(stored ?? "{}") as Record<string, unknown>)[property]
+    : stored;
+  if (typeof value === "string" && value.length >= 32) return value;
+  if (key !== `${PLATFORM}/gpu-host/${id}` || stored !== undefined)
+    throw new Error(`The management key ${key} is missing or invalid`);
 
-  return getSignedUrl(
-    new S3Client({ region: "us-east-1" }),
-    new GetObjectCommand({
-      Bucket: `gradiated-prod-model-artifacts-${account}`,
-      Key: `bundles/sha256/${sha256}.tar.gz`,
-    }),
-    { expiresIn: 3600 },
-  );
+  const created = randomBytes(48).toString("base64url");
+  try {
+    await secrets.send(
+      new CreateSecretCommand({
+        Name: key,
+        SecretString: created,
+        Tags: [
+          { Key: "Project", Value: "gradiated" },
+          { Key: "Environment", Value: "prod" },
+        ],
+      }),
+    );
+    return created;
+  } catch (error) {
+    if ((error as Error).name !== "ResourceExistsException") throw error;
+    return z
+      .string()
+      .min(32)
+      .parse(await readSecret(key));
+  }
 };
+
+export const bundleUrl =
+  (pins: () => Promise<Pins>) => async (sha256: string) => {
+    const account = artifactAccount((await pins()).image);
+    return getSignedUrl(
+      new S3Client({ region: "us-east-1" }),
+      new GetObjectCommand({
+        Bucket: `gradiated-prod-model-artifacts-${account}`,
+        Key: `bundles/sha256/${sha256}.tar.gz`,
+      }),
+      { expiresIn: 3600 },
+    );
+  };
 
 export const productionEnrollment = (
   settings: EnrollmentSettings,

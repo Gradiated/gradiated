@@ -10,7 +10,6 @@ export const hostPins =
 export const hostReleasePaths = [
   hostPins,
   "infra/environments/prod/us-east-1/kubernetes/gpu-inference/gpu-fleet-pins.yaml",
-  "infra/environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml",
 ];
 const inputs = [...shared, ...bundles.host];
 const gatewayManifest =
@@ -76,7 +75,6 @@ export const promoteHost = ({
   const stateHostReleasePaths = [
     stateHostPins,
     `${statePrefix}environments/prod/us-east-1/kubernetes/gpu-inference/gpu-fleet-pins.yaml`,
-    `${statePrefix}environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml`,
   ];
   const readPins = (revision) =>
     JSON.parse(stateGit("show", `${revision}:${stateHostPins}`));

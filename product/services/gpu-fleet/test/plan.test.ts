@@ -475,10 +475,23 @@ describe("planning an AWS host", () => {
       action: "start",
       kind: "enroll",
     });
+    expect(planHost({ ...unkeyed, instance: instance() }, next, NOW)).toEqual({
+      action: "wait",
+      reason: "EC2 reports no instance profile for the new host",
+    });
+    expect(
+      planHost(
+        { ...unkeyed, instance: instance({ instanceProfileArn: null }) },
+        next,
+        NOW,
+      ),
+    ).toEqual({
+      action: "wait",
+      reason: "EC2 reports an unidentified instance profile for the new host",
+    });
 
     for (const facts of [
       { ...unkeyed, host: ec2(ago(20), ago(60)) },
-      { ...unkeyed, instance: instance() },
       aws({ ...unkeyed, tailnet: undefined }),
       { ...unkeyed, tailnet: { connected: true } },
       { ...unkeyed, pods: 1 },

@@ -195,6 +195,9 @@ metadata:
 spec:
   template:
     spec:
+      containers:
+      - name: gpu-fleet
+        image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product@sha256:${"4".repeat(64)}
       volumes:
       - name: keys
         secret:
@@ -210,20 +213,6 @@ metadata:
   name: gpu-models
 spec:
   generators: []
-`,
-  );
-  writeFixture(
-    "infra/environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml",
-    `image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product@sha256:${"4".repeat(64)}
-env:
-  - name: GPU_BASE_IMAGE
-    value: ${baseImageTag}
-  - name: AWS_GPU_BASE_IMAGE
-    value: ${baseImageTag}
-  - name: GPU_HOST_BOOTSTRAP_SHA256
-    value: ${"0".repeat(64)}
-  - name: GPU_HOST_BOOTSTRAP_BASE_ID
-    value: ${baseId}
 `,
   );
   writeFixture(
@@ -333,7 +322,8 @@ test("records only the host bundle and generated copies on main, preserving prov
 test("regenerates against concurrent application configuration without overwriting it", (t) => {
   const f = fixture(t);
   const writer = f.writer();
-  const file = hostReleasePaths[2];
+  const file =
+    "infra/environments/prod/us-east-1/kubernetes/gpu-inference/gpu-fleet.yaml";
   const before = readFileSync(path.join(writer, file), "utf8");
   const updated = before.replace(
     /(image: \S+\/product@sha256:)[a-f0-9]{64}/g,

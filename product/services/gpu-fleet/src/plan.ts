@@ -242,6 +242,14 @@ const neverAnswered = (
     : { action: "wait", reason: "Waiting for a new host to answer" };
 };
 
+export const enrollmentProfileRefusal = (instance: HostFacts["instance"]) => {
+  if (!instance) return "EC2 instance information is unavailable";
+  if (instance.instanceProfileArn === null)
+    return "EC2 reports an unidentified instance profile for the new host";
+  if (!instance.instanceProfileArn)
+    return "EC2 reports no instance profile for the new host";
+};
+
 export const planHost = (facts: HostFacts, pins: Pins, now: Date): Plan => {
   const { host, observation, pod, tailnet } = facts;
   if (host.metadata.deletionTimestamp) return { action: "none" };
@@ -287,10 +295,12 @@ export const planHost = (facts: HostFacts, pins: Pins, now: Date): Plan => {
     !facts.node?.ready &&
     !facts.pods &&
     facts.instance?.state === "running" &&
-    facts.instance.instanceProfileArn &&
     tailnet?.connected === false
-  )
+  ) {
+    const reason = enrollmentProfileRefusal(facts.instance);
+    if (reason) return { action: "wait", reason };
     return neverAnswered(host, tailnet, now);
+  }
 
   const alive = notGone(facts);
   if (alive) return { action: "wait", reason: `Not answering ping. ${alive}` };

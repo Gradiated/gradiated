@@ -184,6 +184,123 @@ The REST contracts are documented in SF Compute's
 [order API](https://docs.sfcompute.com/api-reference/orders/create-order), and
 [market quote API](https://docs.sfcompute.com/api-reference/orderbook/get-market-quote).
 
+## GPU instance registration
+
+Preview a single registration using the pinned images and settings in the
+infrastructure checkout's `gpu-inference/gpu-fleet.yaml`. This local command
+needs PyYAML. Point `--infra-root` at the directory containing `environments/`.
+It never contacts a provider or submits a Kubernetes Job. The Job uses the fleet's
+ephemeral Tailscale login and projects only the required keys from the reviewed
+fleet volumes. The fleet OAuth client supplies `ephemeral=true` through the
+`gpu-fleet-tailscale` auth key configured in infrastructure's
+`modules/tailscale/credentials.tf`. Verify that option in the configuration
+when changing the key source. Memory-only state alone cannot expire a device.
+
+```sh
+gradctl gpu register-instance --infra-root ../infrastructure --provider aws --instance-id i-0123456789abcdef0
+gradctl gpu register-instance --infra-root ../infrastructure --provider runpod --instance-id example123
+```
+
+When several AWS roles are configured, add `--aws-account-id ACCOUNT_ID`.
+The Job receives only the matching fleet role. An unknown or ambiguous
+account prevents rendering. RunPod registrations omit AWS GPU role settings.
+
+Only request a reset with explicit authorization to wipe that instance and
+risk losing its GPU reservation. Append both `--reset-running-pod` and
+`--confirm-instance-id ID`, repeating the exact instance ID.
+
+1. Preview first. Check the provider and account, ID, reset intent and fleet
+   image. Coordinate with fleet operators to exclude concurrent leases, rollouts
+   and other provider actions. The database lock covers registration Jobs only.
+   Confirm that the pinned product image contains
+   `services/gpu-fleet/dist/register-instance.js`.
+2. Repeat with `--write` to create
+   `environments/prod/us-east-1/kubernetes/operations/gpu-registration/register-instance.yaml`
+   in the infrastructure checkout. This requires the manual `gpu-registration`
+   Argo CD Application and refuses to overwrite a pending Job. Review and merge
+   that file through the normal infrastructure PR process.
+3. Separately sync only `gpu-registration` to the reviewed revision. Inspect
+   `Job/register-instance` in `gpu-inference` and verify the provider and
+   database outcome. The Job has a three-hour deadline and no retries.
+   The failure event records the stage without printing provider errors.
+   A preflight refusal precedes enrollment. For `reset_refused`, check whether
+   in-place enrollment is possible. Any reset needs explicit authorization.
+   At `host_bootstrap`, treat the host as potentially changed. If key
+   revocation fails after enrollment, the Job exits unsuccessfully and
+   still prints the inventory. Keep it, verify revocation and host identity,
+   and avoid replaying the reset.
+   If `aws_bootstrap_profile_unverified` appears, EC2 may have attached a
+   profile without confirming its identity. The Job stops before delivering
+   a bootstrap key. Check the association and coordinate cleanup with the
+   fleet operator before retrying. Never detach an unidentified replacement.
+   Treat `aws_bootstrap_profile_unexpected` the same way. Another actor may
+   have attached the profile after root replacement. For
+   `aws_instance_profile_unidentified`, verify the profile identity before
+   making any changes. For `aws_root_volume_detached`, verify which root is
+   attached and reconcile the host with the fleet operator. An online peer
+   alone cannot prove root identity. None of these events authorizes a reset.
+   If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
+   verify the original association reached `disassociated` before retrying.
+   Empty results alone cannot distinguish a delayed attach from a profile
+   someone else removed. Confirm any external detach independently before
+   recording the host or retrying. When EC2 accepts a detach
+   for the verified association or reports it as `disassociating`, its record
+   can disappear before the final state is visible. The Job then requires
+   three consecutive checks with no active associations and a profile-free
+   instance in the expected account. A conflicting response fails cleanup.
+   An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
+   means the host enrolled with access still outstanding or unverified.
+   Check the bootstrap secret and profile association before committing the
+   GpuHost. Investigate any replacement association before removing access.
+   Cancellation during the AMI lookup or bootstrap profile check stops the pending
+   action. It cannot undo a request already submitted to AWS. Check the root
+   volume task and any attached bootstrap profile before retrying.
+   EC2 keeps the bootstrap hostname on reset. The Job excludes peer keys
+   observed before replacement or just before delivering the new key.
+   The second snapshot retries for up to a minute. If it times out, check
+   the profile cleanup and sidecar before planning recovery. An in-place
+   retry on the same root can reuse a reconnecting bootstrap device.
+   A fresh launch with a leftover bootstrap secret waits up to one minute
+   for deletion to become visible before minting another key.
+   On `aws_bootstrap_status_unavailable`, check EC2 status and Tailscale
+   SSH readiness. The Job continues observing until the join deadline.
+   A submitted RunPod reset or start gets up to 30 seconds to respond.
+   After a RunPod reset or start, the Job requires a new device key and the
+   unique bootstrap name assigned to that replacement. Verify the replacement
+   identity before retrying in place. A reconnected old device cannot enroll.
+   On `runpod_bootstrap_status_unavailable` or `runpod_bootstrap_error_unconfirmed`,
+   inspect the provider status and image pull. An `ERROR` must match the new
+   bootstrap name and show a newer start time, except after an explicit
+   start of a stopped pod where the name suffices. A running pod can fail
+   just before the update. An ambiguous error leaves the join window open.
+   If interrupted after key delivery, the Job can wait for the bootstrap
+   peer until the original join deadline before revoking its key. This is
+   10 minutes for a fresh EC2 launch and 30 minutes for EC2 replacements
+   and RunPod resets or starts.
+   Termination cancels SSH setup and blocks new enrollment attempts. A
+   submitted command can finish within its 30-minute timeout. If SSH drops
+   after submission and enrollment fails, the Job protects each submitted
+   key for up to 33 minutes from its last send, including promotion time.
+   The Job stops retrying on an explicit host refusal. Check the failure
+   event's `reason` field. For `active_workloads`, coordinate a drain with
+   the fleet operator. For `identity_mismatch`, verify the host and reconcile
+   its existing identity. These codes describe the last attempt only.
+   Earlier sends with an unknown outcome still need their protection window.
+   The waits run concurrently. The Pod has a 60-minute termination grace
+   period for the remaining join or install, promotion and cleanup.
+   On `instance_registration_completed_after_interrupt`, the Job exits
+   unsuccessfully but enrollment completed. Preserve the returned inventory,
+   verify cleanup and use it for the reviewed GpuHost change. Do not retry
+   enrollment. A forced stop or stalled provider request can interrupt
+   cleanup. Verify bootstrap access and key revocation separately after any
+   interruption.
+4. Keep the finished Job until a reviewed removal of the manifest has merged.
+   Keep the directory README tracked so the idle Application retains its source.
+   Sync that removal with prune before the next registration. Never force-sync,
+   delete or recreate a Job while its manifest is desired. After failure or
+   interruption, reconcile actual host state before considering a new request.
+   A new Job can repeat a destructive operation.
+
 ## Commands
 
 Run `gradctl commands` for the current list.
@@ -195,7 +312,7 @@ Run `gradctl commands` for the current list.
 | `env` / `aws` | `env build` writes `.env` from `gradiated/dev/env`; `aws login [--profile]` |
 | `compute` | `search`, `platforms`, `up`, `ls`, `ssh`, `s3`, `start`, `stop`, `down`, `setup`; see `$dev-training` |
 | `gpu lease` | `acquire`, `wait`, `extend`, `release`, `status`; see `$gpu-host-lease` |
-| `gpu` | `render-config`, `stage-glm-pool`, `stage-kimi-pool`, `pin-host`, `prepare-enrollment`, `mint-bootstrap-key`, `create-runpod-template`, `qualification-slot` |
+| `gpu` | [`register-instance`](#gpu-instance-registration), `render-config`, `stage-glm-pool`, `stage-kimi-pool`, `pin-host`, `prepare-enrollment`, `mint-bootstrap-key`, `create-runpod-template`, `qualification-slot` |
 | `security` | `argocd-auth`, `audit-controls`, `unauthorized-calls`, `ci-boundaries` |
 | `observability` | `check`, `platform`, `controller-requests` |
 | `models` | `monitoring-billing`, `probe-readiness` |

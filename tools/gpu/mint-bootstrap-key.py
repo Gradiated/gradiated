@@ -2,7 +2,7 @@
 """Mint the single-use Tailscale key a new or re-imaged GPU pod uses on first start.
 
 The key is pre-authorized, single-use, short-lived and tagged tag:gpu-bootstrap,
-which has no network grants: only tailnet admins and ops-mcp can reach the pod,
+which has no network grants: only tailnet admins and gpu-fleet can reach the pod,
 and only with Tailscale SSH. Paste it into the RunPod secret
 gradiated_tailscale_bootstrap immediately before creating or re-imaging one pod.
 """

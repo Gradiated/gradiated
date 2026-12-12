@@ -48,6 +48,34 @@ describe("GPU Tailscale auth keys", () => {
     expect(request.mock.calls[2]![1]!.method).toBe("DELETE");
   });
 
+  it.each([204, 401])(
+    "renews an expired OAuth token only once during cleanup (%i)",
+    async (status) => {
+      const request = vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json({ access_token: "first" }))
+        .mockResolvedValueOnce(
+          Response.json({ key: "tskey-auth-synthetic", id: "key-id" }),
+        )
+        .mockResolvedValueOnce(new Response(null, { status: 401 }))
+        .mockResolvedValueOnce(Response.json({ access_token: "renewed" }))
+        .mockResolvedValueOnce(new Response(null, { status }));
+      const auth = await tailscaleAuthKey(instance, request, async () => ({
+        client_id: "id",
+        client_secret: "secret",
+      }));
+      if (status === 204) await expect(auth.revoke()).resolves.toBeUndefined();
+      else
+        await expect(auth.revoke()).rejects.toThrow("revocation returned 401");
+      expect(request).toHaveBeenCalledTimes(5);
+      expect(request.mock.calls[4]![0]).toBe(request.mock.calls[2]![0]);
+      expect(request.mock.calls[4]![1]).toMatchObject({
+        method: "DELETE",
+        headers: { authorization: "Bearer renewed" },
+      });
+    },
+  );
+
   it("issues a one-time tag:gpu-bootstrap key for one RunPod pod", async () => {
     const request = vi
       .fn<typeof fetch>()

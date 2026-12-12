@@ -34,7 +34,6 @@ on:
       - "product/services/collector/**"
       - "product/services/rust-service.Dockerfile"
       - "product/services/worker/**"
-      - "product/services/ops-mcp/**"
       - "product/services/mcp/**"
       - "product/services/gpu-fleet/**"
       - "product/services/training-autoscaler/**"
@@ -610,7 +609,6 @@ jobs:
           pnpm turbo run build
           --filter=@gradiated/api
           --filter=@gradiated/console
-          --filter=@gradiated/ops-mcp^...
           --env-mode=loose
           --force
       - name: Install browser
@@ -641,9 +639,6 @@ jobs:
           CLICKHOUSE_METABASE_USERNAME: metabase
           CLICKHOUSE_METABASE_PASSWORD: gradiated
         run: pnpm --filter @gradiated/control clickhouse:migrate
-      - name: Verify production MCP browser login
-        working-directory: product
-        run: pnpm --filter @gradiated/ops-mcp exec playwright test
       - name: Run Playwright tests
         working-directory: product
         run: pnpm --filter @gradiated/console exec playwright test

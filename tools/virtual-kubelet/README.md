@@ -469,8 +469,8 @@ legacy hosts only. See [the GPU images guide](../../product/inference/images/REA
 the GPU base `image` (its input-hash tag, because RunPod pulls ECR images only by
 tag), the `imageDigest` that tag must resolve to, and the `hostBundle` (`sha256`
 and `baseId`). The renderer writes the image into
-`infra/environments/prod/runpod/templates.json` and the image and bundle into the
-ops-mcp workload, and `--check` fails if either copy differs. On a pull request
+`infra/environments/prod/runpod/templates.json` and the pins into
+`gpu-fleet-pins.yaml` for the operator and registration Job, and `--check` fails if either copy differs. On a pull request
 that changes the pins, `.github/workflows/gpu-pins.yml` checks in ECR that the
 tag resolves to `imageDigest` and that the image's `/etc/gradiated/base-id`
 equals `hostBundle.baseId` (`tools/gpu/check_pinned_image.py`). ECR tags in this
@@ -630,7 +630,7 @@ role of their account in `AWS_GPU_OPERATOR_ROLE_ARNS` (a host in an account
 without one is never changed). Before a host is drained the operator refuses an
 instance not tagged `gradiated:managed=gpu-fleet` or owned by another account
 than its `GpuHost` names. A re-image replaces the root volume with the AMI of
-the launch template's default version, as ops-mcp registration does, using the
+the launch template's default version, as the registration Job does, using the
 shared sequence in `@gradiated/gpu-hosts`: the instance, its ID and its capacity
 stay, and nothing stops or terminates it. The request time is recorded first and
 makes the task's client token, so a repeated request is the same task. Before
@@ -651,8 +651,7 @@ bootstrap access it left.
 
 AWS hosts run `awsImage` from `pins.json` (a tag or digest in the same
 repository; `image` when unset), because an image built before AWS support
-cannot join on EC2; `gradctl gpu render-config` copies it to ops-mcp's
-`AWS_GPU_BASE_IMAGE`. EC2 cannot show which container image a host runs, so the operator records it
+cannot join on EC2. Registration reads the same pins. EC2 cannot show which container image a host runs, so the operator records it
 in `status.image` when it re-images an AWS host. A host it never re-imaged is
 adopted: `status.adoptedUnder` records the pinned AWS image when the operator first
 sees the host answer, and the host is re-imaged once the pin changes. An AWS host
@@ -673,8 +672,8 @@ pod's image and container start from RunPod, with the key in
 that key on every pass until it can, and again after RunPod rejects it, so a
 rotated key needs no restart. Until it has a key it reports re-imaging hosts as
 waiting.
-Until PR 4 removes it, ops-mcp keeps its own enrollment path for hosts it
-registers.
+Use [gradctl gpu register-instance](../gradctl/README.md#gpu-instance-registration)
+for one-shot enrollment.
 
 The operator exports host bundle versions, drift from the pin, rollout steps and
 failures under the metric names the controller used before

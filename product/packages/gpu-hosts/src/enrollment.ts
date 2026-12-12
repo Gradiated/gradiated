@@ -68,12 +68,14 @@ export const enroll = async (
   run: RunSsh,
   target: SshTarget,
   payload: EnrollmentPayload,
+  onSend?: () => void,
 ): Promise<EnrollmentResult> => {
   const output = await run(
     target,
     ENROLL_COMMAND,
     JSON.stringify(enrollmentPayloadSchema.parse(payload)),
     30 * 60 * 1000,
+    onSend,
   );
   try {
     return enrollmentResultSchema.parse(JSON.parse(output));

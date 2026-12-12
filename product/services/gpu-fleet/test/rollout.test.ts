@@ -1731,8 +1731,25 @@ describe("hosts that stop answering", () => {
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
 
+  const trackBootstrapLookups = (fleet: Simulation) => {
+    const pod = fleet.sim(SPARE);
+    // A previous registration Job gave this boot its own hostname.
+    pod.env.GRADIATED_PROVIDER_INSTANCE_ID =
+      "fabb22941141e0caaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    const peer = fleet.enrollment.peer;
+    const lookups: (string | undefined)[] = [];
+    fleet.enrollment.peer = (host) => {
+      lookups.push(pod.env.GRADIATED_PROVIDER_INSTANCE_ID);
+      return peer(host);
+    };
+
+    return lookups;
+  };
+
   it("re-enrolls a host whose container was wiped", async () => {
     const fleet = kevFleet();
+    const lookups = trackBootstrapLookups(fleet);
     await fleet.observe();
     fleet.advance(5 * 60_000);
     fleet.wipe(SPARE);
@@ -1744,6 +1761,8 @@ describe("hosts that stop answering", () => {
       () => rollout(fleet, SPARE)?.result === "Succeeded",
     );
 
+    expect(lookups.length).toBeGreaterThan(0);
+    expect(lookups.every((id) => id === undefined)).toBe(true);
     expect(rollout(fleet, SPARE)).toMatchObject({
       kind: "recover",
       result: "Succeeded",
@@ -1764,6 +1783,7 @@ describe("hosts that stop answering", () => {
       ],
       [],
     );
+    const lookups = trackBootstrapLookups(fleet);
 
     await run(
       fleet,
@@ -1771,6 +1791,8 @@ describe("hosts that stop answering", () => {
       () => rollout(fleet, SPARE)?.result === "Succeeded",
     );
 
+    expect(lookups.length).toBeGreaterThan(0);
+    expect(lookups.every((id) => id === undefined)).toBe(true);
     expect(rollout(fleet, SPARE)).toMatchObject({
       kind: "enroll",
       result: "Succeeded",
@@ -2179,6 +2201,63 @@ describe("re-imaging AWS hosts", () => {
     // Recorded as re-imaged, the host is current until the pin changes again.
     await run(fleet, pins(NEW_IMAGE, NEW_BUNDLE), () => false, {}, 5);
     expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(1);
+  });
+
+  it.each(["Cordon", "Reimage"])(
+    "retries an unidentified instance profile in %s without resetting the deadline",
+    async (step) => {
+      const fleet = await awsFleet();
+      const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+      const current = () => rollout(fleet, AWS_SPARE);
+      await run(fleet, pinned, () => current()?.step === step);
+      const started = current()!.stepStartedAt;
+      const read = fleet.aws.instance;
+      fleet.aws.instance = async (id) => {
+        const instance = await read(id);
+        return id === EC2_SPARE
+          ? { ...instance, instanceProfileArn: null }
+          : instance;
+      };
+
+      await run(fleet, pinned, () => false, {}, 2);
+      expect(current()).toMatchObject({
+        step,
+        stepStartedAt: started,
+        result: "Running",
+        lastError: expect.stringContaining("unidentified instance profile"),
+      });
+      expect(current()?.reimageRequestedAt).toBeUndefined();
+      expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(0);
+      if (step === "Cordon")
+        expect(fleet.node(AWS_SPARE).spec?.unschedulable).toBeFalsy();
+
+      fleet.aws.instance = read;
+      await run(fleet, pinned, () => current()?.result === "Succeeded");
+      expect(current()?.result).toBe("Succeeded");
+      expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(1);
+      expect(fleet.violations).toEqual([]);
+    },
+  );
+
+  it("keeps a persistently unidentified profile blocked through the cordon deadline", async () => {
+    const fleet = await awsFleet();
+    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+    const current = () => rollout(fleet, AWS_SPARE);
+    await run(fleet, pinned, () => current()?.step === "Cordon");
+    const read = fleet.aws.instance;
+    fleet.aws.instance = async (id) => ({
+      ...(await read(id)),
+      instanceProfileArn: null,
+    });
+
+    await run(fleet, pinned, () => current()?.result === "Failed", {
+      limits: { ...LIMITS, Cordon: 2 * 60_000 },
+    });
+    expect(current()?.lastError).toMatch(
+      /^Cordon did not finish within 2 minutes.*unidentified instance profile/,
+    );
+    expect(fleet.node(AWS_SPARE).spec?.unschedulable).toBeFalsy();
+    expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(0);
   });
 
   it("refuses an instance with another instance profile before draining it, and leaves the profile", async () => {

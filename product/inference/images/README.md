@@ -30,7 +30,7 @@ changes, for example a newer CUDA base digest. Keep `base-id` unchanged for such
 patch rebuilds: bundles carry it, and enrolled hosts reject bundles whose ID
 differs from their own.
 
-Ops MCP enrolls a bootstrap pod by running `gradiated-host enroll` over
+The registration Job enrolls a bootstrap pod by running `gradiated-host enroll` over
 Tailscale SSH with a typed JSON payload on stdin
 ([`enrollment-payload.schema.json`](../host/gradiated_host/enrollment-payload.schema.json)).
 Enrollment installs the SHA-256-pinned host bundle, which contains the host

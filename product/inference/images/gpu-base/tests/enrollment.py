@@ -151,7 +151,7 @@ def enroll(results):
                'auth_key': 'tskey-auth-enrollment-test', 'api_endpoint': '100.64.0.1',
                'host_bundle': {'sha256': digest, 'base_id': Path('/etc/gradiated/base-id').read_text().strip(),
                                'url': f'{ARTIFACTS_URL}/host-bundle.tar.gz?X-Amz-Signature=test'}}
-    # Runs as ops-mcp runs it over Tailscale SSH: root, with this process's umask 077.
+    # Runs as the registration Job runs it over Tailscale SSH: root, with this process's umask 077.
     result = subprocess.run(['/usr/local/bin/gradiated-host', 'enroll'], input=json.dumps(payload),
                             capture_output=True, text=True, timeout=600)
     if result.returncode:

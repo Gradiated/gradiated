@@ -759,11 +759,11 @@ export const simulateFleet = (hosts: HostSpec[], models: Model[]) => {
         throw new Error(
           `EC2 instance ${id} has instance profile ${host.otherProfile}`,
         );
-      if (host.profile) return false;
+      if (host.profile) return;
       if (host.launched || host.replacements.at(-1)?.state !== "succeeded")
         violations.push(`${id}: bootstrap profile attached to the old root`);
       host.profile = true;
-      return true;
+      return "iip-assoc-test";
     },
     disassociateBootstrapProfile: async (id) => {
       const host = ec2(id);

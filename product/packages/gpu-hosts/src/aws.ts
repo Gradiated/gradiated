@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   AssociateIamInstanceProfileCommand,
   CreateReplaceRootVolumeTaskCommand,
@@ -10,6 +11,7 @@ import {
   EC2Client,
   StartInstancesCommand,
   type _InstanceType,
+  type IamInstanceProfileAssociation,
 } from "@aws-sdk/client-ec2";
 import {
   CreateSecretCommand,
@@ -24,7 +26,7 @@ import { z } from "zod";
 import { EC2_INSTANCE_ID } from "./ids.js";
 
 // AWS GPU hosts are EC2 instances in the GPU member account. The prod
-// gpu-fleet and ops-mcp roles reach them only through the account's
+// gpu-fleet role reaches them only through the account's
 // gradiated-gpu-fleet-operator role, which may start an instance, replace its
 // root volume and change its instance profile, and only on instances tagged
 // gradiated:managed=gpu-fleet. It cannot terminate, stop, run or modify one.
@@ -76,7 +78,8 @@ export type Ec2Instance = {
   readonly launchTemplate?: { readonly id: string; readonly version: string };
   readonly launchedAt?: string;
   readonly tags: Readonly<Record<string, string>>;
-  readonly instanceProfileArn?: string;
+  // EC2 can report a profile without its ARN (null). Only omission means no profile.
+  readonly instanceProfileArn?: string | null;
   // Attached EBS volumes, the root included; a re-image wipes only the root.
   readonly blockDevices?: number;
 };
@@ -145,19 +148,20 @@ export const SECRET_DELETION_WAIT_MS = 2 * 60_000;
 const SECRET_DELETION_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000];
 const PROFILE_DETACH_WAIT_MS = 60_000;
 const PROFILE_DETACH_POLL_MS = 2_000;
+const PROFILE_FREE_CONFIRMATIONS = 3;
 
 export const createAwsGpuClient = ({
   access,
   ec2,
   secrets,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep = (ms, signal) => delay(ms, undefined, { signal }),
   now = Date.now,
 }: {
   readonly access: AwsGpuAccess;
   // Injected by tests; built from the assumed operator role otherwise.
   readonly ec2?: EC2Client;
   readonly secrets?: SecretsManagerClient;
-  readonly sleep?: (ms: number) => Promise<void>;
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   readonly now?: () => number;
 }) => {
   const accountId = awsAccountOf(access.roleArn);
@@ -183,9 +187,10 @@ export const createAwsGpuClient = ({
   const id = (instanceId: string) => ec2InstanceId.parse(instanceId);
   const storage = new Map<string, boolean>();
 
-  const instance = async (instanceId: string): Promise<Ec2Instance> => {
+  const describeInstance = async (instanceId: string, signal?: AbortSignal) => {
     const result = await compute.send(
       new DescribeInstancesCommand({ InstanceIds: [id(instanceId)] }),
+      signal ? { abortSignal: signal } : {},
     );
     const reservation = result.Reservations?.find((item) =>
       item.Instances?.some((found) => found.InstanceId === instanceId),
@@ -195,6 +200,15 @@ export const createAwsGpuClient = ({
     );
     if (!reservation || !found)
       throw new Error(`EC2 instance ${instanceId} was not found`);
+
+    return { found, owner: reservation.OwnerId };
+  };
+
+  const instance = async (
+    instanceId: string,
+    signal?: AbortSignal,
+  ): Promise<Ec2Instance> => {
+    const { found, owner } = await describeInstance(instanceId, signal);
     const tags = Object.fromEntries(
       (found.Tags ?? []).flatMap((tag) =>
         tag.Key === undefined ? [] : [[tag.Key, tag.Value ?? ""]],
@@ -207,7 +221,7 @@ export const createAwsGpuClient = ({
       accountId: z
         .string()
         .regex(/^\d{12}$/)
-        .parse(reservation.OwnerId),
+        .parse(owner),
       state: found.State?.Name ?? "unknown",
       availabilityZone: z
         .string()
@@ -218,8 +232,8 @@ export const createAwsGpuClient = ({
       ...(template && version && { launchTemplate: { id: template, version } }),
       ...(found.LaunchTime && { launchedAt: found.LaunchTime.toISOString() }),
       tags,
-      ...(found.IamInstanceProfile?.Arn && {
-        instanceProfileArn: found.IamInstanceProfile.Arn,
+      ...(found.IamInstanceProfile && {
+        instanceProfileArn: found.IamInstanceProfile.Arn || null,
       }),
       ...(found.BlockDeviceMappings?.length && {
         blockDevices: found.BlockDeviceMappings.length,
@@ -227,7 +241,7 @@ export const createAwsGpuClient = ({
     };
   };
 
-  const associations = async (instanceId: string) =>
+  const associations = async (instanceId: string, signal?: AbortSignal) =>
     (
       await compute.send(
         new DescribeIamInstanceProfileAssociationsCommand({
@@ -239,11 +253,70 @@ export const createAwsGpuClient = ({
             },
           ],
         }),
+        signal ? { abortSignal: signal } : {},
       )
     ).IamInstanceProfileAssociations ?? [];
 
   const isBootstrapProfile = (arn: string | undefined) =>
-    arn?.endsWith(`/${access.bootstrapInstanceProfile}`) ?? false;
+    arn !== undefined &&
+    arn.startsWith(`arn:aws:iam::${accountId}:instance-profile/`) &&
+    arn.endsWith(`/${access.bootstrapInstanceProfile}`);
+
+  const matchesBootstrap = (
+    item: IamInstanceProfileAssociation,
+    instanceId: string,
+    associationId: string,
+  ) =>
+    item.AssociationId === associationId &&
+    item.InstanceId === instanceId &&
+    isBootstrapProfile(item.IamInstanceProfile?.Arn);
+
+  const conflictsWithBootstrap = (
+    item: IamInstanceProfileAssociation,
+    instanceId: string,
+    associationId: string,
+  ) => {
+    const arn = item.IamInstanceProfile?.Arn;
+    return (
+      (item.AssociationId !== undefined &&
+        item.AssociationId !== associationId) ||
+      (item.InstanceId !== undefined && item.InstanceId !== instanceId) ||
+      (arn !== undefined && !isBootstrapProfile(arn))
+    );
+  };
+
+  // The active instance filter excludes disassociated records. Empty reads
+  // from either view can predate an attach.
+  const bootstrapAssociationById = async (
+    instanceId: string,
+    associationId: string,
+    signal: AbortSignal,
+  ) => {
+    const result = await compute
+      .send(
+        new DescribeIamInstanceProfileAssociationsCommand({
+          AssociationIds: [associationId],
+        }),
+        { abortSignal: signal },
+      )
+      .catch((error: unknown) => {
+        if (named(error, "InvalidAssociationID.NotFound")) return undefined;
+        throw error;
+      });
+
+    const [record, ...extra] = result?.IamInstanceProfileAssociations ?? [];
+    if (!record) return undefined;
+
+    if (
+      extra.length ||
+      conflictsWithBootstrap(record, instanceId, associationId)
+    )
+      throw new Error(
+        `EC2 bootstrap profile cleanup unverified for association ${associationId}`,
+      );
+
+    return record;
+  };
 
   return {
     accountId,
@@ -402,8 +475,12 @@ export const createAwsGpuClient = ({
     // Refuses an instance with any other profile: an instance has at most
     // one, and without the bootstrap profile a re-imaged launcher could never
     // read its secret. Callers run this before any destructive step.
-    associateBootstrapProfile: async (instanceId: string) => {
-      const current = await associations(instanceId);
+    associateBootstrapProfile: async (
+      instanceId: string,
+      signal?: AbortSignal,
+      onUnverified?: () => void,
+    ) => {
+      const current = await associations(instanceId, signal);
       const other = current.find(
         (association) =>
           !isBootstrapProfile(association.IamInstanceProfile?.Arn),
@@ -416,48 +493,195 @@ export const createAwsGpuClient = ({
         throw new Error(
           `EC2 instance ${instanceId} is still detaching its bootstrap instance profile`,
         );
-      if (current.length) return false;
+      if (current.length) return;
 
-      await compute.send(
-        new AssociateIamInstanceProfileCommand({
-          InstanceId: id(instanceId),
-          IamInstanceProfile: { Name: access.bootstrapInstanceProfile },
-        }),
-      );
-      return true;
+      signal?.throwIfAborted();
+      const attach = new AssociateIamInstanceProfileCommand({
+        InstanceId: id(instanceId),
+        IamInstanceProfile: { Name: access.bootstrapInstanceProfile },
+      });
+      // Once submitted, a lost response can hide a successful attach.
+      try {
+        const result = await compute.send(attach);
+        const associationId =
+          result.IamInstanceProfileAssociation?.AssociationId;
+        if (!associationId)
+          throw new Error("Missing EC2 profile association ID");
+
+        return associationId;
+      } catch (error) {
+        onUnverified?.();
+        throw error;
+      }
     },
 
     // Removes only the bootstrap profile, leaving the enrolled host with none
     // of its credentials; any other profile is not the fleet's to remove, and
     // is returned as kept.
-    disassociateBootstrapProfile: async (instanceId: string) => {
-      let current = await associations(instanceId);
-      const isBootstrap = (association: (typeof current)[number]) =>
-        isBootstrapProfile(association.IamInstanceProfile?.Arn);
-      const bootstrap = current.filter(isBootstrap);
-
-      for (const association of bootstrap) {
-        if (association.State === "disassociating") continue;
-        await compute.send(
-          new DisassociateIamInstanceProfileCommand({
-            AssociationId: association.AssociationId,
-          }),
+    disassociateBootstrapProfile: async (
+      instanceId: string,
+      signal?: AbortSignal,
+      expectedId?: string,
+    ) => {
+      const cleanupFailure = () =>
+        new Error(
+          expectedId
+            ? `EC2 instance ${instanceId} bootstrap profile cleanup unverified for association ${expectedId}`
+            : `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
         );
-      }
+      const waitWindow = () => {
+        const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
+        const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+        const deadline = now() + PROFILE_DETACH_WAIT_MS;
+        const pause = async () => {
+          if (now() + PROFILE_DETACH_POLL_MS > deadline) throw cleanupFailure();
 
-      const deadline = now() + PROFILE_DETACH_WAIT_MS;
-      while (current.some(isBootstrap)) {
-        if (now() + PROFILE_DETACH_POLL_MS > deadline)
-          throw new Error(
-            `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
-          );
+          await sleep(PROFILE_DETACH_POLL_MS, stop);
+        };
+        return { stop, pause };
+      };
 
-        await sleep(PROFILE_DETACH_POLL_MS);
-        current = await associations(instanceId);
+      let window = waitWindow();
+      let current: IamInstanceProfileAssociation[];
+      const isBootstrap = (item: IamInstanceProfileAssociation) =>
+        isBootstrapProfile(item.IamInstanceProfile?.Arn);
+      let removed = 0;
+
+      try {
+        if (expectedId) {
+          const target = id(instanceId);
+          let state: IamInstanceProfileAssociation["State"];
+          let acknowledged = false;
+          let cleanReads = 0;
+
+          while (true) {
+            let byId: IamInstanceProfileAssociation | undefined;
+            if (state !== "disassociated") {
+              byId = await bootstrapAssociationById(
+                target,
+                expectedId,
+                window.stop,
+              );
+              // An incomplete ID lookup can be corroborated by a complete
+              // active record. It is never proof of absence or a detach.
+              state =
+                byId && matchesBootstrap(byId, target, expectedId)
+                  ? byId.State
+                  : undefined;
+            }
+
+            current = await associations(instanceId, window.stop);
+            if (
+              current.some(
+                (item) =>
+                  item.AssociationId === expectedId &&
+                  conflictsWithBootstrap(item, target, expectedId),
+              )
+            )
+              throw cleanupFailure();
+            if (
+              current.some(
+                (item) =>
+                  isBootstrap(item) && item.AssociationId !== expectedId,
+              )
+            )
+              throw new Error(
+                `EC2 instance ${instanceId} has an unexpected bootstrap association`,
+              );
+
+            if (state === "disassociated" && !current.some(isBootstrap)) break;
+
+            const active = current.find((item) =>
+              matchesBootstrap(item, target, expectedId),
+            )?.State;
+            if (
+              !state ||
+              (state === "associated" && active === "disassociating")
+            )
+              state = active;
+
+            // An acknowledged detach can disappear before its terminal state is
+            // visible. Require independent, consecutive profile-free instance reads.
+            if (acknowledged && !byId && current.length === 0) {
+              const { found, owner } = await describeInstance(
+                target,
+                window.stop,
+              );
+              cleanReads =
+                owner === accountId && !found.IamInstanceProfile
+                  ? cleanReads + 1
+                  : 0;
+              if (cleanReads >= PROFILE_FREE_CONFIRMATIONS) break;
+            } else {
+              cleanReads = 0;
+            }
+
+            if (
+              !acknowledged &&
+              (state === "associated" || state === "disassociating")
+            ) {
+              window.stop.throwIfAborted();
+              window = waitWindow();
+              if (state === "associated") {
+                const result: IamInstanceProfileAssociation | undefined = (
+                  await compute.send(
+                    new DisassociateIamInstanceProfileCommand({
+                      AssociationId: expectedId,
+                    }),
+                    { abortSignal: window.stop },
+                  )
+                ).IamInstanceProfileAssociation;
+
+                // EC2 can omit the association on success. A partial reply
+                // still needs independent confirmation that the profile is gone.
+                if (
+                  (result &&
+                    conflictsWithBootstrap(result, target, expectedId)) ||
+                  (result?.State !== undefined &&
+                    result.State !== "disassociating" &&
+                    result.State !== "disassociated")
+                )
+                  throw cleanupFailure();
+
+                if (result && matchesBootstrap(result, target, expectedId))
+                  state = result.State;
+              }
+
+              acknowledged = true;
+            }
+
+            await window.pause();
+          }
+          removed = acknowledged ? 1 : 0;
+        } else {
+          current = await associations(instanceId, window.stop);
+          const bootstrap = current.filter(isBootstrap);
+          window = waitWindow();
+          for (const association of bootstrap) {
+            if (association.State === "disassociating") continue;
+            window.stop.throwIfAborted();
+            await compute.send(
+              new DisassociateIamInstanceProfileCommand({
+                AssociationId: association.AssociationId,
+              }),
+              { abortSignal: window.stop },
+            );
+          }
+
+          while (current.some(isBootstrap)) {
+            await window.pause();
+            current = await associations(instanceId, window.stop);
+          }
+          removed = bootstrap.length;
+        }
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (window.stop.aborted) throw cleanupFailure();
+        throw error;
       }
 
       return {
-        removed: bootstrap.length,
+        removed,
         kept: current.map(
           (association) =>
             association.IamInstanceProfile?.Arn ??
@@ -472,6 +696,7 @@ export const createAwsGpuClient = ({
     writeBootstrapSecret: async (
       instanceId: string,
       value: { image: string; tailscaleAuthKey: string },
+      signal?: AbortSignal,
     ) => {
       const name = bootstrapSecretName(instanceId);
       const secret = JSON.stringify({
@@ -503,6 +728,7 @@ export const createAwsGpuClient = ({
       const deadline = now() + SECRET_DELETION_WAIT_MS;
       for (let attempt = 0; ; attempt++) {
         try {
+          signal?.throwIfAborted();
           await create();
           return;
         } catch (error) {
@@ -520,6 +746,7 @@ export const createAwsGpuClient = ({
           throw error;
         }
         if (!pendingDeletion) {
+          signal?.throwIfAborted();
           await store.send(
             new PutSecretValueCommand({ SecretId: name, SecretString: secret }),
           );
@@ -533,7 +760,7 @@ export const createAwsGpuClient = ({
           throw new Error(
             `Bootstrap secret ${name} is still being deleted; retry once its deletion finishes`,
           );
-        await sleep(wait);
+        await sleep(wait, signal);
       }
     },
 

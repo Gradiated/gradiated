@@ -245,6 +245,11 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    volume task and any attached bootstrap profile before retrying.
    EC2 keeps the bootstrap hostname on reset. The Job excludes peer keys
    observed before replacement or just before delivering the new key.
+   The second snapshot retries for up to a minute. If it times out, check
+   the profile cleanup and sidecar before planning recovery. An in-place
+   retry on the same root can reuse a reconnecting bootstrap device.
+   On `aws_bootstrap_status_unavailable`, check EC2 status and Tailscale
+   SSH readiness. The Job continues observing until the join deadline.
    A submitted RunPod reset or start gets up to 30 seconds to respond.
    After a RunPod reset or start, the Job requires a new device key and the
    unique bootstrap name assigned to that replacement. Verify the replacement

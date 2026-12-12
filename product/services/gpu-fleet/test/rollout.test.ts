@@ -1731,8 +1731,25 @@ describe("hosts that stop answering", () => {
     expect(fleet.sim(SPARE).resets).toBe(0);
   });
 
+  const trackBootstrapLookups = (fleet: Simulation) => {
+    const pod = fleet.sim(SPARE);
+    // A previous registration Job gave this boot its own hostname.
+    pod.env.GRADIATED_PROVIDER_INSTANCE_ID =
+      "fabb22941141e0caaaaaaaaaaaaaaaaaaaaaaaaa";
+
+    const peer = fleet.enrollment.peer;
+    const lookups: (string | undefined)[] = [];
+    fleet.enrollment.peer = (host) => {
+      lookups.push(pod.env.GRADIATED_PROVIDER_INSTANCE_ID);
+      return peer(host);
+    };
+
+    return lookups;
+  };
+
   it("re-enrolls a host whose container was wiped", async () => {
     const fleet = kevFleet();
+    const lookups = trackBootstrapLookups(fleet);
     await fleet.observe();
     fleet.advance(5 * 60_000);
     fleet.wipe(SPARE);
@@ -1744,6 +1761,8 @@ describe("hosts that stop answering", () => {
       () => rollout(fleet, SPARE)?.result === "Succeeded",
     );
 
+    expect(lookups.length).toBeGreaterThan(0);
+    expect(lookups.every((id) => id === undefined)).toBe(true);
     expect(rollout(fleet, SPARE)).toMatchObject({
       kind: "recover",
       result: "Succeeded",
@@ -1764,6 +1783,7 @@ describe("hosts that stop answering", () => {
       ],
       [],
     );
+    const lookups = trackBootstrapLookups(fleet);
 
     await run(
       fleet,
@@ -1771,6 +1791,8 @@ describe("hosts that stop answering", () => {
       () => rollout(fleet, SPARE)?.result === "Succeeded",
     );
 
+    expect(lookups.length).toBeGreaterThan(0);
+    expect(lookups.every((id) => id === undefined)).toBe(true);
     expect(rollout(fleet, SPARE)).toMatchObject({
       kind: "enroll",
       result: "Succeeded",

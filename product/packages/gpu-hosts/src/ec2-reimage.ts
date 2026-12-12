@@ -37,6 +37,11 @@ export const prepareReplacement = async (
   signal?: AbortSignal,
 ) => {
   const { id } = instance;
+  if (instance.instanceProfileArn === null)
+    throw new Error(
+      `EC2 instance ${id} has an unidentified instance profile. Verify it before re-imaging the instance.`,
+    );
+
   await client.deleteBootstrapSecret(id);
   if (await client.bootstrapSecretReadable(id))
     throw new Error(

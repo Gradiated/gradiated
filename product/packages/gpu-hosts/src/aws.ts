@@ -78,7 +78,8 @@ export type Ec2Instance = {
   readonly launchTemplate?: { readonly id: string; readonly version: string };
   readonly launchedAt?: string;
   readonly tags: Readonly<Record<string, string>>;
-  readonly instanceProfileArn?: string;
+  // EC2 can report a profile without its ARN (null). Only omission means no profile.
+  readonly instanceProfileArn?: string | null;
   // Attached EBS volumes, the root included; a re-image wipes only the root.
   readonly blockDevices?: number;
 };
@@ -231,8 +232,8 @@ export const createAwsGpuClient = ({
       ...(template && version && { launchTemplate: { id: template, version } }),
       ...(found.LaunchTime && { launchedAt: found.LaunchTime.toISOString() }),
       tags,
-      ...(found.IamInstanceProfile?.Arn && {
-        instanceProfileArn: found.IamInstanceProfile.Arn,
+      ...(found.IamInstanceProfile && {
+        instanceProfileArn: found.IamInstanceProfile.Arn || null,
       }),
       ...(found.BlockDeviceMappings?.length && {
         blockDevices: found.BlockDeviceMappings.length,

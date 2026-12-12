@@ -8,6 +8,7 @@ import {
   isManaged,
   replacementSettled,
 } from "../src/aws.js";
+import { prepareReplacement } from "../src/ec2-reimage.js";
 
 const access = {
   region: "us-east-1",
@@ -807,6 +808,34 @@ describe("EC2 GPU hosts", () => {
       expect(
         sent.filter(({ name }) => name === "DescribeInstancesCommand"),
       ).toHaveLength(3);
+    },
+  );
+
+  it.each([undefined, {}, { Arn: "" }])(
+    "distinguishes omitted and unidentified profiles before root replacement with empty associations (%j)",
+    async (profile) => {
+      const observed = structuredClone(described);
+      const host = observed.Reservations[0]!.Instances[0]!;
+      if (profile) Reflect.set(host, "IamInstanceProfile", profile);
+      else Reflect.deleteProperty(host, "IamInstanceProfile");
+
+      const { client, sent } = setup(({ name }) => {
+        if (name === "DescribeInstancesCommand") return observed;
+        if (name === "DescribeSecretCommand")
+          throw failure("ResourceNotFoundException");
+        return { IamInstanceProfileAssociations: [] };
+      });
+
+      const result = prepareReplacement(client, await client.instance(ID));
+      if (!profile) {
+        await expect(result).resolves.toBe(false);
+        return;
+      }
+
+      await expect(result).rejects.toThrow("unidentified instance profile");
+      expect(sent.map(({ name }) => name)).toEqual([
+        "DescribeInstancesCommand",
+      ]);
     },
   );
 

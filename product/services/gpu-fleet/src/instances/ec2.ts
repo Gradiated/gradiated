@@ -110,7 +110,7 @@ export const createAwsProvider = ({
   const withBootstrapKey = async <T>(
     instanceId: string,
     image: string,
-    work: (deliver: () => Promise<void>) => Promise<T>,
+    work: (deliver: () => Promise<boolean>) => Promise<T>,
   ): Promise<T> => {
     const mint = bootstrapKey;
     if (!mint) throw new Error("GPU bootstrap key minting is not configured");
@@ -118,7 +118,7 @@ export const createAwsProvider = ({
     let writeAttempted = false;
     try {
       return await work(async () => {
-        await replacementsSettled(instanceId);
+        const waitedForReplacement = await replacementsSettled(instanceId);
         signal?.throwIfAborted();
         joining ??= await mint(instanceId);
         signal?.throwIfAborted();
@@ -131,6 +131,7 @@ export const createAwsProvider = ({
           },
           signal,
         );
+        return waitedForReplacement;
       });
     } finally {
       // An unused key stays valid until it expires, so a failed revocation
@@ -156,31 +157,31 @@ export const createAwsProvider = ({
   const enrollWhenJoined = async (
     instanceId: string,
     payload: PreparedEnrollment,
-    previous: ReadonlySet<string>,
+    previous: ReadonlySet<string> | undefined,
     timeoutMs: number,
     late: string,
   ) => {
     const deadline = Date.now() + timeoutMs;
-    const retryIfInterrupted = (error: unknown) => {
-      if (!signal?.aborted) throw error;
-
+    let reportedReadFailure = false;
+    const unavailable = () => {
+      if (!reportedReadFailure) {
+        reportedReadFailure = true;
+        audit?.({ event: "aws_bootstrap_status_unavailable" });
+      }
       return null;
     };
 
     // The launcher reads its key once. After delivery, let it join even
     // during cancellation so a retry can enroll in place.
     while (Date.now() < deadline) {
-      const state = (
-        await client.instance(instanceId).catch(retryIfInterrupted)
-      )?.state;
+      const state = (await client.instance(instanceId).catch(unavailable))
+        ?.state;
       if (state === "shutting-down" || state === "terminated")
         throw new Error(`GPU bootstrap failed: the instance is ${state}`);
 
       if (
         (state === "running" || signal?.aborted) &&
-        (await enrollment
-          .target(instanceId, previous)
-          .catch(retryIfInterrupted))
+        (await enrollment.target(instanceId, previous).catch(unavailable))
       ) {
         signal?.throwIfAborted();
         try {
@@ -254,6 +255,7 @@ export const createAwsProvider = ({
         `EC2 instance ${instanceId} to run on its new root volume`,
         10 * MINUTE,
       );
+    return waited;
   };
 
   // The order matters: the profile and the key reach only the new root
@@ -429,7 +431,9 @@ export const createAwsProvider = ({
             `Refusing to change EC2 instance ${instanceId} while it is ${current.state}`,
           );
         const status = await tailnet.status();
-        if (bootstrapPeer(status, instanceId))
+        const peer = bootstrapPeer(status, instanceId);
+        const replacing = peer && (await replacementsSettled(instanceId));
+        if (peer && !replacing)
           return removeCredentials(
             instanceId,
             await enrollment.install(instanceId, payload),
@@ -440,9 +444,14 @@ export const createAwsProvider = ({
         if (!(await freshProfile(instanceId)))
           throw new ResetRefusedError(refusalMessage(instanceId, NOT_FRESH));
         await neverPromoted(instanceId, payload.instanceId);
-        const previous = new Set(Object.keys(status.Peer ?? {}));
         return withBootstrapKey(instanceId, image, async (deliver) => {
-          await deliver();
+          const waitedForReplacement = await deliver();
+          // On an unchanged root the one-shot launcher can only reconnect as
+          // the original device. Exclude old peers only across a replacement.
+          const previous =
+            replacing || waitedForReplacement
+              ? new Set(Object.keys(status.Peer ?? {}))
+              : undefined;
           return removeCredentials(
             instanceId,
             await enrollWhenJoined(
@@ -471,8 +480,18 @@ export const createAwsProvider = ({
         const associationId = await reimage(current);
         let inventory: GpuInventory;
         try {
-          for (const id of Object.keys((await tailnet.status()).Peer ?? {}))
-            previous.add(id);
+          await waitFor(
+            "the Tailscale peer snapshot after root replacement",
+            Math.min(MINUTE, reimageTimeoutMs),
+            async () => {
+              signal?.throwIfAborted();
+              const status = await tailnet.status().catch(() => null);
+              if (!status) return false;
+
+              for (const id of Object.keys(status.Peer ?? {})) previous.add(id);
+              return true;
+            },
+          );
 
           await deliver();
           inventory = await enrollWhenJoined(

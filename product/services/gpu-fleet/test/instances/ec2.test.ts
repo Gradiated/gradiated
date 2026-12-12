@@ -255,6 +255,94 @@ describe("EC2 GPU hosts", () => {
     expect(s.run).not.toHaveBeenCalled();
   });
 
+  it("allows an offline peer to reconnect on the same root after interrupted enrollment", async () => {
+    const ec2 = fakeEc2({ launched: true });
+    ec2.host.joined = true;
+    const { Peer } = await ec2.status();
+    vi.spyOn(ec2, "status").mockResolvedValueOnce({
+      Peer: { node: { ...Peer!.node!, Online: false } },
+    });
+    const s = setup(ec2);
+
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).resolves.toEqual(inventory);
+    expect(s.host.tasks).toBe(0);
+    expect(s.host.consumed).toEqual([]);
+    expect(s.run).toHaveBeenCalledOnce();
+    expect(s.host.secret).toBeUndefined();
+    expect(s.host.profile).toBe(false);
+  });
+
+  it("retries a failed sidecar snapshot after replacement before delivering a key", async () => {
+    const ec2 = fakeEc2();
+    const status = vi
+      .spyOn(ec2, "status")
+      .mockResolvedValueOnce({ Peer: {} })
+      .mockRejectedValueOnce(new Error("sidecar busy"));
+    const s = setup(ec2);
+    await expect(
+      s.provider.bootstrap(
+        await s.provider.describe(INSTANCE),
+        image,
+        payload,
+        { allowReset: true },
+      ),
+    ).resolves.toEqual(inventory);
+    expect(status.mock.invocationCallOrder[2]).toBeLessThan(
+      s.bootstrapKey.mock.invocationCallOrder[0]!,
+    );
+    expect(s.host.tasks).toBe(1);
+    expect(s.host.consumed).toHaveLength(1);
+    expect(s.host.profile).toBe(false);
+  });
+
+  it("cleans up without delivering a key if the replacement snapshot stays unavailable", async () => {
+    const ec2 = fakeEc2();
+    vi.spyOn(ec2, "status")
+      .mockResolvedValueOnce({ Peer: {} })
+      .mockRejectedValue(new Error("sidecar unavailable"));
+    const s = setup(ec2);
+
+    await expect(
+      s.provider.bootstrap(
+        await s.provider.describe(INSTANCE),
+        image,
+        payload,
+        { allowReset: true },
+      ),
+    ).rejects.toThrow("Timed out waiting for the Tailscale peer snapshot");
+    expect(s.host.tasks).toBe(1);
+    expect(s.host.profile).toBe(false);
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
+  it("keeps polling for SSH host keys after the bootstrap device appears", async () => {
+    const ec2 = fakeEc2();
+    vi.spyOn(ec2, "status")
+      .mockResolvedValueOnce({ Peer: {} })
+      .mockResolvedValueOnce({
+        Peer: {
+          node: {
+            HostName: `gpu-bootstrap-${INSTANCE}`,
+            Tags: ["tag:gpu-bootstrap"],
+            Online: true,
+            TailscaleIPs: ["100.64.0.9"],
+          },
+        },
+      });
+    const s = setup(ec2);
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).resolves.toEqual(inventory);
+    expect(s.run).toHaveBeenCalledOnce();
+    expect(s.bootstrapKey).toHaveBeenCalledOnce();
+    expect(s.audit).toHaveBeenCalledWith({
+      event: "aws_bootstrap_status_unavailable",
+    });
+  });
+
   it.each([
     { allowReset: true, cancel: false },
     { allowReset: true, cancel: true },
@@ -264,6 +352,13 @@ describe("EC2 GPU hosts", () => {
     async ({ allowReset, cancel }) => {
       const stop = new AbortController();
       const ec2 = fakeEc2();
+      if (!allowReset)
+        await ec2.client.replaceRootVolume(
+          INSTANCE,
+          "earlier",
+          ec2.host.templateImage,
+        );
+
       const status = ec2.status;
       const old = {
         HostName: `gpu-bootstrap-${INSTANCE}`,

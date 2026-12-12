@@ -159,14 +159,16 @@ export const createRunPodProvider = ({
         const replacement =
           bootPrefix(current.id) + randomBytes(12).toString("hex");
 
-        // The new environment can appear before the old container's ERROR clears.
-        // Compare start times from RunPod only, never across machines.
+        // A failed image pull can leave startedAt unchanged. If ERROR was
+        // already present, the new environment alone cannot confirm a failure.
         const terminal = (observed: RunPod) =>
           observed.desiredStatus === "TERMINATED" ||
           (observed.desiredStatus === "ERROR" &&
             observed.env?.GRADIATED_PROVIDER_INSTANCE_ID === replacement &&
-            Date.parse(observed.lastStartedAt ?? "") >
-              Date.parse(current.lastStartedAt ?? ""));
+            (current.desiredStatus === "EXITED" ||
+              current.desiredStatus === "RUNNING" ||
+              Date.parse(observed.lastStartedAt ?? "") >
+                Date.parse(current.lastStartedAt ?? "")));
 
         const key =
           joining?.key ?? current.env?.GRADIATED_TAILSCALE_BOOTSTRAP_KEY;

@@ -232,10 +232,11 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    fleet operator before retrying. Never detach an unidentified replacement.
    If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
    verify the original association reached `disassociated` before retrying.
-   Empty results alone cannot confirm removal. If EC2 reports the matching
-   association as `disassociating` and drops its record, the Job requires three
-   consecutive checks with no active associations and a profile-free
-   instance in the expected account.
+   Empty results alone cannot confirm removal. When EC2 accepts a detach
+   for the verified association or reports it as `disassociating`, its record
+   can disappear before the final state is visible. The Job then requires
+   three consecutive checks with no active associations and a profile-free
+   instance in the expected account. A conflicting response fails cleanup.
    An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
    means the host enrolled with access still outstanding or unverified.
    Check the bootstrap secret and profile association before committing the
@@ -248,6 +249,8 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    The second snapshot retries for up to a minute. If it times out, check
    the profile cleanup and sidecar before planning recovery. An in-place
    retry on the same root can reuse a reconnecting bootstrap device.
+   A fresh launch with a leftover bootstrap secret waits up to one minute
+   for deletion to become visible before minting another key.
    On `aws_bootstrap_status_unavailable`, check EC2 status and Tailscale
    SSH readiness. The Job continues observing until the join deadline.
    A submitted RunPod reset or start gets up to 30 seconds to respond.
@@ -255,9 +258,11 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    unique bootstrap name assigned to that replacement. Verify the replacement
    identity before retrying in place. A reconnected old device cannot enroll.
    On `runpod_bootstrap_status_unavailable` or `runpod_bootstrap_error_unconfirmed`,
-   inspect the provider status and image pull. An error may belong to the
-   previous container, so the Job retains the key through the join window
-   unless it confirms replacement failure or the pod is terminated.
+   inspect the provider status and image pull. A new `ERROR` on a replacement
+   of a running or stopped pod ends the attempt even if the image never
+   started. If the pod was already in `ERROR`, the Job needs a newer start
+   time to distinguish replacement failure from the old error. Otherwise
+   it retains the key through the join window or until termination.
    If interrupted after key delivery, the Job can wait for the bootstrap
    peer until the original join deadline before revoking its key. This is
    10 minutes for a fresh EC2 launch and 30 minutes for EC2 replacements

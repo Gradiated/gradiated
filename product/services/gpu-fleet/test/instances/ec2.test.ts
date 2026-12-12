@@ -209,6 +209,27 @@ describe("EC2 GPU hosts", () => {
     expect(s.run).not.toHaveBeenCalled();
   });
 
+  it("waits for a stale deletion read to clear before minting a new key", async () => {
+    const s = setup();
+    const readable = vi
+      .spyOn(s.client, "bootstrapSecretReadable")
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(true)
+      .mockImplementationOnce(async () => {
+        expect(s.bootstrapKey).not.toHaveBeenCalled();
+        return false;
+      });
+
+    await s.provider.bootstrap(
+      await s.provider.describe(INSTANCE),
+      image,
+      payload,
+    );
+    expect(readable).toHaveBeenCalledTimes(3);
+    expect(s.bootstrapKey).toHaveBeenCalledTimes(1);
+    expect(s.host.consumed).toHaveLength(1);
+  });
+
   it("stops before minting a new key if the previous secret remains readable", async () => {
     const s = setup(fakeEc2({ launched: true }));
     s.host.secret = { image, tailscaleAuthKey: "previous-attempt" };
@@ -216,7 +237,7 @@ describe("EC2 GPU hosts", () => {
 
     await expect(
       s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
-    ).rejects.toThrow("previous bootstrap secret is still readable");
+    ).rejects.toThrow("Timed out waiting for the previous bootstrap secret");
     expect(s.bootstrapKey).not.toHaveBeenCalled();
     expect(s.run).not.toHaveBeenCalled();
   });

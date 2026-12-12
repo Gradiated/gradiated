@@ -455,8 +455,14 @@ export const createAwsProvider = ({
         if (await client.bootstrapSecretReadable(instanceId)) {
           signal?.throwIfAborted();
           await client.deleteBootstrapSecret(instanceId);
-          if (await client.bootstrapSecretReadable(instanceId))
-            throw new Error("The previous bootstrap secret is still readable");
+          await waitFor(
+            "the previous bootstrap secret to become unreadable",
+            Math.min(MINUTE, freshJoinTimeoutMs),
+            async () => {
+              signal?.throwIfAborted();
+              return !(await client.bootstrapSecretReadable(instanceId));
+            },
+          );
         }
 
         return withBootstrapKey(instanceId, image, async (deliver) => {

@@ -30,6 +30,12 @@ describe("EC2 re-imaging", () => {
     );
   });
 
+  it("refuses an unidentified instance profile during preflight", () => {
+    expect(
+      ec2Refusal(instance({ instanceProfileArn: null }), "111122223333"),
+    ).toContain("unidentified instance profile");
+  });
+
   describe("before a root volume is replaced", () => {
     const client = (fields: { profile?: boolean; readable?: boolean }) => {
       const calls: string[] = [];

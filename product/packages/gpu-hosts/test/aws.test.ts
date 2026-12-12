@@ -732,9 +732,15 @@ describe("EC2 GPU hosts", () => {
     ]);
   });
 
-  it.each(["empty", "not found"])(
-    "confirms a disappearing acknowledged detach against the instance (%s)",
-    async (missing) => {
+  it.each([
+    { missing: "empty", result: { ...profile, State: "disassociating" } },
+    { missing: "not found", result: { ...profile, State: "disassociating" } },
+    { missing: "empty", result: undefined },
+    { missing: "not found", result: { AssociationId: "new" } },
+    { missing: "not found", result: { State: "disassociated" } },
+  ])(
+    "corroborates a disappearing detach with $missing reads after $result",
+    async ({ missing, result }) => {
       const clock = fakeClock();
       const clean = structuredClone(described);
       Reflect.deleteProperty(
@@ -743,12 +749,7 @@ describe("EC2 GPU hosts", () => {
       );
       const { client } = setup(({ name, input }) => {
         if (name === "DisassociateIamInstanceProfileCommand")
-          return {
-            IamInstanceProfileAssociation: {
-              ...profile,
-              State: "disassociating",
-            },
-          };
+          return { IamInstanceProfileAssociation: result };
         if (name === "DescribeInstancesCommand")
           return clock.time === 6_000 ? described : clean;
         if (clock.time && input.AssociationIds && missing === "not found")
@@ -909,16 +910,27 @@ describe("EC2 GPU hosts", () => {
   });
 
   it.each([
-    { ...profile, State: "disassociating" },
+    { State: "associated" },
+    { State: "associating" },
+    {
+      IamInstanceProfile: {
+        Arn: BOOTSTRAP_PROFILE_ARN.replace("111122223333", "222233334444"),
+      },
+    },
     { ...detached, AssociationId: "other" },
     { ...detached, InstanceId: "i-00000000000000000" },
     { ...detached, IamInstanceProfile: other.IamInstanceProfile },
   ])(
-    "rejects inconclusive detach responses followed by empty reads (%j)",
+    "rejects conflicting responses even on a profile-free instance (%j)",
     async (item) => {
       const clock = fakeClock();
+      const clean = structuredClone(described);
+      Reflect.deleteProperty(
+        clean.Reservations[0]!.Instances[0]!,
+        "IamInstanceProfile",
+      );
       const { client } = setup(({ name }) => {
-        if (name === "DescribeInstancesCommand") return described;
+        if (name === "DescribeInstancesCommand") return clean;
         if (name === "DisassociateIamInstanceProfileCommand")
           return { IamInstanceProfileAssociation: item };
 
@@ -1011,6 +1023,7 @@ describe("EC2 GPU hosts", () => {
       const clock = fakeClock();
       let visible = detach;
       const { client, sent } = setup(({ name }) => {
+        if (name === "DescribeInstancesCommand") return described;
         if (name === "DisassociateIamInstanceProfileCommand") visible = false;
         return { IamInstanceProfileAssociations: visible ? [profile] : [] };
       }, clock);
@@ -1122,6 +1135,46 @@ describe("EC2 GPU hosts", () => {
       "still has its bootstrap instance profile",
     );
     expect(clock.waits.length).toBeGreaterThan(0);
+  });
+
+  it("reports a detach timeout if the internal deadline aborts an EC2 call", async () => {
+    const timer = new AbortController();
+    const timeout = vi
+      .spyOn(AbortSignal, "timeout")
+      .mockReturnValue(timer.signal);
+    try {
+      const { client } = setup(({ name }, signal) => {
+        if (name === "DisassociateIamInstanceProfileCommand") {
+          timer.abort();
+          signal?.throwIfAborted();
+        }
+
+        return { IamInstanceProfileAssociations: [profile] };
+      });
+
+      await expect(client.disassociateBootstrapProfile(ID)).rejects.toThrow(
+        "still has its bootstrap instance profile",
+      );
+    } finally {
+      timeout.mockRestore();
+    }
+  });
+
+  it("leaves a same-named profile from another account untouched", async () => {
+    const arn = BOOTSTRAP_PROFILE_ARN.replace("111122223333", "222233334444");
+    const { client, sent } = setup(() => ({
+      IamInstanceProfileAssociations: [
+        { ...profile, IamInstanceProfile: { Arn: arn } },
+      ],
+    }));
+
+    await expect(client.disassociateBootstrapProfile(ID)).resolves.toEqual({
+      removed: 0,
+      kept: [arn],
+    });
+    expect(sent.map((call) => call.name)).toEqual([
+      "DescribeIamInstanceProfileAssociationsCommand",
+    ]);
   });
 
   it("never disassociates a profile other than the bootstrap profile", async () => {

@@ -520,11 +520,15 @@ describe("RunPod Kubernetes enrollment", () => {
     },
   );
 
-  const failedBoot = (replacement: string, status: string) =>
+  const failedBoot = (
+    replacement: string,
+    status: string,
+    lastStartedAt: string | null = "2026-03-19T13:00:00Z",
+  ) =>
     v2Pod({
       ...running,
       desiredStatus: status,
-      lastStartedAt: "2026-03-19T13:00:00Z",
+      lastStartedAt,
       env: { GRADIATED_PROVIDER_INSTANCE_ID: replacement },
     });
 
@@ -572,35 +576,51 @@ describe("RunPod Kubernetes enrollment", () => {
     },
   );
 
-  it.each(["ERROR", "TERMINATED"])(
-    "stops bootstrap polling when v2 reports %s",
-    async (status) => {
-      let patched = false;
+  it.each([
+    ["ERROR", "ERROR", "2026-03-19T13:00:00Z"],
+    ["TERMINATED", "RUNNING", null],
+    ["ERROR", "EXITED", null],
+    ["ERROR", "RUNNING", failed.lastStartedAt],
+  ] as const)(
+    "stops bootstrap polling on %s after replacing %s with start time %s",
+    async (status, initial, lastStartedAt) => {
       const base = fakeRunPod({
         ...running,
-        lastStartedAt: failed.lastStartedAt,
+        desiredStatus: initial,
+        lastStartedAt: initial === "EXITED" ? null : failed.lastStartedAt,
       });
+      const revoke = vi.fn(async () => {});
       const fetch: typeof globalThis.fetch = async (input, init) => {
-        if (init?.method === "PATCH") patched = true;
-        if ((init?.method ?? "GET") === "GET" && patched)
+        const patch = base.calls.find((c) => c.method === "PATCH");
+        if ((init?.method ?? "GET") === "GET" && patch)
           return Response.json(
-            failedBoot(
-              patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
-              status,
-            ),
+            failedBoot(patchedId(patch.body), status, lastStartedAt),
           );
         return base.fetch(input, init);
       };
       const provider = createRunPodProvider({
         apiKey: "key",
         fetch,
+        bootstrapKey: async () => ({ key: "test", revoke }),
         tailnet: { run: vi.fn<RunSsh>(), status: async () => ({ Peer: {} }) },
       });
-      await expect(
-        provider.bootstrap(await provider.describe("pod1"), image, payload, {
-          allowReset: true,
-        }),
-      ).rejects.toThrow(`GPU bootstrap failed: pod is ${status}`);
+
+      vi.useFakeTimers();
+      try {
+        const result = provider
+          .bootstrap(await provider.describe("pod1"), image, payload, {
+            allowReset: true,
+          })
+          .catch((error: unknown) => error);
+
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(revoke).toHaveBeenCalledOnce();
+        expect(await result).toEqual(
+          new Error(`GPU bootstrap failed: pod is ${status}`),
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     },
   );
 

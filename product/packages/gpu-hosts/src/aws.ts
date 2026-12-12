@@ -258,7 +258,9 @@ export const createAwsGpuClient = ({
     ).IamInstanceProfileAssociations ?? [];
 
   const isBootstrapProfile = (arn: string | undefined) =>
-    arn?.endsWith(`/${access.bootstrapInstanceProfile}`) ?? false;
+    arn !== undefined &&
+    arn.startsWith(`arn:aws:iam::${accountId}:instance-profile/`) &&
+    arn.endsWith(`/${access.bootstrapInstanceProfile}`);
 
   const matchesBootstrap = (
     item: IamInstanceProfileAssociation,
@@ -507,21 +509,18 @@ export const createAwsGpuClient = ({
       signal?: AbortSignal,
       expectedId?: string,
     ) => {
-      const unverified = () =>
+      const cleanupFailure = () =>
         new Error(
-          `EC2 instance ${instanceId} bootstrap profile cleanup unverified for association ${expectedId}`,
+          expectedId
+            ? `EC2 instance ${instanceId} bootstrap profile cleanup unverified for association ${expectedId}`
+            : `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
         );
       const waitWindow = () => {
         const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
         const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
         const deadline = now() + PROFILE_DETACH_WAIT_MS;
         const pause = async () => {
-          if (now() + PROFILE_DETACH_POLL_MS > deadline)
-            throw expectedId
-              ? unverified()
-              : new Error(
-                  `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
-                );
+          if (now() + PROFILE_DETACH_POLL_MS > deadline) throw cleanupFailure();
 
           await sleep(PROFILE_DETACH_POLL_MS, stop);
         };
@@ -534,13 +533,13 @@ export const createAwsGpuClient = ({
         isBootstrapProfile(item.IamInstanceProfile?.Arn);
       let removed = 0;
 
-      if (expectedId) {
-        const target = id(instanceId);
-        let state: IamInstanceProfileAssociation["State"];
-        let acknowledged = false;
-        let cleanReads = 0;
+      try {
+        if (expectedId) {
+          const target = id(instanceId);
+          let state: IamInstanceProfileAssociation["State"];
+          let acknowledged = false;
+          let cleanReads = 0;
 
-        try {
           while (true) {
             if (state !== "disassociated")
               state = await bootstrapAssociationState(
@@ -588,56 +587,71 @@ export const createAwsGpuClient = ({
             }
 
             if (
-              !removed &&
+              !acknowledged &&
               (state === "associated" || state === "disassociating")
             ) {
               window.stop.throwIfAborted();
               window = waitWindow();
               if (state === "associated") {
-                const { IamInstanceProfileAssociation: result } =
+                const result: IamInstanceProfileAssociation | undefined = (
                   await compute.send(
                     new DisassociateIamInstanceProfileCommand({
                       AssociationId: expectedId,
                     }),
                     { abortSignal: window.stop },
-                  );
+                  )
+                ).IamInstanceProfileAssociation;
 
-                // A terminal response can outlive the ID's visibility on later reads.
+                // EC2 can omit the association on success. A partial reply
+                // still needs independent confirmation that the profile is gone.
+                const arn = result?.IamInstanceProfile?.Arn;
+                if (
+                  (result?.AssociationId !== undefined &&
+                    result.AssociationId !== expectedId) ||
+                  (result?.InstanceId !== undefined &&
+                    result.InstanceId !== target) ||
+                  (arn !== undefined && !isBootstrapProfile(arn)) ||
+                  (result?.State !== undefined &&
+                    result.State !== "disassociating" &&
+                    result.State !== "disassociated")
+                )
+                  throw cleanupFailure();
+
                 if (result && matchesBootstrap(result, target, expectedId))
                   state = result.State;
               }
 
-              removed = 1;
+              acknowledged = true;
             }
 
-            if (state === "disassociating") acknowledged = true;
             await window.pause();
           }
-        } catch (error) {
-          signal?.throwIfAborted();
-          if (window.stop.aborted) throw unverified();
-          throw error;
-        }
-      } else {
-        current = await associations(instanceId, window.stop);
-        const bootstrap = current.filter(isBootstrap);
-        window = waitWindow();
-        for (const association of bootstrap) {
-          if (association.State === "disassociating") continue;
-          window.stop.throwIfAborted();
-          await compute.send(
-            new DisassociateIamInstanceProfileCommand({
-              AssociationId: association.AssociationId,
-            }),
-            { abortSignal: window.stop },
-          );
-        }
-
-        while (current.some(isBootstrap)) {
-          await window.pause();
+          removed = acknowledged ? 1 : 0;
+        } else {
           current = await associations(instanceId, window.stop);
+          const bootstrap = current.filter(isBootstrap);
+          window = waitWindow();
+          for (const association of bootstrap) {
+            if (association.State === "disassociating") continue;
+            window.stop.throwIfAborted();
+            await compute.send(
+              new DisassociateIamInstanceProfileCommand({
+                AssociationId: association.AssociationId,
+              }),
+              { abortSignal: window.stop },
+            );
+          }
+
+          while (current.some(isBootstrap)) {
+            await window.pause();
+            current = await associations(instanceId, window.stop);
+          }
+          removed = bootstrap.length;
         }
-        removed = bootstrap.length;
+      } catch (error) {
+        signal?.throwIfAborted();
+        if (window.stop.aborted) throw cleanupFailure();
+        throw error;
       }
 
       return {

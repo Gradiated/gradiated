@@ -6,12 +6,17 @@ import {
   type Ec2Instance,
 } from "./aws.js";
 
+const unidentifiedProfile = (id: string) =>
+  `EC2 instance ${id} has an unidentified instance profile. Verify it before re-imaging the instance.`;
+
 // Why the GPU fleet may not change this instance, or undefined if it may.
 export const ec2Refusal = (instance: Ec2Instance, accountId: string) => {
   if (!isManaged(instance))
     return `EC2 instance ${instance.id} is not tagged ${MANAGED_TAG.key}=${MANAGED_TAG.value}, so the GPU fleet cannot manage it`;
   if (instance.accountId !== accountId)
     return `EC2 instance ${instance.id} is in account ${instance.accountId}, not ${accountId}`;
+  if (instance.instanceProfileArn === null)
+    return unidentifiedProfile(instance.id);
 };
 
 export const managedInstance = async (
@@ -38,9 +43,7 @@ export const prepareReplacement = async (
 ) => {
   const { id } = instance;
   if (instance.instanceProfileArn === null)
-    throw new Error(
-      `EC2 instance ${id} has an unidentified instance profile. Verify it before re-imaging the instance.`,
-    );
+    throw new Error(unidentifiedProfile(id));
 
   await client.deleteBootstrapSecret(id);
   if (await client.bootstrapSecretReadable(id))

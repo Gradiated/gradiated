@@ -126,6 +126,7 @@ describe("model configurations", () => {
       output: [5_000, 5_000],
     },
     "z-ai/glm-5.3": { input: [1_400, 260], output: [4_400, 4_400] },
+    "z-ai/glm-5.4": { input: [1_400, 260], output: [4_400, 4_400] },
     "posthog/jeeves": { input: [20, 20], output: [0] },
     "posthog/jevk5": { input: [20, 20], output: [0] },
     // $0.01 per 1M input tokens, cached or not; decisions generate no output.
@@ -173,6 +174,7 @@ describe("model configurations", () => {
       "kimi-k3.1-pro-cyber": null,
       "yetalabs/kimi-k3.1-pro-abliterated": null,
       "z-ai/glm-5.3": "z-ai/glm-5.3",
+      "z-ai/glm-5.4": "z-ai/glm-5.4",
       "posthog/jeeves": null,
       "posthog/jevk5": null,
       "gradiated/router-1": null,
@@ -221,6 +223,7 @@ describe("model configurations", () => {
       "chat",
       "chat",
       "decision",
+      "chat",
       "chat",
       "chat",
       "chat",

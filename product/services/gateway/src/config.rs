@@ -551,6 +551,7 @@ mod tests {
             .contains("deepseek/deepseek-v4.1-flash-1017"));
         assert!(config.fallback_routes.contains("z-ai/glm-5.3-flash"));
         assert!(config.fallback_routes.contains("z-ai/glm-5.3"));
+        assert!(config.fallback_routes.contains("z-ai/glm-5.4"));
     }
 
     #[test]

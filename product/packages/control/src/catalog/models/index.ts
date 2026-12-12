@@ -8,6 +8,7 @@ import {
   dealignGlm53FlashUncensoredModelId,
 } from "./glm-5-3-flash.js";
 import { createGlm53ModelConfiguration } from "./glm-5-3.js";
+import { createGlm54ModelConfiguration } from "./glm-5-4.js";
 import { createKev9bModelConfiguration } from "./kev-9b.js";
 import {
   createKimiK31ProCyberModelConfiguration,
@@ -32,6 +33,7 @@ export const catalogModels = [
   createKimiK31ProModelConfiguration(),
   createKimiK31ProCyberModelConfiguration(),
   createGlm53ModelConfiguration(),
+  createGlm54ModelConfiguration(),
   createRouter1ModelConfiguration(),
   ...createQwenModelConfigurations(),
   // Organization-owned: never in MODEL_CATALOG, listed only to their owner.

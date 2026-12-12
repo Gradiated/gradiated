@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { ResetRefusedError } from "../../src/instances/provider.js";
 import { createRunPodProvider } from "../../src/instances/runpod.js";
@@ -44,10 +45,13 @@ const running = {
   desiredStatus: "RUNNING",
   imageName: image,
 };
-const newBoot = () => ({
+const patchedId = (body: unknown) =>
+  (body as { env: Record<string, string> }).env.GRADIATED_PROVIDER_INSTANCE_ID;
+
+const newBoot = (id: string | undefined) => ({
   Peer: {
     replacement: {
-      ...bootstrapStatus().Peer.node,
+      ...bootstrapStatus(`gpu-bootstrap-${id}`).Peer.node,
       Created: new Date().toISOString(),
     },
   },
@@ -131,8 +135,12 @@ describe("RunPod Kubernetes enrollment", () => {
           .mockResolvedValueOnce({
             Peer: { node: { ...old.Peer.node, Online: false } },
           })
-          .mockResolvedValueOnce(old)
-          .mockImplementation(async () => newBoot());
+          .mockResolvedValueOnce(newBoot("pod1"))
+          .mockImplementation(async () =>
+            newBoot(
+              patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+            ),
+          );
         const provider = createRunPodProvider({
           apiKey: "test",
           fetch: async (input, init) => {
@@ -170,6 +178,7 @@ describe("RunPod Kubernetes enrollment", () => {
   it("waits for the new bootstrap peer before sending credentials after a reset", async () => {
     vi.useFakeTimers();
     try {
+      const base = fakeRunPod(running);
       const old = bootstrapStatus();
       old.Peer.node.TailscaleIPs = ["100.64.0.8"];
       const status = vi
@@ -187,12 +196,17 @@ describe("RunPod Kubernetes enrollment", () => {
         .mockResolvedValueOnce({
           Peer: { node: { ...old.Peer.node, Created: "invalid" } },
         })
-        .mockImplementation(async () => newBoot());
+        .mockImplementationOnce(async () => newBoot("pod1"))
+        .mockImplementation(async () =>
+          newBoot(
+            patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+          ),
+        );
       const run = vi.fn<RunSsh>(async () => enrolled(false));
       const revoke = vi.fn(async () => {});
       const provider = createRunPodProvider({
         apiKey: "test",
-        fetch: fakeRunPod(running).fetch,
+        fetch: base.fetch,
         signal: new AbortController().signal,
         bootstrapKey: async () => ({ key: "test", revoke }),
         tailnet: {
@@ -210,7 +224,7 @@ describe("RunPod Kubernetes enrollment", () => {
           allowReset: true,
         },
       );
-      await vi.advanceTimersByTimeAsync(25000);
+      await vi.advanceTimersByTimeAsync(35000);
       expect(run).not.toHaveBeenCalled();
       expect(revoke).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(5000);
@@ -230,6 +244,7 @@ describe("RunPod Kubernetes enrollment", () => {
       old.Peer.node.TailscaleIPs = ["100.64.0.8"];
       const s = setup();
       let started = false;
+      let bootId: string | undefined;
       let firstPoll = true;
       const fetch = vi.fn(
         async (input: string | URL | Request, init?: RequestInit) => {
@@ -240,6 +255,8 @@ describe("RunPod Kubernetes enrollment", () => {
                 pod: { consumerUserId: "user_1", machineId: "machine1" },
               },
             });
+          if (method === "PATCH")
+            bootId = patchedId(JSON.parse(String(init?.body)));
           if (String(input).endsWith("/action")) started = true;
           return new Response(
             JSON.stringify(
@@ -282,7 +299,7 @@ describe("RunPod Kubernetes enrollment", () => {
                 },
               };
             }
-            return newBoot();
+            return newBoot(bootId);
           },
           releaseName: async () => 0,
           claimName: async () => "100.64.1.2",
@@ -315,7 +332,11 @@ describe("RunPod Kubernetes enrollment", () => {
       expect(JSON.parse(String(patch.body))).toEqual({
         image: image,
         ports: [],
-        env: { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-bootstrap" },
+        env: {
+          GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-bootstrap",
+          GRADIATED_PROVIDER_INSTANCE_ID:
+            expect.stringMatching(/^[a-z0-9]{40}$/),
+        },
       });
       expect(
         fetch.mock.calls.some(([url]) => String(url).endsWith("/action")),
@@ -476,6 +497,64 @@ describe("RunPod tailnet enrollment", () => {
     });
     return { runpod, run, status, releaseName, claimName, provider };
   };
+
+  it("resumes the replacement in place without targeting the original pod name", async () => {
+    const prefix = createHash("sha256")
+      .update("pod1")
+      .digest("hex")
+      .slice(0, 16);
+    const id = prefix + "a".repeat(24);
+    const runpod = fakeRunPod({
+      ...running,
+      env: { GRADIATED_PROVIDER_INSTANCE_ID: id },
+    });
+    const run = vi.fn<RunSsh>(async () => enrolled(false));
+    const status = vi
+      .fn()
+      .mockResolvedValueOnce(bootstrapStatus())
+      .mockImplementation(async () => newBoot(id));
+    const provider = createRunPodProvider({
+      apiKey: "test",
+      fetch: runpod.fetch,
+      tailnet: {
+        run,
+        status,
+        releaseName: async () => 0,
+        claimName: async () => "100.64.1.2",
+      },
+    });
+
+    await expect(provider.checkTailscaleEnrollment("pod1")).rejects.toThrow(
+      ResetRefusedError,
+    );
+    await provider.checkTailscaleEnrollment("pod1");
+    const instance = await provider.describe("pod1");
+    expect(instance.providerInstanceId).toBe("pod1");
+    await provider.bootstrap(instance, image, payload);
+    expect(run).toHaveBeenCalledOnce();
+    expect(
+      runpod.calls.some(
+        (c) => c.method === "PATCH" || c.url.endsWith("/action"),
+      ),
+    ).toBe(false);
+  });
+
+  it("rejects a bootstrap name copied from another pod", async () => {
+    const other =
+      createHash("sha256").update("pod2").digest("hex").slice(0, 16) +
+      "b".repeat(24);
+    const provider = createRunPodProvider({
+      apiKey: "test",
+      fetch: fakeRunPod({
+        ...running,
+        env: { GRADIATED_PROVIDER_INSTANCE_ID: other },
+      }).fetch,
+      tailnet: { run: vi.fn(), status: async () => newBoot(other) },
+    });
+    await expect(provider.checkTailscaleEnrollment("pod1")).rejects.toThrow(
+      "Unexpected RunPod bootstrap identity",
+    );
+  });
 
   it("finishes promotion if interrupted as enrollment succeeds", async () => {
     const stop = new AbortController();

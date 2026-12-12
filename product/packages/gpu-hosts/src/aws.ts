@@ -252,6 +252,15 @@ export const createAwsGpuClient = ({
   const isBootstrapProfile = (arn: string | undefined) =>
     arn?.endsWith(`/${access.bootstrapInstanceProfile}`) ?? false;
 
+  const matchesBootstrap = (
+    item: IamInstanceProfileAssociation,
+    instanceId: string,
+    associationId: string,
+  ) =>
+    item.AssociationId === associationId &&
+    item.InstanceId === instanceId &&
+    isBootstrapProfile(item.IamInstanceProfile?.Arn);
+
   // The active instance filter excludes disassociated records. Empty reads
   // from either view can predate an attach.
   const bootstrapAssociationState = async (
@@ -271,11 +280,8 @@ export const createAwsGpuClient = ({
         throw error;
       });
 
-    return result?.IamInstanceProfileAssociations?.find(
-      (item) =>
-        item.AssociationId === associationId &&
-        item.InstanceId === instanceId &&
-        isBootstrapProfile(item.IamInstanceProfile?.Arn),
+    return result?.IamInstanceProfileAssociations?.find((item) =>
+      matchesBootstrap(item, instanceId, associationId),
     )?.State;
   };
 
@@ -543,13 +549,20 @@ export const createAwsGpuClient = ({
             ) {
               window.stop.throwIfAborted();
               window = waitWindow();
-              if (state === "associated")
-                await compute.send(
-                  new DisassociateIamInstanceProfileCommand({
-                    AssociationId: expectedId,
-                  }),
-                  { abortSignal: window.stop },
-                );
+              if (state === "associated") {
+                const { IamInstanceProfileAssociation: result } =
+                  await compute.send(
+                    new DisassociateIamInstanceProfileCommand({
+                      AssociationId: expectedId,
+                    }),
+                    { abortSignal: window.stop },
+                  );
+
+                // A terminal response can outlive the ID's visibility on later reads.
+                if (result && matchesBootstrap(result, target, expectedId))
+                  state = result.State;
+              }
+
               removed = 1;
             }
 

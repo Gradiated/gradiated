@@ -1,3 +1,4 @@
+import { createHash, randomBytes } from "node:crypto";
 import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
 
 import {
@@ -6,6 +7,21 @@ import {
   type ProviderInstance,
 } from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
+
+// The base image uses this override for the bootstrap hostname only. Keep
+// the provider pod ID for inventory, account checks and the registration lock.
+const bootPrefix = (id: string) =>
+  createHash("sha256").update(id).digest("hex").slice(0, 16);
+
+const bootstrapId = (pod: RunPod) => {
+  const name = pod.env?.GRADIATED_PROVIDER_INSTANCE_ID;
+  if (!name || name === pod.id) return pod.id;
+
+  if (!/^[a-f0-9]{40}$/.test(name) || !name.startsWith(bootPrefix(pod.id)))
+    throw new ResetRefusedError("Unexpected RunPod bootstrap identity");
+
+  return name;
+};
 
 export interface RunPodOptions {
   readonly signal?: AbortSignal;
@@ -43,9 +59,19 @@ export const createRunPodProvider = ({
   const enrollment = tailnetEnrollment(tailnet, audit);
   const tailnetTarget = enrollment.target;
 
-  const transport = async (current: RunPod) => {
-    const target = await tailnetTarget(current.id);
-    return target && { run: tailnet.run, target };
+  const supportsInPlace = async (current: RunPod, image: string) => {
+    if (!(await tailnetTarget(bootstrapId(current)))) return false;
+
+    if (current.desiredStatus !== "RUNNING")
+      throw new Error(
+        "In-place enrollment requires a running pod; no provider changes were made",
+      );
+    if (current.imageName !== image)
+      throw new Error(
+        "Unenrolled GPU pod does not use the approved base image",
+      );
+
+    return true;
   };
 
   return {
@@ -53,12 +79,13 @@ export const createRunPodProvider = ({
       const current = await pod(podId);
       const resettable =
         current.desiredStatus === "EXITED" || options?.allowReset === true;
+      const expected = resettable ? podId : bootstrapId(current);
       const message =
-        `GPU registration requires gpu-bootstrap-${podId} online in the tailnet ` +
+        `GPU registration requires gpu-bootstrap-${expected} online in the tailnet ` +
         "(v5 GPU base image with a bootstrap key), a stopped pod, or an authorized reset";
 
       if (!resettable) {
-        if (await tailnetTarget(podId)) return;
+        if (await tailnetTarget(expected)) return;
         throw new ResetRefusedError(message);
       }
 
@@ -87,23 +114,8 @@ export const createRunPodProvider = ({
       } satisfies ProviderInstance;
     },
 
-    // A pod online as gpu-bootstrap-<pod> must run the approved image, which provides
-    // gradiated-host; enrollment then checks the bundle against the image's base ID.
     async supportsInPlace(podId, image) {
-      const current = await pod(podId);
-      const route = await transport(current);
-      if (!route) return false;
-
-      if (current.desiredStatus !== "RUNNING") {
-        throw new Error(
-          "In-place enrollment requires a running pod; no provider changes were made",
-        );
-      }
-      if (current.imageName !== image)
-        throw new Error(
-          "Unenrolled GPU pod does not use the approved base image",
-        );
-      return true;
+      return supportsInPlace(await pod(podId), image);
     },
 
     async isStopped(podId) {
@@ -115,9 +127,9 @@ export const createRunPodProvider = ({
       if (
         !options?.allowReset &&
         current.desiredStatus !== "EXITED" &&
-        (await this.supportsInPlace?.(current.id, image))
+        (await supportsInPlace(current, image))
       ) {
-        return enrollment.install(current.id, payload);
+        return enrollment.install(bootstrapId(current), payload);
       }
       if (current.desiredStatus !== "EXITED" && !options?.allowReset) {
         throw new Error(
@@ -142,6 +154,10 @@ export const createRunPodProvider = ({
         // login is set. v5 pods expose no ports: Tailscale SSH is the only
         // shell, so the public SSH key is dropped too.
         signal?.throwIfAborted();
+        // An old container can finish its first login after PATCH. Only the
+        // replacement gets this fresh name, also used to resume a cancelled Job.
+        const replacement =
+          bootPrefix(current.id) + randomBytes(12).toString("hex");
         const boot = { previous, requestedAt: Date.now() };
         await runpod.update(current.id, {
           imageName: image,
@@ -153,6 +169,7 @@ export const createRunPodProvider = ({
                   name !== "GRADIATED_GPU_BOOTSTRAP" && name !== "PUBLIC_KEY",
               ),
             ),
+            GRADIATED_PROVIDER_INSTANCE_ID: replacement,
             ...(joining && { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: joining.key }),
           },
         });
@@ -169,7 +186,7 @@ export const createRunPodProvider = ({
           if (signal?.aborted) {
             if (!joining) signal.throwIfAborted();
 
-            const peer = await tailnetTarget(current.id, boot).catch(
+            const peer = await tailnetTarget(replacement, boot).catch(
               () => null,
             );
             if (peer) signal.throwIfAborted();
@@ -198,7 +215,7 @@ export const createRunPodProvider = ({
 
           if (ready.desiredStatus === "RUNNING") {
             try {
-              return await enrollment.install(ready.id, payload, boot);
+              return await enrollment.install(replacement, payload, boot);
             } catch {
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }

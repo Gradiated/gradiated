@@ -708,6 +708,49 @@ describe("EC2 GPU hosts", () => {
     ]);
   });
 
+  it("keeps a confirmed detach response until the active view catches up", async () => {
+    const clock = fakeClock();
+    const { client } = setup(({ name, input }) => {
+      if (name === "DisassociateIamInstanceProfileCommand")
+        return { IamInstanceProfileAssociation: detached };
+
+      if (input.AssociationIds && clock.time > 0)
+        throw failure("InvalidAssociationID.NotFound");
+
+      return {
+        IamInstanceProfileAssociations:
+          clock.time < 4_000 ? [profile] : [other],
+      };
+    }, clock);
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).resolves.toEqual({ removed: 1, kept: [other.IamInstanceProfile.Arn] });
+    expect(clock.time).toBe(4_000);
+  });
+
+  it.each([
+    { ...profile, State: "disassociating" },
+    { ...detached, AssociationId: "other" },
+    { ...detached, InstanceId: "i-00000000000000000" },
+    { ...detached, IamInstanceProfile: other.IamInstanceProfile },
+  ])(
+    "rejects inconclusive detach responses followed by empty reads (%j)",
+    async (item) => {
+      const clock = fakeClock();
+      const { client } = setup(({ name }) => {
+        if (name === "DisassociateIamInstanceProfileCommand")
+          return { IamInstanceProfileAssociation: item };
+
+        return { IamInstanceProfileAssociations: clock.time ? [] : [profile] };
+      }, clock);
+
+      await expect(
+        client.disassociateBootstrapProfile(ID, undefined, "new"),
+      ).rejects.toThrow(/unverified.*new/);
+    },
+  );
+
   it("allows a full detach window after a slow attachment", async () => {
     const clock = fakeClock();
     const { client, sent } = setup(({ name, input }) => {

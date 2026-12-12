@@ -244,6 +244,7 @@ export const createEnrollment = (deps: EnrollmentDependencies) => ({
             Object.entries(current.env ?? {}).filter(
               ([name]) =>
                 !name.startsWith("GRADIATED_TAILSCALE_") &&
+                name !== "GRADIATED_PROVIDER_INSTANCE_ID" &&
                 name !== "PUBLIC_KEY",
             ),
           ),

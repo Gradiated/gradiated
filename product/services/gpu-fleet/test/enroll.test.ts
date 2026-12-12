@@ -43,6 +43,7 @@ describe("re-imaging a pod", () => {
     const { pod, client } = runpod({
       GRADIATED_TAILSCALE_LOGIN_SERVER: "https://attacker.example",
       GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-stale",
+      GRADIATED_PROVIDER_INSTANCE_ID: "previousregistration",
       PUBLIC_KEY: "ssh-ed25519 AAAA",
       HF_TOKEN_SECRET_NAME: "kept",
     });

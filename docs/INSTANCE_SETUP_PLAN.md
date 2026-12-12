@@ -37,9 +37,12 @@ running pod's provider settings requires explicit reset authorization.
 Only with explicit authorization and a completed drain, request a reset with
 `--reset-running-pod --confirm-instance-id "$POD_ID"`. The Job mints the
 pod's own single-use bootstrap key, re-images the pod with the approved GPU base
-image, no exposed ports and that key in its environment, waits for it to join,
-and enrolls it as above; nobody handles the key. The reset stops the pod's
-workloads, so drain a serving host first.
+image and no exposed ports, then waits for it to join. On a reset or start
+the Job supplies a fresh bootstrap name through `GRADIATED_PROVIDER_INSTANCE_ID`.
+This keeps an old container that joins late from receiving enrollment credentials.
+Continue using the real RunPod ID for registration. After an interruption,
+verify the replacement has started before retrying in place without reset flags.
+The next fleet re-image clears the override. Drain a serving host before reset.
 
 AWS GPU hosts are EC2 instances in the GPU account, launched from its launch
 template, which runs the GPU base image with no published ports. Register one
@@ -50,7 +53,10 @@ variable; the host joins as `gpu-bootstrap-<instance ID>` and enrolls as above,
 and its secret and instance profile are removed once it is enrolled. On AWS a
 reset replaces the root volume (EC2 `CreateReplaceRootVolumeTask`) with the AMI
 of the launch template's default version and keeps the instance; the same reset
-authorization applies. The secret is written only after the new root volume is
+authorization applies. If profile cleanup is unverified, check the association
+and the host's active profile before retrying. Enrollment may have succeeded
+even when EC2 never returned a terminal detach confirmation.
+The secret is written only after the new root volume is
 in place, so an old root's launcher never consumes the single-use key. Its `GpuHost` provider is
 `{name: aws, accountId, region, availabilityZone, ec2InstanceId}`; its fault
 domain is `aws:<availability zone>`. Pin a pool to AWS hosts with `provider:

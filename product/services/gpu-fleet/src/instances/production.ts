@@ -41,6 +41,10 @@ import { createRunPodProvider } from "./runpod.js";
 // The checked-out advisory lock has its own disconnect handler below.
 export const createRegistrationDatabase = (url: string) => {
   const client = createControlDatabase(url, 2);
+  // The advisory lock session can sit idle throughout a host rebuild.
+  client.pool.options.keepAlive = true;
+  client.pool.options.keepAliveInitialDelayMillis = 30_000;
+
   client.pool.on("error", () => {
     process.stderr.write(
       '{"event":"instance_registration_idle_connection_lost"}\n',

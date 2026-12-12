@@ -224,6 +224,10 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    host as potentially changed. If key revocation fails after enrollment,
    the Job exits unsuccessfully and still prints the inventory. Keep it,
    verify revocation and host identity, and avoid replaying the reset.
+   An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
+   means the host enrolled with access still outstanding or unverified.
+   Check the bootstrap secret and profile association before committing the
+   GpuHost. Investigate any replacement association before removing access.
    Cancellation during the AMI lookup or bootstrap profile check stops the pending
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.

@@ -448,20 +448,24 @@ export const createAwsGpuClient = ({
       signal?: AbortSignal,
       expectedId?: string,
     ) => {
-      const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
-      const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
-      const deadline = now() + PROFILE_DETACH_WAIT_MS;
-      const refresh = async () => {
-        if (now() + PROFILE_DETACH_POLL_MS > deadline)
-          throw new Error(
-            `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
-          );
+      const waitWindow = () => {
+        const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
+        const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
+        const deadline = now() + PROFILE_DETACH_WAIT_MS;
+        const refresh = async () => {
+          if (now() + PROFILE_DETACH_POLL_MS > deadline)
+            throw new Error(
+              `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
+            );
 
-        await sleep(PROFILE_DETACH_POLL_MS, stop);
-        return associations(instanceId, stop);
+          await sleep(PROFILE_DETACH_POLL_MS, stop);
+          return associations(instanceId, stop);
+        };
+        return { stop, refresh };
       };
 
-      let current = await associations(instanceId, stop);
+      const lookup = waitWindow();
+      let current = await associations(instanceId, lookup.stop);
       const isBootstrap = (association: (typeof current)[number]) =>
         isBootstrapProfile(association.IamInstanceProfile?.Arn) &&
         (!expectedId || association.AssociationId === expectedId);
@@ -477,15 +481,16 @@ export const createAwsGpuClient = ({
       ) {
         emptyReads = current.length ? 0 : emptyReads + 1;
         if (emptyReads >= 6) {
-          const host = await instance(instanceId, stop);
+          const host = await instance(instanceId, lookup.stop);
           if (!host.instanceProfileArn) return { removed: 0, kept: [] };
           emptyReads = 0;
         }
 
-        current = await refresh();
+        current = await lookup.refresh();
       }
 
       const bootstrap = current.filter(isBootstrap);
+      const { stop, refresh } = waitWindow();
 
       for (const association of bootstrap) {
         if (association.State === "disassociating") continue;
@@ -499,6 +504,13 @@ export const createAwsGpuClient = ({
       }
 
       while (current.some(isBootstrap)) current = await refresh();
+
+      if (
+        current.some((item) => isBootstrapProfile(item.IamInstanceProfile?.Arn))
+      )
+        throw new Error(
+          `EC2 instance ${instanceId} has an unexpected bootstrap association after detachment`,
+        );
 
       return {
         removed: bootstrap.length,

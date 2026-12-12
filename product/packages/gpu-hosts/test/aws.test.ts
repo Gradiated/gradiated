@@ -661,6 +661,68 @@ describe("EC2 GPU hosts", () => {
     expect(history).toHaveLength(0);
   });
 
+  it("allows a full detach window after a slow attachment", async () => {
+    const clock = fakeClock();
+    const { client, sent } = setup(({ name }) => {
+      if (name === "DisassociateIamInstanceProfileCommand") return {};
+      const state =
+        clock.time < 40_000
+          ? "associating"
+          : clock.time === 40_000
+            ? "associated"
+            : "disassociating";
+      return {
+        IamInstanceProfileAssociations:
+          clock.time >= 80_000
+            ? []
+            : [
+                {
+                  AssociationId: "new",
+                  IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
+                  State: state,
+                },
+              ],
+      };
+    }, clock);
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).resolves.toEqual({ removed: 1, kept: [] });
+    expect(clock.time).toBe(80_000);
+    expect(
+      sent.filter(({ name }) => name.startsWith("Disassociate")),
+    ).toHaveLength(1);
+  });
+
+  it("reports a replacement bootstrap association that appears while detaching", async () => {
+    let association = "new";
+    const { client, sent } = setup(({ name }) => {
+      if (name === "DisassociateIamInstanceProfileCommand") {
+        association = "replacement";
+        return {};
+      }
+      return {
+        IamInstanceProfileAssociations: [
+          {
+            AssociationId: association,
+            IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
+            State: "associated",
+          },
+        ],
+      };
+    }, fakeClock());
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).rejects.toThrow("unexpected bootstrap association");
+    expect(sent.filter(({ name }) => name.startsWith("Disassociate"))).toEqual([
+      {
+        name: "DisassociateIamInstanceProfileCommand",
+        input: { AssociationId: "new" },
+      },
+    ]);
+  });
+
   it("confirms an already removed association against the instance after empty reads", async () => {
     const clock = fakeClock();
     const host = structuredClone(described);

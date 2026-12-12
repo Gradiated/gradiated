@@ -53,6 +53,10 @@ describe("register-instance", () => {
     );
     const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
     try {
+      expect(pool.options).toMatchObject({
+        keepAlive: true,
+        keepAliveInitialDelayMillis: 30_000,
+      });
       // No pool connection is opened.
       pool.emit("error", new Error("private connection details"), {});
       expect(log).toHaveBeenCalledWith(

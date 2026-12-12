@@ -123,10 +123,8 @@ export const createRunPodProvider = ({
       }
 
       signal?.throwIfAborted();
-      const previous =
-        current.desiredStatus !== "EXITED"
-          ? await tailnetTarget(current.id)
-          : null;
+      // Tailscale can still report the old boot after RunPod reports EXITED.
+      const previous = await tailnetTarget(current.id);
 
       // Each pod gets its own single-use key, revoked once enrollment ends.
       signal?.throwIfAborted();

@@ -115,19 +115,13 @@ describe("RunPod Kubernetes enrollment", () => {
         const base = fakeRunPod(step === "PATCH" ? running : rtxPod);
         const revoke = vi.fn(async () => {});
         const run = vi.fn<RunSsh>();
+        const old = bootstrapStatus();
+        old.Peer.node.TailscaleIPs = ["100.64.0.8"];
         const status = vi
           .fn()
-          .mockResolvedValueOnce({ Peer: {} })
+          .mockResolvedValueOnce(old)
+          .mockResolvedValueOnce(old)
           .mockResolvedValue(bootstrapStatus());
-        if (step === "PATCH") {
-          const old = bootstrapStatus();
-          old.Peer.node.TailscaleIPs = ["100.64.0.8"];
-          status
-            .mockReset()
-            .mockResolvedValueOnce(old)
-            .mockResolvedValueOnce(old)
-            .mockResolvedValue(bootstrapStatus());
-        }
         const provider = createRunPodProvider({
           apiKey: "test",
           fetch: async (input, init) => {
@@ -150,8 +144,8 @@ describe("RunPod Kubernetes enrollment", () => {
           provider.bootstrap(instance, image, payload, { allowReset: true }),
         ).rejects.toMatchObject({ name: "AbortError" });
         await vi.advanceTimersByTimeAsync(5000);
-        expect(status).toHaveBeenCalledTimes(step === "PATCH" ? 2 : 1);
         expect(revoke).not.toHaveBeenCalled();
+        expect(status).toHaveBeenCalledTimes(2);
         await vi.advanceTimersByTimeAsync(5000);
         await result;
         expect(revoke).toHaveBeenCalledOnce();
@@ -207,60 +201,70 @@ describe("RunPod Kubernetes enrollment", () => {
     }
   });
 
-  it("re-images and starts a stopped pod with its own bootstrap key and no public SSH", async () => {
-    const s = setup();
-    let started = false;
-    const fetch = vi.fn(
-      async (input: string | URL | Request, init?: RequestInit) => {
-        const method = init?.method ?? "GET";
-        if (String(input).endsWith("/graphql"))
-          return Response.json({
-            data: { pod: { consumerUserId: "user_1", machineId: "machine1" } },
-          });
-        if (String(input).endsWith("/action")) started = true;
-        return new Response(
-          JSON.stringify(
-            method === "GET"
-              ? v2Pod({
-                  ...running,
-                  desiredStatus: started ? "RUNNING" : "EXITED",
-                })
-              : {},
-          ),
-        );
-      },
-    );
-    const revoke = vi.fn(async () => {});
-    const bootstrapKey = vi.fn(async () => ({
-      key: "tskey-auth-bootstrap",
-      revoke,
-    }));
-    const provider = createRunPodProvider({
-      apiKey: "key",
-      fetch,
-      bootstrapKey,
-      tailnet: {
-        run: s.run,
-        status: async () => bootstrapStatus(),
-        releaseName: async () => 0,
-        claimName: async () => "100.64.1.2",
-      },
-    });
-    await provider.bootstrap(await provider.describe("pod1"), image, payload);
-    const patch = fetch.mock.calls.find(
-      ([, init]) => init?.method === "PATCH",
-    )![1]!;
-    expect(bootstrapKey).toHaveBeenCalledWith("pod1");
-    expect(JSON.parse(String(patch.body))).toEqual({
-      image: image,
-      ports: [],
-      env: { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-bootstrap" },
-    });
-    expect(
-      fetch.mock.calls.some(([url]) => String(url).endsWith("/action")),
-    ).toBe(true);
-    expect(revoke).toHaveBeenCalledOnce();
-  });
+  it.each([false, true])(
+    "starts a stopped pod without public SSH (stale peer: %s)",
+    async (stale) => {
+      const old = bootstrapStatus();
+      old.Peer.node.TailscaleIPs = ["100.64.0.8"];
+      const s = setup();
+      let started = false;
+      const fetch = vi.fn(
+        async (input: string | URL | Request, init?: RequestInit) => {
+          const method = init?.method ?? "GET";
+          if (String(input).endsWith("/graphql"))
+            return Response.json({
+              data: {
+                pod: { consumerUserId: "user_1", machineId: "machine1" },
+              },
+            });
+          if (String(input).endsWith("/action")) started = true;
+          return new Response(
+            JSON.stringify(
+              method === "GET"
+                ? v2Pod({
+                    ...running,
+                    desiredStatus: started ? "RUNNING" : "EXITED",
+                  })
+                : {},
+            ),
+          );
+        },
+      );
+      const revoke = vi.fn(async () => {});
+      const bootstrapKey = vi.fn(async () => ({
+        key: "tskey-auth-bootstrap",
+        revoke,
+      }));
+      const provider = createRunPodProvider({
+        apiKey: "key",
+        fetch,
+        bootstrapKey,
+        tailnet: {
+          run: s.run,
+          status: async () =>
+            started ? bootstrapStatus() : stale ? old : { Peer: {} },
+          releaseName: async () => 0,
+          claimName: async () => "100.64.1.2",
+        },
+      });
+      await provider.bootstrap(await provider.describe("pod1"), image, payload);
+      expect(s.run).toHaveBeenCalledOnce();
+      expect(s.run.mock.calls[0]![0].host).toBe("100.64.0.9");
+      const patch = fetch.mock.calls.find(
+        ([, init]) => init?.method === "PATCH",
+      )![1]!;
+      expect(bootstrapKey).toHaveBeenCalledWith("pod1");
+      expect(JSON.parse(String(patch.body))).toEqual({
+        image: image,
+        ports: [],
+        env: { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "tskey-auth-bootstrap" },
+      });
+      expect(
+        fetch.mock.calls.some(([url]) => String(url).endsWith("/action")),
+      ).toBe(true);
+      expect(revoke).toHaveBeenCalledOnce();
+    },
+  );
 
   it.each(["ERROR", "TERMINATED"])(
     "stops bootstrap polling when v2 reports %s",

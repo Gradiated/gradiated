@@ -74,6 +74,34 @@ test("a failed revoke shows the problem and keeps the key active", async ({
   await expect(row).toContainText("Active");
 });
 
+test("an expiry preset sets the key's expiry date", async ({ page }) => {
+  await page.goto("/api-keys");
+
+  const keyName = `Playwright ${Date.now()}`;
+  await page.getByRole("button", { name: "Create API key" }).click();
+  await page.getByLabel("Name").fill(keyName);
+  await page.getByRole("combobox", { name: "Expiry" }).click();
+  await page.getByRole("option", { name: "30 days" }).click();
+  await expect(page.getByText(/^Expires /)).toBeVisible();
+
+  const created = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" && /\/api-keys$/.test(request.url()),
+  );
+  await page.getByRole("button", { name: "Create key" }).click();
+
+  const expiresAt = Date.parse((await created).postDataJSON().expires_at);
+  const days = (expiresAt - Date.now()) / 86_400_000;
+  expect(days).toBeGreaterThan(29.9);
+  expect(days).toBeLessThan(30.1);
+
+  await page.getByRole("button", { name: "Done" }).click();
+  await revoke(page, keyName);
+  await expect(page.getByRole("row").filter({ hasText: keyName })).toHaveCount(
+    0,
+  );
+});
+
 test("an expired key is listed under Expired, not Active", async ({ page }) => {
   await page.route(apiPathEndsWith("/api-keys"), (route) =>
     fulfillJson(route, {

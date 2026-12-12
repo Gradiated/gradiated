@@ -58,13 +58,15 @@ export const useSwitchToResourceWorkspace = <T>({
   const candidatesRef = useRef(candidates);
   candidatesRef.current = candidates;
 
+  // Retrying searches again from the workspace the user is in now, which
+  // may be one they picked by hand since the last search.
   const retry = useCallback(() => {
     setScope((current) =>
-      current.attemptKey === attemptKey && current.settled
-        ? { ...current, settled: false }
+      current.attemptKey === attemptKey && current.settled && workspaceId
+        ? { attemptKey, initialWorkspaceId: workspaceId, settled: false }
         : current,
     );
-  }, [attemptKey]);
+  }, [attemptKey, workspaceId]);
 
   useEffect(() => {
     if (!attemptKey || !workspaceId) return;

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { modelSupportedUses } from "@gradiated/contracts/model-catalog";
 import { TypeSafeClient, choice } from "@typesafe-ai/sdk";
 import OpenAI from "openai";
 import type { ModelVerification } from "./model-verification.js";
@@ -10,6 +11,12 @@ export const probeModel = async (options: ModelVerification): Promise<void> => {
     const request = new Request(input, init);
     if (options.deploymentId)
       request.headers.set("x-gradiated-deployment-id", options.deploymentId);
+    else if (
+      options.protocol === "system_one" &&
+      modelSupportedUses(options.modelId).includes("routing")
+    )
+      request.headers.set("x-gradiated-router-canary", "1");
+
     const response = await (options.fetch ?? fetch)(request);
     if (
       response.ok &&

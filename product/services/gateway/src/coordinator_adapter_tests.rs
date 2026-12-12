@@ -492,6 +492,7 @@ async fn verify_router_base_name(
     status: crate::model::ModelStatus,
     verification_workspace: Option<Uuid>,
     target: bool,
+    canary: bool,
 ) -> Result<QualifiedRequest, GatewayError> {
     let mut state = router_state(Some(true));
     state.adapter = None;
@@ -504,6 +505,9 @@ async fn verify_router_base_name(
     let coordinator = RequestCoordinator::new(Arc::new(state))
         .with_verification_workspace(verification_workspace);
     let mut request_headers = super::support::headers(&super::support::WORKSPACE_KEY);
+    if canary {
+        request_headers.insert("x-gradiated-router-canary", "1".parse().unwrap());
+    }
     if target {
         request_headers.insert(
             "x-gradiated-deployment-id",
@@ -528,13 +532,13 @@ async fn verify_router_base_name(
 }
 
 #[tokio::test]
-async fn only_the_platforms_targeted_verification_reaches_a_router_runtime_by_its_base_name() {
+async fn targeted_router_verification_works_before_launch_and_plain_base_calls_stay_blocked() {
     // The worker verifies a new router process before the model is listed as available.
     for status in [
         crate::model::ModelStatus::Unavailable,
         crate::model::ModelStatus::Available,
     ] {
-        let verified = verify_router_base_name(status, Some(WORKSPACE_ID), true)
+        let verified = verify_router_base_name(status, Some(WORKSPACE_ID), true, false)
             .await
             .unwrap();
         assert!(verified.is_verification);
@@ -552,25 +556,54 @@ async fn only_the_platforms_targeted_verification_reaches_a_router_runtime_by_it
                 .independent_choices
         );
     }
-    // A customer key, or an untargeted platform request, still never reaches it.
+    // A customer key or a plain untargeted platform request still cannot reach it.
     assert!(
-        verify_router_base_name(crate::model::ModelStatus::Available, None, true)
+        verify_router_base_name(crate::model::ModelStatus::Available, None, true, false)
             .await
             .is_err()
     );
     assert!(verify_router_base_name(
         crate::model::ModelStatus::Available,
         Some(WORKSPACE_ID),
+        false,
         false
     )
     .await
     .is_err());
     assert_eq!(
-        verify_router_base_name(crate::model::ModelStatus::Unavailable, None, true)
+        verify_router_base_name(crate::model::ModelStatus::Unavailable, None, true, false)
             .await
             .err(),
         Some(GatewayError::ModelUnavailable)
     );
+}
+
+#[tokio::test]
+async fn routed_router_canary_requires_the_verification_workspace_and_an_available_base() {
+    use crate::model::ModelStatus::{Available, Retired, Unavailable};
+
+    for (status, workspace) in [
+        (Available, None),
+        (Available, Some(Uuid::from_u128(5))),
+        (Unavailable, Some(WORKSPACE_ID)),
+        (Retired, Some(WORKSPACE_ID)),
+    ] {
+        assert_eq!(
+            verify_router_base_name(status, workspace, false, true)
+                .await
+                .err(),
+            Some(GatewayError::ModelUnavailable)
+        );
+    }
+    let request = verify_router_base_name(Available, Some(WORKSPACE_ID), false, true)
+        .await
+        .unwrap();
+    assert!(!request.is_verification);
+    assert!(request
+        .local_capacity()
+        .deployment
+        .release
+        .serves_only_heads());
 }
 
 #[tokio::test]

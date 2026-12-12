@@ -1,9 +1,8 @@
 import { modelDisplayName } from "@gradiated/contracts/model-catalog";
 import type { CatalogModelInput } from "../service.js";
 
-// The router runtime's catalog model: the base every published router version attaches
-// to (docs/ROUTER_SERVING.md). It answers only for router versions, never under this name:
-// GET /api/v1/models lists it with its prices under the "routing" use, never "serving".
+// Customers call published router versions (docs/ROUTER_SERVING.md). Only the verification
+// workspace can probe this base by deployment ID or with x-gradiated-router-canary: 1.
 export const router1ModelId = "gradiated/router-1";
 // The name the runtime had until 2026-12-04, retired in its favor.
 export const routerHeadsModelId = "gradiated/router-heads";

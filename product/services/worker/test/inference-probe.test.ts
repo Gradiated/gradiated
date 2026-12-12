@@ -179,6 +179,9 @@ describe("public inference probes", () => {
         expect(
           (input as Request).headers.has("x-gradiated-deployment-id"),
         ).toBe(false);
+        expect(
+          (input as Request).headers.has("x-gradiated-router-canary"),
+        ).toBe(false);
         return Response.json(
           protocol === "system_one"
             ? {
@@ -193,6 +196,38 @@ describe("public inference probes", () => {
       const { deploymentId: _, ...routed } = options;
       await probeModel({ ...routed, protocol, fetch });
       expect(fetch).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it.each([true, false])(
+    "keeps router replica and routed canary headers separate (targeted %s)",
+    async (targeted) => {
+      const modelId = "gradiated/router-1";
+      await probeModel({
+        ...options,
+        deploymentId: targeted ? deploymentId : undefined,
+        modelId,
+        protocol: "system_one",
+        fetch: async (input) => {
+          const headers = (input as Request).headers;
+          expect(headers.get("x-gradiated-deployment-id")).toBe(
+            targeted ? deploymentId : null,
+          );
+          expect(headers.get("x-gradiated-router-canary")).toBe(
+            targeted ? null : "1",
+          );
+          const body = {
+            model: modelId,
+            usage: { input_tokens: 10, output_tokens: 0 },
+            answers: { category: { type: "choice", choice: "billing" } },
+          };
+          return targeted
+            ? response(body)
+            : Response.json(body, {
+                headers: { "x-gradiated-generation-id": randomUUID() },
+              });
+        },
+      });
     },
   );
 

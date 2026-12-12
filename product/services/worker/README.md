@@ -212,6 +212,15 @@ of probe leadership. The monitoring watchdog compares that inventory with the
 leader's routed targets and success gauges, so an older leader cannot silently
 omit zero-replica models. Missing catalog telemetry also alerts during a rollback.
 
+For a routing model such as `gradiated/router-1`, the worker sends
+`x-gradiated-router-canary: 1` on the routed System One probe. Only the
+verification workspace can use this to reach a heads-only base model.
+Normal routing and availability checks apply. The gateway counts this probe
+as routed traffic and records a priced generation in the verification
+workspace, like other routed model probes. The canary exercises the shared
+backbone. It cannot verify a trained decision head. Targeted replica checks
+keep using the deployment ID alone.
+
 After the routed model requests complete, the leader probes each available
 deployment once per minute, staggered across passes, using the exact-deployment
 verification header with fallback disabled. Chat requests use eight output tokens;

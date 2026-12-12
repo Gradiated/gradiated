@@ -162,6 +162,51 @@ describe("RunPod Kubernetes enrollment", () => {
     },
   );
 
+  it("waits for the new bootstrap peer before sending credentials after a reset", async () => {
+    vi.useFakeTimers();
+    try {
+      const old = bootstrapStatus();
+      old.Peer.node.TailscaleIPs = ["100.64.0.8"];
+      const status = vi
+        .fn()
+        .mockResolvedValueOnce(old)
+        .mockResolvedValueOnce(old)
+        .mockResolvedValue(bootstrapStatus());
+      const run = vi.fn<RunSsh>(async () => enrolled(false));
+      const revoke = vi.fn(async () => {});
+      const provider = createRunPodProvider({
+        apiKey: "test",
+        fetch: fakeRunPod(running).fetch,
+        signal: new AbortController().signal,
+        bootstrapKey: async () => ({ key: "test", revoke }),
+        tailnet: {
+          run,
+          status,
+          releaseName: async () => 0,
+          claimName: async () => "100.64.1.2",
+        },
+      });
+      const result = provider.bootstrap(
+        await provider.describe("pod1"),
+        image,
+        payload,
+        {
+          allowReset: true,
+        },
+      );
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(run).not.toHaveBeenCalled();
+      expect(revoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+      await result;
+      expect(run).toHaveBeenCalledOnce();
+      expect(run.mock.calls[0]![0].host).toBe("100.64.0.9");
+      expect(revoke).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("re-images and starts a stopped pod with its own bootstrap key and no public SSH", async () => {
     const s = setup();
     let started = false;

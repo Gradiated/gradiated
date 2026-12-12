@@ -1,10 +1,6 @@
 import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
 
-import type {
-  InstanceProvider,
-  PreparedEnrollment,
-  ProviderInstance,
-} from "./provider.js";
+import type { InstanceProvider, ProviderInstance } from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
 export interface RunPodOptions {
@@ -47,9 +43,6 @@ export const createRunPodProvider = ({
     const target = await tailnetTarget(current.id);
     return target && { run: tailnet.run, target };
   };
-
-  const install = (current: RunPod, payload: PreparedEnrollment) =>
-    enrollment.install(current.id, payload);
 
   return {
     async checkTailscaleEnrollment(podId, options) {
@@ -119,7 +112,7 @@ export const createRunPodProvider = ({
         current.desiredStatus !== "EXITED" &&
         (await this.supportsInPlace?.(current.id, image))
       ) {
-        return install(current, payload);
+        return enrollment.install(current.id, payload);
       }
       if (current.desiredStatus !== "EXITED" && !options?.allowReset) {
         throw new Error(
@@ -131,7 +124,7 @@ export const createRunPodProvider = ({
 
       signal?.throwIfAborted();
       const previous =
-        signal && current.desiredStatus !== "EXITED"
+        current.desiredStatus !== "EXITED"
           ? await tailnetTarget(current.id)
           : null;
 
@@ -190,7 +183,11 @@ export const createRunPodProvider = ({
 
           if (ready.desiredStatus === "RUNNING") {
             try {
-              return await install(ready, payload);
+              return await enrollment.install(
+                ready.id,
+                payload,
+                previous?.host,
+              );
             } catch {
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }

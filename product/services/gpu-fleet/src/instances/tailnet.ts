@@ -43,9 +43,11 @@ export const tailnetEnrollment = (
   const install = async (
     providerInstanceId: string,
     payload: PreparedEnrollment,
+    previousHost?: string,
   ): Promise<GpuInventory> => {
     const found = await target(providerInstanceId);
-    if (!found) throw new Error("No enrollment connection to the GPU host");
+    if (!found || found.host === previousHost)
+      throw new Error("No enrollment connection to the GPU host");
 
     if (!tailnet.releaseName || !tailnet.claimName)
       throw new Error("GPU tailnet name management is not configured");

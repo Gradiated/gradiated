@@ -710,8 +710,20 @@ impl RequestCoordinator {
                     .iter()
                     .any(|deployment| deployment.id == id && deployment.release.serves_only_heads())
             });
-        if adapter.is_none() && !heads_only_verification {
-            // A heads-only runtime answers only for its versions, never under its base name.
+        // The worker also probes the backbone via ordinary routing. This grants no
+        // deployment pin, readiness override or exemption from the model status check.
+        let routed_canary = deployment_target.is_none()
+            && self.verification_workspace_id == Some(identity.workspace_id)
+            && headers
+                .get("x-gradiated-router-canary")
+                .is_some_and(|v| v == "1")
+            && !model.deployments.is_empty()
+            && model
+                .deployments
+                .iter()
+                .all(|d| d.release.serves_only_heads());
+        if adapter.is_none() && !heads_only_verification && !routed_canary {
+            // Outside platform probes, a heads-only runtime answers only for its versions.
             // A runtime that also serves its own model (linden-1) keeps every base request.
             let before = model.deployments.len();
             model

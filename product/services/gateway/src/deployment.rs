@@ -131,8 +131,8 @@ impl ModelDeploymentRelease {
     }
 
     /// A runtime that serves only heads (the router runtime, `head_formats` listing
-    /// `router_bundle`): base-name requests never reach it, except the platform's own
-    /// replica verification. A runtime that also serves its own model (linden-1, with
+    /// `router_bundle`). Only platform replica checks and routed canaries can use
+    /// its base name. A runtime that also serves its own model (linden-1, with
     /// `decision_bundle`) keeps every base request.
     pub fn serves_only_heads(&self) -> bool {
         self.serves_head_format("router_bundle")

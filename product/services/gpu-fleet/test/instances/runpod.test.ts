@@ -10,7 +10,7 @@ const inventory = {
   cpu: 28,
   memory_gib: 112,
 };
-const payload = {
+const credentials = {
   version: 1 as const,
   instance_id: "00000000-0000-4000-8000-000000000001",
   management_token: "private_management_" + "x".repeat(24),
@@ -21,6 +21,10 @@ const payload = {
     base_id: "ubuntu24-cuda13-amd64-v2",
     url: "https://artifacts.example/host.tar.gz?X-Amz-Signature=private",
   },
+};
+const payload = {
+  instanceId: credentials.instance_id,
+  forInstall: async () => credentials,
 };
 // What gradiated-host enroll prints for the inventory above.
 const enrolled = (promotion: boolean, address = "100.64.0.1") =>
@@ -299,7 +303,7 @@ describe("RunPod tailnet enrollment", () => {
     await expect(
       s.provider.checkTailscaleEnrollment("pod1"),
     ).resolves.toBeUndefined();
-    const instanceId = payload.instance_id;
+    const instanceId = credentials.instance_id;
     await expect(
       s.provider.bootstrap(await s.provider.describe("pod1"), image, payload),
     ).resolves.toEqual({ ...inventory, tailscale_ip: "100.64.1.2" });
@@ -318,7 +322,7 @@ describe("RunPod tailnet enrollment", () => {
     expect(target.port).toBe(22);
     expect([target.hostKeySha256].flat()).toHaveLength(1);
     expect(command).toBe(ENROLL_COMMAND);
-    expect(JSON.parse(input!)).toEqual(payload);
+    expect(JSON.parse(input!)).toEqual(credentials);
   });
 
   it("keeps looking up the promoted address until the new device is listed", async () => {

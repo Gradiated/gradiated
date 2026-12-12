@@ -144,21 +144,54 @@ export const registerInstance = async (
   enter("enrollment_credentials");
   const management = await dependencies.managementKey(id);
   control?.signal?.throwIfAborted();
-  const enrollment = await dependencies.tailscaleAuthKey(id);
-  try {
+  let enrollment:
+    | Awaited<ReturnType<RegistrationDependencies["tailscaleAuthKey"]>>
+    | undefined;
+  const revoke = async () => {
+    const current = enrollment;
+    enrollment = undefined;
+    try {
+      await current?.revoke();
+    } catch {
+      if (control) control.revocationFailed();
+      else process.emitWarning("tailscale_auth_key_revocation_failed");
+    }
+  };
+  const prepare = async () => {
     control?.signal?.throwIfAborted();
-    const payload = await dependencies.enrollmentPayload(
+    enrollment = await dependencies.tailscaleAuthKey(id);
+    control?.signal?.throwIfAborted();
+    return dependencies.enrollmentPayload(
       instance,
       id,
       management.key,
       enrollment.key,
     );
+  };
+
+  try {
+    // Check credentials before any reset. A slow re-image can outlast the
+    // one-hour key and URL. Leave room for a full 30-minute SSH command.
+    const refreshAt = Date.now() + 25 * 60_000;
+    const initial = await prepare();
+    let submitted: EnrollmentPayload | undefined;
+    const forInstall = async () => {
+      // Retry with the same single-use key after an uncertain SSH response.
+      if (submitted) return submitted;
+      if (Date.now() >= refreshAt) {
+        await revoke();
+        submitted = await prepare();
+      } else {
+        submitted = initial;
+      }
+      return submitted;
+    };
 
     enter("host_bootstrap");
     const inventory = await provider.bootstrap(
       instance,
       image,
-      payload,
+      { instanceId: id, forInstall },
       options,
     );
     return {
@@ -182,11 +215,6 @@ export const registerInstance = async (
       },
     };
   } finally {
-    try {
-      await enrollment.revoke();
-    } catch {
-      if (control) control.revocationFailed();
-      else process.emitWarning("tailscale_auth_key_revocation_failed");
-    }
+    await revoke();
   }
 };

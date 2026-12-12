@@ -73,7 +73,7 @@ describe("Kubernetes GPU enrollment", () => {
     expect(s.provider.bootstrap).toHaveBeenCalledWith(
       instance,
       "registry/gpu-base:pinned",
-      payload,
+      { instanceId: id, forInstall: expect.any(Function) },
       { allowReset: false },
     );
     expect(ready.kubernetes?.inventoryEntry).toMatchObject({
@@ -95,6 +95,95 @@ describe("Kubernetes GPU enrollment", () => {
     );
     expect(s.revoke).toHaveBeenCalledOnce();
   });
+  it.each([0, 65])(
+    "checks credentials before bootstrap and sends a fresh pair after %i minutes",
+    async (minutes) => {
+      const s = setup();
+      const first = vi.fn(async () => {});
+      const second = vi.fn(async () => {});
+      const issue = vi
+        .fn()
+        .mockResolvedValueOnce({ key: "first", revoke: first })
+        .mockResolvedValueOnce({ key: "second", revoke: second });
+      const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+      const expected = minutes ? "second" : "first";
+      vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+        async (_, __, prepared) => {
+          expect(issue).toHaveBeenCalledOnce();
+          clock.mockReturnValue(minutes * 60_000);
+          const sent = await prepared.forInstall();
+          expect(sent.auth_key).toBe(expected);
+          expect(sent.host_bundle.url).toBe("https://example.test/" + expected);
+          expect(first).toHaveBeenCalledTimes(minutes ? 1 : 0);
+          expect(await prepared.forInstall()).toBe(sent);
+          return {
+            tailscale_ip: "100.64.0.1",
+            gpu_count: 1,
+            gpu_product: "L4",
+            cpu: 3,
+            memory_gib: 12,
+          };
+        },
+      );
+      try {
+        await registerInstance(
+          {
+            ...s.dependencies,
+            tailscaleAuthKey: issue,
+            enrollmentPayload: async (_, __, ___, key) => ({
+              ...payload,
+              auth_key: key,
+              host_bundle: {
+                ...payload.host_bundle,
+                url: "https://example.test/" + key,
+              },
+            }),
+          },
+          request,
+        );
+      } finally {
+        clock.mockRestore();
+      }
+      expect(first).toHaveBeenCalledOnce();
+      expect(second).toHaveBeenCalledTimes(minutes ? 1 : 0);
+      expect(issue).toHaveBeenCalledTimes(minutes ? 2 : 1);
+    },
+  );
+
+  it("cleans up both keys if termination interrupts renewal", async () => {
+    const s = setup();
+    const stop = new AbortController();
+    const second = vi.fn(async () => {});
+    const issue = vi
+      .fn()
+      .mockResolvedValueOnce({ key: "first", revoke: s.revoke })
+      .mockImplementationOnce(async () => {
+        stop.abort();
+        return { key: "second", revoke: second };
+      });
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+      async (_, __, prepared) => {
+        clock.mockReturnValue(65 * 60_000);
+        await prepared.forInstall();
+        throw new Error("unexpected SSH handoff");
+      },
+    );
+    try {
+      await expect(
+        registerInstance(
+          { ...s.dependencies, tailscaleAuthKey: issue },
+          request,
+          { signal: stop.signal, revocationFailed: vi.fn() },
+        ),
+      ).rejects.toMatchObject({ name: "AbortError" });
+    } finally {
+      clock.mockRestore();
+    }
+    expect(s.revoke).toHaveBeenCalledOnce();
+    expect(second).toHaveBeenCalledOnce();
+  });
+
   it("revokes the one-time key when bootstrap fails", async () => {
     const s = setup();
     vi.mocked(s.provider.bootstrap).mockRejectedValueOnce(
@@ -193,7 +282,7 @@ describe("Kubernetes GPU enrollment", () => {
       expect(host.provider.bootstrap).toHaveBeenCalledWith(
         host.described,
         image,
-        payload,
+        { instanceId: id, forInstall: expect.any(Function) },
         { allowReset: false },
       );
     }

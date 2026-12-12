@@ -9,12 +9,12 @@ import {
   replaceWithTemplateImage,
   type AwsGpuClient,
   type Ec2Instance,
-  type EnrollmentPayload,
 } from "@gradiated/gpu-hosts";
 
 import type {
   GpuInventory,
   InstanceProvider,
+  PreparedEnrollment,
   ProviderInstance,
 } from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
@@ -150,7 +150,7 @@ export const createAwsProvider = ({
   // booting, pulling the image or preparing the host agent.
   const enrollWhenJoined = async (
     instanceId: string,
-    payload: EnrollmentPayload,
+    payload: PreparedEnrollment,
     timeoutMs: number,
     late: string,
   ) => {
@@ -402,7 +402,7 @@ export const createAwsProvider = ({
         // only time out.
         if (!(await freshProfile(instanceId)))
           throw refusal(instanceId, NOT_FRESH);
-        await neverPromoted(instanceId, payload.instance_id);
+        await neverPromoted(instanceId, payload.instanceId);
         return withBootstrapKey(instanceId, image, async (deliver) => {
           await deliver();
           return removeCredentials(

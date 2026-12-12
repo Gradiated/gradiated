@@ -2,13 +2,12 @@ import {
   bootstrapPeer,
   enroll,
   waitForPromotion,
-  type EnrollmentPayload,
   type RunSsh,
   type SshTarget,
   type TailnetStatus,
 } from "@gradiated/gpu-hosts";
 
-import type { GpuInventory } from "./provider.js";
+import type { GpuInventory, PreparedEnrollment } from "./provider.js";
 
 export type TailnetAccess = {
   readonly signal?: AbortSignal;
@@ -43,14 +42,16 @@ export const tailnetEnrollment = (
 
   const install = async (
     providerInstanceId: string,
-    payload: EnrollmentPayload,
+    payload: PreparedEnrollment,
   ): Promise<GpuInventory> => {
     const found = await target(providerInstanceId);
     if (!found) throw new Error("No enrollment connection to the GPU host");
 
     if (!tailnet.releaseName || !tailnet.claimName)
       throw new Error("GPU tailnet name management is not configured");
-    const instanceId = payload.instance_id;
+    const instanceId = payload.instanceId;
+    tailnet.signal?.throwIfAborted();
+    const credentials = await payload.forInstall();
     tailnet.signal?.throwIfAborted();
     const released = await tailnet.releaseName(instanceId);
     if (released)
@@ -66,7 +67,7 @@ export const tailnetEnrollment = (
       version: _version,
       promotion,
       ...inventory
-    } = await enroll(tailnet.run, found, payload);
+    } = await enroll(tailnet.run, found, credentials);
     if (!promotion) return inventory;
 
     // The host accepted enrollment. Finish bounded promotion and return

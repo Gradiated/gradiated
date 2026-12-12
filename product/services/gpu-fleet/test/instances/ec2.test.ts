@@ -8,7 +8,7 @@ import { fakeEc2, INSTANCE } from "../support/aws.js";
 const image =
   "873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/inference:gpu-base-inputs-" +
   "c".repeat(64);
-const payload = {
+const credentials = {
   version: 1 as const,
   instance_id: "00000000-0000-4000-8000-000000000001",
   management_token: "private_management_" + "x".repeat(24),
@@ -19,6 +19,10 @@ const payload = {
     base_id: "ubuntu24-cuda13-amd64-v3",
     url: "https://artifacts.example/host.tar.gz?X-Amz-Signature=private",
   },
+};
+const payload = {
+  instanceId: credentials.instance_id,
+  forInstall: async () => credentials,
 };
 const inventory = {
   tailscale_ip: "100.64.0.9",
@@ -123,7 +127,7 @@ describe("EC2 GPU hosts", () => {
     expect(s.run).toHaveBeenCalledWith(
       { host: "100.64.0.9", port: 22, hostKeySha256: [expect.any(String)] },
       ENROLL_COMMAND,
-      JSON.stringify(payload),
+      JSON.stringify(credentials),
       30 * 60 * 1000,
     );
     // No key, no secret write, no re-image: only the cleanup.
@@ -458,12 +462,12 @@ describe("EC2 GPU hosts", () => {
 
   it("refuses a running instance already promoted to gpu-<UUID> instead of writing a secret it will never read", async () => {
     // Promoted, but the registration job restarted before its credentials were removed.
-    const s = setup(fakeEc2({ launched: true }), [payload.instance_id]);
+    const s = setup(fakeEc2({ launched: true }), [credentials.instance_id]);
     await expect(
       s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
     ).rejects.toThrow(
       `requires gpu-bootstrap-${INSTANCE} online in the tailnet, a stopped instance, or an authorized reset: ` +
-        `gpu-${payload.instance_id} already exists`,
+        `gpu-${credentials.instance_id} already exists`,
     );
     expect(changes(s.host.calls)).toEqual([]);
     expect(s.host.secrets).toEqual([]);
@@ -524,7 +528,7 @@ describe("EC2 GPU hosts", () => {
   it("registers a fresh instance through the shared registration flow", async () => {
     const s = setup();
     const register = vi.fn(async () => ({
-      id: payload.instance_id,
+      id: credentials.instance_id,
       provider: "aws",
       providerAccountId: "111122223333",
       providerInstanceId: INSTANCE,
@@ -540,10 +544,10 @@ describe("EC2 GPU hosts", () => {
         providers: { aws: async () => s.provider },
         instances: async () => ({ register, retire: vi.fn() }),
         hostImage: image,
-        enrollmentPayload: async () => payload,
+        enrollmentPayload: async () => credentials,
         managementKey: async () => ({
-          key: payload.management_token,
-          secretId: `gradiated/prod/platform/gpu-host/${payload.instance_id}`,
+          key: credentials.management_token,
+          secretId: `gradiated/prod/platform/gpu-host/${credentials.instance_id}`,
         }),
         tailscaleAuthKey: async () => ({
           key: "tskey-auth-inference",

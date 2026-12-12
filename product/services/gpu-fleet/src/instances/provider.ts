@@ -7,6 +7,11 @@ export type ProviderInstance = InstanceRegistration;
 // What enrollment measured, with the address the host serves from after promotion.
 export type GpuInventory = Omit<EnrollmentResult, "version" | "promotion">;
 
+export type PreparedEnrollment = {
+  readonly instanceId: string;
+  readonly forInstall: () => Promise<EnrollmentPayload>;
+};
+
 export interface InstanceProvider {
   describe(providerInstanceId: string): Promise<ProviderInstance>;
   isStopped(providerInstanceId: string): Promise<boolean>;
@@ -18,7 +23,7 @@ export interface InstanceProvider {
   bootstrap(
     instance: ProviderInstance,
     image: string,
-    payload: EnrollmentPayload,
+    payload: PreparedEnrollment,
     options?: { readonly allowReset?: boolean },
   ): Promise<GpuInventory>;
 }

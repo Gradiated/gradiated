@@ -1,11 +1,11 @@
 import { setTimeout as delay } from "node:timers/promises";
-import {
-  createRunPodClient,
-  type EnrollmentPayload,
-  type RunPod,
-} from "@gradiated/gpu-hosts";
+import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
 
-import type { InstanceProvider, ProviderInstance } from "./provider.js";
+import type {
+  InstanceProvider,
+  PreparedEnrollment,
+  ProviderInstance,
+} from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
 export interface RunPodOptions {
@@ -47,7 +47,7 @@ export const createRunPodProvider = ({
     return target && { run: tailnet.run, target };
   };
 
-  const install = (current: RunPod, payload: EnrollmentPayload) =>
+  const install = (current: RunPod, payload: PreparedEnrollment) =>
     enrollment.install(current.id, payload);
 
   return {

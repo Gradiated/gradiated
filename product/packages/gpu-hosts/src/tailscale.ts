@@ -84,7 +84,7 @@ export const revokeAuthKey = async (
   request: typeof fetch,
   credentials: OAuthCredentials,
   token?: string,
-) => {
+): Promise<void> => {
   const bearer = token ?? (await accessToken(request, credentials));
   const revoked = await request(
     `${API}/tailnet/-/keys/${encodeURIComponent(id)}`,
@@ -94,6 +94,9 @@ export const revokeAuthKey = async (
       signal: AbortSignal.timeout(30_000),
     },
   );
+  // A slow re-image can outlast the OAuth token used to mint the key.
+  if (revoked.status === 401 && token)
+    return revokeAuthKey(id, request, credentials);
   if (!revoked.ok && revoked.status !== 404)
     throw new Error(`Tailscale key revocation returned ${revoked.status}`);
 };

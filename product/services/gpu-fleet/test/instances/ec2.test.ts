@@ -134,6 +134,25 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
   });
 
+  it("does not submit a reset when cancelled during the AMI lookup", async () => {
+    const stop = new AbortController();
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    const replace = vi.spyOn(ec2.client, "replaceRootVolume");
+    vi.spyOn(ec2.client, "launchTemplateImage").mockImplementation(async () => {
+      stop.abort();
+      return "ami-0fedcba9876543210";
+    });
+    const s = setup(ec2, [], stop.signal);
+    const instance = await s.provider.describe(INSTANCE);
+
+    await expect(
+      s.provider.bootstrap(instance, image, payload, { allowReset: true }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(replace).not.toHaveBeenCalled();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.host.profile).toBe(false);
+  });
+
   it("cleans up the secret and key on termination during bootstrap", async () => {
     const stop = new AbortController();
     const ec2 = fakeEc2();

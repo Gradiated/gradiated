@@ -141,6 +141,20 @@ def job(fleet, arguments, provider, aws_account_id):
             {'name': 'tailscale-tmp', 'emptyDir': {'sizeLimit': '64Mi'}},
         ],
     }
+    # Project only the registration keys, even when the fleet mounts an entire Secret.
+    for volume in pod['volumes']:
+        if 'emptyDir' in volume:
+            continue
+        source = named(fleet['volumes'], volume['name'])
+        kind, field = ('secret', 'secretName') if 'secret' in volume else ('configMap', 'name')
+        expected, actual = volume[kind], source[kind]
+        if actual[field] != expected[field]:
+            raise CliError(f"check the {volume['name']} volume in {SOURCE}")
+        if 'items' in actual:
+            paths = {item['path']: item['key'] for item in actual['items']}
+            if any(paths.get(item['path']) != item['key'] for item in expected['items']):
+                raise CliError(f"check the {volume['name']} keys in {SOURCE}")
+
     # Keep the terminal Job until a reviewed removal. TTL or Argo hooks could replay a reset.
     return {'apiVersion': 'batch/v1', 'kind': 'Job',
             'metadata': {'name': 'register-instance', 'namespace': 'gpu-inference'},
@@ -182,6 +196,7 @@ def run(ctx: Context) -> Result:
                     spec['destination']['namespace'] != 'gpu-inference' or
                     'automated' in spec.get('syncPolicy', {}) or target.parent.resolve() != target.parent):
                 raise CliError(f'expected a dedicated manual gpu-registration Application in {APPLICATION}')
+            target.parent.mkdir(parents=True, exist_ok=True)
             with target.open('x') as output:
                 output.write(rendered)
     except FileExistsError:

@@ -59,8 +59,11 @@ export const replaceWithTemplateImage = async (
   client: AwsGpuClient,
   instanceId: string,
   clientToken: string,
+  signal?: AbortSignal,
 ) => {
   const imageId = await client.launchTemplateImage();
+  signal?.throwIfAborted();
+
   const task = await client.replaceRootVolume(instanceId, clientToken, imageId);
   return { imageId, task };
 };

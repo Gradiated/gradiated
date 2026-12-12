@@ -188,7 +188,10 @@ The REST contracts are documented in SF Compute's
 
 Preview a single registration using the pinned images and settings in the
 infrastructure checkout's `gpu-inference/gpu-fleet.yaml`. This local command
-needs PyYAML. It never contacts a provider or submits a Kubernetes Job.
+needs PyYAML. Point `--infra-root` at the directory containing `environments/`.
+It never contacts a provider or submits a Kubernetes Job. The Job uses the fleet's
+ephemeral Tailscale login and projects only the required keys from the reviewed
+fleet volumes. A change to those sources requires checking the Job before use.
 
 ```sh
 gradctl gpu register-instance --infra-root ../infrastructure --provider aws --instance-id i-0123456789abcdef0
@@ -219,6 +222,9 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    host as potentially changed. If key revocation fails after enrollment,
    the Job exits unsuccessfully and still prints the inventory. Keep it,
    verify revocation and host identity, and avoid replaying the reset.
+   Cancellation during the AMI lookup or bootstrap profile check stops the pending
+   action. It cannot undo a request already submitted to AWS. Check the root
+   volume task and any attached bootstrap profile before retrying.
    Termination requests allow three minutes for cleanup. A forced stop or
    stalled provider request can interrupt cleanup. Verify bootstrap access
    and key revocation separately after any interruption.

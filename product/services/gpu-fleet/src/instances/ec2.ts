@@ -255,6 +255,7 @@ export const createAwsProvider = ({
       client,
       instanceId,
       randomUUID(),
+      signal,
     );
     audit?.({
       event: "aws_root_volume_replacement_started",
@@ -283,7 +284,7 @@ export const createAwsProvider = ({
       10 * MINUTE,
     );
     signal?.throwIfAborted();
-    if (await client.associateBootstrapProfile(instanceId))
+    if (await client.associateBootstrapProfile(instanceId, signal))
       audit?.({
         event: "aws_bootstrap_profile_associated",
         provider_instance_id: instanceId,

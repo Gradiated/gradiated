@@ -402,7 +402,10 @@ export const createAwsGpuClient = ({
     // Refuses an instance with any other profile: an instance has at most
     // one, and without the bootstrap profile a re-imaged launcher could never
     // read its secret. Callers run this before any destructive step.
-    associateBootstrapProfile: async (instanceId: string) => {
+    associateBootstrapProfile: async (
+      instanceId: string,
+      signal?: AbortSignal,
+    ) => {
       const current = await associations(instanceId);
       const other = current.find(
         (association) =>
@@ -418,6 +421,7 @@ export const createAwsGpuClient = ({
         );
       if (current.length) return false;
 
+      signal?.throwIfAborted();
       await compute.send(
         new AssociateIamInstanceProfileCommand({
           InstanceId: id(instanceId),

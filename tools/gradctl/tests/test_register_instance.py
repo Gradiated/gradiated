@@ -52,7 +52,6 @@ class RegistrationTests(RegistrationFixture):
         self.application = self.root / registration.APPLICATION
         self.source.parent.mkdir(parents=True)
         self.application.parent.mkdir(parents=True)
-        self.target.parent.mkdir(parents=True)
         self.settings = {key: 'fixture' for key in registration.FLEET_ENV}
         self.settings.update(DATABASE_URL_FILE='/var/run/gpu-fleet/database-url',
                              PINS_FILE='/etc/gpu-fleet/pins.json', TAILSCALE_SOCKS5_PORT='1055',
@@ -61,7 +60,10 @@ class RegistrationTests(RegistrationFixture):
                              FLEET_ACCOUNTS='aws/000000000000,runpod/test')
         self.image = 'test/product@sha256:' + 'a' * 64
         self.tailscale = 'test/tailscale@sha256:' + 'b' * 64
-        pod = {'containers': [{'name': 'gpu-fleet', 'image': self.image,
+        pod = {'volumes': [{'name': 'credentials', 'secret': {'secretName': 'gpu-fleet'}},
+                           {'name': 'tailscale-auth', 'secret': {'secretName': 'gpu-fleet-tailscale'}},
+                           {'name': 'pins', 'configMap': {'name': 'gpu-fleet-pins'}}],
+               'containers': [{'name': 'gpu-fleet', 'image': self.image,
                                'env': [{'name': k, 'value': v} for k, v in
                                        dict(self.settings, HOST_KEYS_DIRECTORY='/keys', MODE='act').items()]}],
                'initContainers': [{'name': 'tailscale', 'image': self.tailscale,
@@ -134,6 +136,30 @@ class RegistrationTests(RegistrationFixture):
         self.assertEqual(pod['terminationGracePeriodSeconds'], 180)
         with self.assertRaises(CliError):
             self.render(provider='aws', instance='i-1234abcd')
+
+    def test_registration_rejects_mismatched_fleet_sources(self):
+        _, deployment = yaml.safe_load_all(self.source.read_text())
+        volumes = deployment['spec']['template']['spec']['volumes']
+        for index, kind, replacement in [
+            (0, 'secret', {'secretName': 'other'}),
+            (1, 'secret', {'secretName': 'gpu-fleet-tailscale',
+                           'items': [{'path': 'auth-key', 'key': 'different'}]}),
+            (2, 'configMap', {'name': 'other-pins'}),
+        ]:
+            original = volumes[index][kind]
+            volumes[index][kind] = replacement
+            self.source.write_text(yaml.safe_dump(deployment))
+            with self.assertRaises(CliError):
+                self.render()
+            volumes[index][kind] = original
+
+    def test_registration_directory_cannot_redirect_writes(self):
+        self.application.write_text(yaml.safe_dump(self.app))
+        self.target.parent.parent.mkdir(parents=True)
+        self.target.parent.symlink_to(self.root, target_is_directory=True)
+        with self.assertRaises(CliError):
+            self.render('--write')
+        self.assertFalse((self.root / self.target.name).exists())
 
     def test_requires_manual_application_and_exclusive_write(self):
         with self.assertRaises(CliError):

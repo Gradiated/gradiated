@@ -1,5 +1,9 @@
 import { createHash, randomBytes } from "node:crypto";
-import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
+import {
+  createRunPodClient,
+  EnrollmentRefusedError,
+  type RunPod,
+} from "@gradiated/gpu-hosts";
 
 import {
   ResetRefusedError,
@@ -234,7 +238,8 @@ export const createRunPodProvider = ({
           if (!signal?.aborted && ready?.desiredStatus === "RUNNING") {
             try {
               return await enrollment.install(replacement, payload, previous);
-            } catch {
+            } catch (error) {
+              if (error instanceof EnrollmentRefusedError) throw error;
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }
           }

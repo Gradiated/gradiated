@@ -1,6 +1,9 @@
 import type { InstanceService } from "@gradiated/control";
 
-import type { EnrollmentPayload } from "@gradiated/gpu-hosts";
+import {
+  EnrollmentRefusedError,
+  type EnrollmentPayload,
+} from "@gradiated/gpu-hosts";
 import {
   ResetRefusedError,
   type InstanceProvider,
@@ -190,11 +193,13 @@ export const registerInstance = async (
   const pendingRevocations = new Map<{ revoke: () => Promise<void> }, number>();
   let installed = false;
   let current = await prepare();
+  let protectionBeforeSend = 0;
   try {
     const onSend = () => {
       control?.signal?.throwIfAborted();
       if (tooOld(current.issued))
         throw new Error("Enrollment credentials too old");
+      protectionBeforeSend = current.protectUntil;
       current.protectUntil = performance.now() + 33 * 60_000;
     };
     const forInstall = async () => {
@@ -243,6 +248,12 @@ export const registerInstance = async (
         },
       },
     };
+  } catch (error) {
+    // A confirmed refusal rules out promotion only for this attempt. Earlier
+    // sends of the same key may still be installing after an SSH disconnect.
+    if (error instanceof EnrollmentRefusedError)
+      current.protectUntil = protectionBeforeSend;
+    throw error;
   } finally {
     // Losing SSH after stdin can leave the host installing even on cancellation.
     // Wait concurrently from each last send, never from the time of failure.

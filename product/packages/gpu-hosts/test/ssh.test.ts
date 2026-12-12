@@ -4,7 +4,8 @@ import { PassThrough, type Duplex } from "node:stream";
 import { Server, utils } from "ssh2";
 import { describe, expect, it, vi } from "vitest";
 
-import { sshRunner } from "../src/ssh.js";
+import { ENROLL_COMMAND } from "../src/enrollment.js";
+import { EnrollmentRefusedError, sshRunner } from "../src/ssh.js";
 
 const key = () =>
   generateKeyPairSync("rsa", { modulusLength: 2048 })
@@ -33,6 +34,7 @@ const withServer = async (
   stderr = "sensitive-remote-error-private-key",
   onInput?: () => void,
   onExec?: () => void,
+  failureOutput = "sensitive-output",
 ) => {
   const calls: { command: string; input: string }[] = [];
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
@@ -51,7 +53,7 @@ const withServer = async (
             calls.push({ command: info.command, input });
             onInput?.();
             if (code) stream.stderr.write(stderr);
-            stream.write(code ? "sensitive-output" : "{}\n");
+            stream.write(code ? failureOutput : "{}\n");
             stream.exit(code);
             stream.end();
           });
@@ -194,6 +196,46 @@ describe("pinned Tailscale SSH", () => {
       ).rejects.toThrow("exited with status 70");
     }, 70);
   });
+
+  const drain =
+    "Enrollment failed: GPU workloads must drain before enrollment\n";
+  it.each([
+    [ENROLL_COMMAND, 1, drain, "", true],
+    [
+      ENROLL_COMMAND,
+      1,
+      "Enrollment failed: This host is enrolled with a different identity; rotate credentials separately\n",
+      "",
+      true,
+    ],
+    [ENROLL_COMMAND, 1, drain, "unexpected", false],
+    [ENROLL_COMMAND, 1, "unexpected\n" + drain, "", false],
+    [ENROLL_COMMAND, 1, "Enrollment failed: OSError\n", "", false],
+    [ENROLL_COMMAND, 2, drain, "", false],
+    ["other-command", 1, drain, "", false],
+  ] as const)(
+    "classifies only a complete pre-promotion refusal (case %#)",
+    async (command, code, stderr, output, refused) => {
+      await withServer(
+        async (port) => {
+          const result = sshRunner(direct)(
+            { host: "127.0.0.1", port, hostKeySha256: fingerprint },
+            command,
+            "synthetic",
+          );
+          if (refused)
+            await expect(result).rejects.toBeInstanceOf(EnrollmentRefusedError);
+          else await expect(result).rejects.toThrow("exited with status");
+          await expect(result).rejects.not.toThrow("Enrollment failed:");
+        },
+        code,
+        stderr,
+        undefined,
+        undefined,
+        output,
+      );
+    },
+  );
 
   it("names the Python exception class without its message", async () => {
     await withServer(

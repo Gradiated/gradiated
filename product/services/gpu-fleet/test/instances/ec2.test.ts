@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from "vitest";
-import { ENROLL_COMMAND, type RunSsh } from "@gradiated/gpu-hosts";
+import {
+  ENROLL_COMMAND,
+  EnrollmentRefusedError,
+  type RunSsh,
+} from "@gradiated/gpu-hosts";
 
 import { createAwsProvider } from "../../src/instances/ec2.js";
 import { ResetRefusedError } from "../../src/instances/provider.js";
@@ -468,6 +472,18 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
     expect(s.bootstrapKey).not.toHaveBeenCalled();
     expect(s.run).not.toHaveBeenCalled();
+  });
+
+  it("stops the join loop and cleans up on an explicit host refusal", async () => {
+    const ec2 = fakeEc2();
+    vi.spyOn(ec2, "status").mockResolvedValueOnce({ Peer: {} });
+    const s = setup(ec2);
+    s.run.mockRejectedValueOnce(new EnrollmentRefusedError());
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).rejects.toBeInstanceOf(EnrollmentRefusedError);
+    expect(s.run).toHaveBeenCalledOnce();
+    expect(s.revoke).toHaveBeenCalledOnce();
   });
 
   it("keeps polling for SSH host keys after the bootstrap device appears", async () => {

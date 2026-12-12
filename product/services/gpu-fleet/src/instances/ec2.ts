@@ -3,6 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import {
   bootstrapPeer,
+  EnrollmentRefusedError,
   discoverManagedInstance,
   prepareReplacement,
   removeBootstrapAccess,
@@ -187,7 +188,8 @@ export const createAwsProvider = ({
         signal?.throwIfAborted();
         try {
           return await enrollment.install(instanceId, payload, previous);
-        } catch {
+        } catch (error) {
+          if (error instanceof EnrollmentRefusedError) throw error;
           signal?.throwIfAborted();
         }
       }

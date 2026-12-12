@@ -1,4 +1,5 @@
 import type { InstanceService } from "@gradiated/control";
+import { EnrollmentRefusedError } from "@gradiated/gpu-hosts";
 import { describe, expect, it, vi } from "vitest";
 import {
   registerInstance,
@@ -261,6 +262,40 @@ describe("Kubernetes GPU enrollment", () => {
     expect(unused).toHaveBeenCalledTimes(2);
     expect(s.revoke).toHaveBeenCalledOnce();
   });
+
+  it.each([false, true])(
+    "releases a refused send without shortening an earlier ambiguous hold (prior send: %s)",
+    async (prior) => {
+      const s = setup();
+      vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+        async (_, __, prepared) => {
+          if (prior) {
+            await prepared.forInstall();
+            prepared.onSend();
+            await new Promise((resolve) => setTimeout(resolve, 60_000));
+          }
+          await prepared.forInstall();
+          prepared.onSend();
+          throw new EnrollmentRefusedError();
+        },
+      );
+      vi.useFakeTimers();
+      try {
+        const result = expect(
+          registerInstance(s.dependencies, request),
+        ).rejects.toBeInstanceOf(EnrollmentRefusedError);
+        if (prior) {
+          await vi.advanceTimersByTimeAsync(33 * 60_000 - 1);
+          expect(s.revoke).not.toHaveBeenCalled();
+        }
+        await vi.advanceTimersByTimeAsync(prior ? 1 : 0);
+        expect(s.revoke).toHaveBeenCalledOnce();
+        await result;
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
 
   it("keeps a submitted key valid through promotion after SSH loss and cancellation", async () => {
     const s = setup();

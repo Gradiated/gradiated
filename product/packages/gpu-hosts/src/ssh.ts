@@ -1,6 +1,17 @@
 import type { Duplex } from "node:stream";
 import { Client } from "ssh2";
 
+import { ENROLL_COMMAND } from "./enrollment.js";
+
+export class EnrollmentRefusedError extends Error {}
+
+// These two check_identity refusals precede all changes to the host.
+// Keep unknown responses ambiguous, including errors from older host images.
+const identityRefusals = new Set([
+  "Enrollment failed: GPU workloads must drain before enrollment\n",
+  "Enrollment failed: This host is enrolled with a different identity; rotate credentials separately\n",
+]);
+
 export type SshTarget = {
   readonly host: string;
   readonly port: number;
@@ -99,6 +110,19 @@ export const sshRunner =
             finish(new Error("In-place enrollment SSH stream failed")),
           );
           stream.on("close", (code: number | null) => {
+            if (
+              command === ENROLL_COMMAND &&
+              code === 1 &&
+              output === "" &&
+              identityRefusals.has(errors)
+            ) {
+              finish(
+                new EnrollmentRefusedError(
+                  "Host refused enrollment before promotion",
+                ),
+              );
+              return;
+            }
             finish(
               code === 0
                 ? undefined

@@ -281,6 +281,9 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    submitted command can finish within its 30-minute timeout. If SSH drops
    after submission and enrollment fails, the Job protects each submitted
    key for up to 33 minutes from its last send, including promotion time.
+   An explicit refusal for active workloads or a different host identity
+   ends retries immediately. Only earlier sends with an unknown outcome
+   still need their protection window.
    The waits run concurrently. The Pod has a 60-minute termination grace
    period for the remaining join or install, promotion and cleanup.
    If it reports

@@ -14,6 +14,7 @@ import {
   Download,
   FlaskConical,
   MessageSquare,
+  RefreshCw,
   Upload,
 } from "@/components/pixel-icons";
 import { useState } from "react";
@@ -128,20 +129,33 @@ export const TaskPage = () => {
   )
     return <TaskLoadingState name={taskId} />;
 
-  // A linked version that no workspace holds, for a model not here either.
+  // A linked version no workspace was found to hold, for a model not here
+  // either. The search can fail as well as come up empty, so it can be run
+  // again.
   if (taskMissing && versionId) {
     return (
       <ConsolePage page="tasks" title="Version not found">
         <p className="text-sm text-muted-foreground">
-          No workspace you can open has this version of {taskId}. It may have
-          been removed.
+          This version of {taskId} wasn’t found in any workspace you can open.
+          It may have been removed, or the search may have failed.
         </p>
-        <Link
-          to="/tasks"
-          className="mt-3 inline-block text-sm text-muted-foreground underline"
-        >
-          Back to models
-        </Link>
+        <div className="mt-4 flex flex-wrap items-center gap-3">
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={query.isFetching}
+            onClick={() => {
+              retry();
+              void query.refetch();
+            }}
+          >
+            <RefreshCw className={query.isFetching ? "animate-spin" : ""} />
+            Try again
+          </Button>
+          <Link to="/tasks" className="text-sm text-muted-foreground underline">
+            Back to models
+          </Link>
+        </div>
       </ConsolePage>
     );
   }

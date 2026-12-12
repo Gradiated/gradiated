@@ -89,6 +89,14 @@ const TabsList = React.forwardRef<
   // Tabs nested deeper than the list's children are not seen above; for
   // them the stop is set on the rendered tabs after each render instead.
   const list = React.useRef<HTMLDivElement | null>(null);
+  const setRef = React.useCallback(
+    (node: HTMLDivElement | null) => {
+      list.current = node;
+      if (typeof ref === "function") ref(node);
+      else if (ref) ref.current = node;
+    },
+    [ref],
+  );
   React.useLayoutEffect(() => {
     if (values.length || !list.current) return;
     const tabs = Array.from(
@@ -104,11 +112,7 @@ const TabsList = React.forwardRef<
 
   return (
     <div
-      ref={(node) => {
-        list.current = node;
-        if (typeof ref === "function") ref(node);
-        else if (ref) ref.current = node;
-      }}
+      ref={setRef}
       role="tablist"
       aria-orientation="horizontal"
       className={cn("flex h-10 items-center gap-1 border-b", className)}

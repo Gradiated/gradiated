@@ -73,7 +73,11 @@ describe("Kubernetes GPU enrollment", () => {
     expect(s.provider.bootstrap).toHaveBeenCalledWith(
       instance,
       "registry/gpu-base:pinned",
-      { instanceId: id, forInstall: expect.any(Function) },
+      {
+        instanceId: id,
+        forInstall: expect.any(Function),
+        onSend: expect.any(Function),
+      },
       { allowReset: false },
     );
     expect(ready.kubernetes?.inventoryEntry).toMatchObject({
@@ -110,11 +114,18 @@ describe("Kubernetes GPU enrollment", () => {
       vi.mocked(s.provider.bootstrap).mockImplementationOnce(
         async (_, __, prepared) => {
           expect(issue).toHaveBeenCalledOnce();
+          if (minutes) {
+            // SSH setup failed while the initial key was still fresh.
+            clock.mockReturnValue(24 * 60_000);
+            expect((await prepared.forInstall()).auth_key).toBe("first");
+          }
           clock.mockReturnValue(minutes * 60_000);
           const sent = await prepared.forInstall();
           expect(sent.auth_key).toBe(expected);
           expect(sent.host_bundle.url).toBe("https://example.test/" + expected);
           expect(first).toHaveBeenCalledTimes(minutes ? 1 : 0);
+          prepared.onSend();
+          clock.mockReturnValue((minutes + 29) * 60_000);
           expect(await prepared.forInstall()).toBe(sent);
           return {
             tailscale_ip: "100.64.0.1",
@@ -149,6 +160,46 @@ describe("Kubernetes GPU enrollment", () => {
       expect(issue).toHaveBeenCalledTimes(minutes ? 2 : 1);
     },
   );
+
+  it("keeps a usable pair if renewal fails and refuses it after the safe window", async () => {
+    const s = setup();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    const unused = vi.fn(async () => {});
+    const issue = vi
+      .fn()
+      .mockResolvedValueOnce({ key: "first", revoke: s.revoke })
+      .mockResolvedValue({ key: "other", revoke: unused });
+    vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+      async (_, __, prepared) => {
+        clock.mockReturnValue(26 * 60_000);
+        expect(await prepared.forInstall()).toBe(payload);
+        expect(unused).toHaveBeenCalledOnce();
+        expect(s.revoke).not.toHaveBeenCalled();
+        clock.mockReturnValue(31 * 60_000);
+        await prepared.forInstall();
+        throw new Error("unexpected SSH handoff");
+      },
+    );
+    try {
+      await expect(
+        registerInstance(
+          {
+            ...s.dependencies,
+            tailscaleAuthKey: issue,
+            enrollmentPayload: async (_, __, ___, key) => {
+              if (key !== "first") throw new Error("signing failed");
+              return payload;
+            },
+          },
+          request,
+        ),
+      ).rejects.toThrow("signing failed");
+    } finally {
+      clock.mockRestore();
+    }
+    expect(unused).toHaveBeenCalledTimes(2);
+    expect(s.revoke).toHaveBeenCalledOnce();
+  });
 
   it("cleans up both keys if termination interrupts renewal", async () => {
     const s = setup();
@@ -282,7 +333,11 @@ describe("Kubernetes GPU enrollment", () => {
       expect(host.provider.bootstrap).toHaveBeenCalledWith(
         host.described,
         image,
-        { instanceId: id, forInstall: expect.any(Function) },
+        {
+          instanceId: id,
+          forInstall: expect.any(Function),
+          onSend: expect.any(Function),
+        },
         { allowReset: false },
       );
     }

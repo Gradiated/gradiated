@@ -51,8 +51,6 @@ export const tailnetEnrollment = (
       throw new Error("GPU tailnet name management is not configured");
     const instanceId = payload.instanceId;
     tailnet.signal?.throwIfAborted();
-    const credentials = await payload.forInstall();
-    tailnet.signal?.throwIfAborted();
     const released = await tailnet.releaseName(instanceId);
     if (released)
       audit?.({
@@ -62,12 +60,14 @@ export const tailnetEnrollment = (
       });
 
     tailnet.signal?.throwIfAborted();
+    const credentials = await payload.forInstall();
+    tailnet.signal?.throwIfAborted();
     const started = new Date();
     const {
       version: _version,
       promotion,
       ...inventory
-    } = await enroll(tailnet.run, found, credentials);
+    } = await enroll(tailnet.run, found, credentials, payload.onSend);
     if (!promotion) return inventory;
 
     // The host accepted enrollment. Finish bounded promotion and return

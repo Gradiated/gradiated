@@ -9,6 +9,7 @@ export type GpuInventory = Omit<EnrollmentResult, "version" | "promotion">;
 
 export type PreparedEnrollment = {
   readonly instanceId: string;
+  readonly onSend: () => void;
   readonly forInstall: () => Promise<EnrollmentPayload>;
 };
 

@@ -144,14 +144,9 @@ export const registerInstance = async (
   enter("enrollment_credentials");
   const management = await dependencies.managementKey(id);
   control?.signal?.throwIfAborted();
-  let enrollment:
-    | Awaited<ReturnType<RegistrationDependencies["tailscaleAuthKey"]>>
-    | undefined;
-  const revoke = async () => {
-    const current = enrollment;
-    enrollment = undefined;
+  const revoke = async (key: { revoke: () => Promise<void> }) => {
     try {
-      await current?.revoke();
+      await key.revoke();
     } catch {
       if (control) control.revocationFailed();
       else process.emitWarning("tailscale_auth_key_revocation_failed");
@@ -159,39 +154,54 @@ export const registerInstance = async (
   };
   const prepare = async () => {
     control?.signal?.throwIfAborted();
-    enrollment = await dependencies.tailscaleAuthKey(id);
-    control?.signal?.throwIfAborted();
-    return dependencies.enrollmentPayload(
-      instance,
-      id,
-      management.key,
-      enrollment.key,
-    );
+    const issued = Date.now();
+    const key = await dependencies.tailscaleAuthKey(id);
+    try {
+      control?.signal?.throwIfAborted();
+      const payload = await dependencies.enrollmentPayload(
+        instance,
+        id,
+        management.key,
+        key.key,
+      );
+      control?.signal?.throwIfAborted();
+      return { issued, key, payload };
+    } catch (error) {
+      await revoke(key);
+      throw error;
+    }
   };
 
+  // Validate credentials before any reset. Renew the one-hour pair with a
+  // five-minute margin before it can no longer cover a 30-minute install.
+  let current = await prepare();
   try {
-    // Check credentials before any reset. A slow re-image can outlast the
-    // one-hour key and URL. Leave room for a full 30-minute SSH command.
-    const refreshAt = Date.now() + 25 * 60_000;
-    const initial = await prepare();
-    let submitted: EnrollmentPayload | undefined;
+    let submitted = false;
+    const onSend = () => {
+      submitted = true;
+    };
     const forInstall = async () => {
-      // Retry with the same single-use key after an uncertain SSH response.
-      if (submitted) return submitted;
-      if (Date.now() >= refreshAt) {
-        await revoke();
-        submitted = await prepare();
-      } else {
-        submitted = initial;
+      control?.signal?.throwIfAborted();
+      if (submitted || Date.now() - current.issued < 25 * 60_000)
+        return current.payload;
+
+      const previous = current;
+      try {
+        current = await prepare();
+      } catch (error) {
+        control?.signal?.throwIfAborted();
+        if (Date.now() - previous.issued >= 30 * 60_000) throw error;
+        return previous.payload;
       }
-      return submitted;
+      await revoke(previous.key);
+      return current.payload;
     };
 
     enter("host_bootstrap");
     const inventory = await provider.bootstrap(
       instance,
       image,
-      { instanceId: id, forInstall },
+      { instanceId: id, forInstall, onSend },
       options,
     );
     return {
@@ -215,6 +225,6 @@ export const registerInstance = async (
       },
     };
   } finally {
-    await revoke();
+    await revoke(current.key);
   }
 };

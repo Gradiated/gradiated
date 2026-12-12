@@ -37,6 +37,18 @@ import {
 } from "./registration.js";
 import { createRunPodProvider } from "./runpod.js";
 
+// pg-pool removes broken idle clients and emits their errors on the pool.
+// The checked-out advisory lock has its own disconnect handler below.
+export const createRegistrationDatabase = (url: string) => {
+  const client = createControlDatabase(url, 2);
+  client.pool.on("error", () => {
+    process.stderr.write(
+      '{"event":"instance_registration_idle_connection_lost"}\n',
+    );
+  });
+  return client;
+};
+
 // Keep the lock on a dedicated session while the instance service uses the
 // second connection. Closing the session drops the lock even on failure.
 export const withRegistrationLock = async <T>(
@@ -134,7 +146,7 @@ export const productionRegistration = async (
     .parse((await readFile(config.DATABASE_URL_FILE, "utf8")).trim());
   signal.throwIfAborted();
   control.progress?.("database_lock");
-  const { database, pool } = createControlDatabase(url, 2);
+  const { database, pool } = createRegistrationDatabase(url);
   try {
     return await withRegistrationLock(
       pool,

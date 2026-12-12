@@ -2,7 +2,7 @@ import { createHash, generateKeyPairSync } from "node:crypto";
 import { connect, type AddressInfo } from "node:net";
 import { PassThrough, type Duplex } from "node:stream";
 import { Server, utils } from "ssh2";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { sshRunner } from "../src/ssh.js";
 
@@ -103,12 +103,16 @@ describe("pinned Tailscale SSH", () => {
 
   it("verifies the host and sends bootstrap material on stdin", async () => {
     await withServer(async (port, calls) => {
+      const onSend = vi.fn();
       const result = await sshRunner(direct)(
         { host: "127.0.0.1", port, hostKeySha256: fingerprint },
         "fixed-enrollment-command",
         "private-bootstrap-material",
+        undefined,
+        onSend,
       );
 
+      expect(onSend).toHaveBeenCalledOnce();
       expect(result).toBe("{}\n");
       expect(calls).toEqual([
         {
@@ -121,13 +125,17 @@ describe("pinned Tailscale SSH", () => {
 
   it("rejects a different host key before sending any command or secret", async () => {
     await withServer(async (port, calls) => {
+      const onSend = vi.fn();
       await expect(
         sshRunner(direct)(
           { host: "127.0.0.1", port, hostKeySha256: "0".repeat(64) },
           "command",
           "secret",
+          undefined,
+          onSend,
         ),
       ).rejects.toThrow("pinned host keys");
+      expect(onSend).not.toHaveBeenCalled();
       expect(calls).toEqual([]);
     });
   });

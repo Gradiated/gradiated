@@ -2,7 +2,10 @@ import { EventEmitter } from "node:events";
 import { describe, expect, it, vi } from "vitest";
 import type { ControlDatabaseClient } from "@gradiated/control";
 import { parseRegistration } from "../../src/instances/command.js";
-import { withRegistrationLock } from "../../src/instances/production.js";
+import {
+  createRegistrationDatabase,
+  withRegistrationLock,
+} from "../../src/instances/production.js";
 
 const args = ["--provider", "runpod", "--instance-id", "pod1"];
 const reset = ["--reset-running-pod", "--confirm-instance-id", "pod1"];
@@ -42,6 +45,23 @@ describe("register-instance", () => {
       [...args, "extra"],
     ])
       expect(() => parseRegistration(input)).toThrow();
+  });
+
+  it("handles idle pool errors without losing a healthy lock or logging database details", async () => {
+    const { pool } = createRegistrationDatabase(
+      "postgresql://localhost/unused",
+    );
+    const log = vi.spyOn(process.stderr, "write").mockReturnValue(true);
+    try {
+      // No pool connection is opened.
+      pool.emit("error", new Error("private connection details"), {});
+      expect(log).toHaveBeenCalledWith(
+        '{"event":"instance_registration_idle_connection_lost"}\n',
+      );
+    } finally {
+      log.mockRestore();
+      await pool.end();
+    }
   });
 
   it("interrupts registration and runs cleanup when its lock session disconnects", async () => {

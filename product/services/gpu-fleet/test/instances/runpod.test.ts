@@ -25,6 +25,7 @@ const credentials = {
 const payload = {
   instanceId: credentials.instance_id,
   forInstall: async () => credentials,
+  onSend: vi.fn(),
 };
 // What gradiated-host enroll prints for the inventory above.
 const enrolled = (promotion: boolean, address = "100.64.0.1") =>

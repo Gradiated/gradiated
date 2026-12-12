@@ -12,6 +12,7 @@ export type RunSsh = (
   command: string,
   input?: string,
   timeoutMs?: number,
+  onSend?: () => void,
 ) => Promise<string>;
 
 export type ConnectSocket = (host: string, port: number) => Promise<Duplex>;
@@ -29,7 +30,7 @@ const exceptionClass = (stderr: string) => {
 
 export const sshRunner =
   (connect: ConnectSocket, signal?: AbortSignal): RunSsh =>
-  (target, command, input, timeoutMs = 60_000) =>
+  (target, command, input, timeoutMs = 60_000, onSend) =>
     new Promise((resolve, reject) => {
       signal?.throwIfAborted();
       const client = new Client();
@@ -109,6 +110,8 @@ export const sshRunner =
               output,
             );
           });
+          // From this point a transport error cannot rule out delivery.
+          onSend?.();
           stream.end(input ?? "");
         });
       });

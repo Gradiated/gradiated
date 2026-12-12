@@ -23,6 +23,7 @@ const credentials = {
 const payload = {
   instanceId: credentials.instance_id,
   forInstall: async () => credentials,
+  onSend: vi.fn(),
 };
 const inventory = {
   tailscale_ip: "100.64.0.9",
@@ -129,6 +130,7 @@ describe("EC2 GPU hosts", () => {
       ENROLL_COMMAND,
       JSON.stringify(credentials),
       30 * 60 * 1000,
+      payload.onSend,
     );
     // No key, no secret write, no re-image: only the cleanup.
     expect(s.bootstrapKey).not.toHaveBeenCalled();

@@ -721,7 +721,7 @@ test("model page shows the selected version's actions and files", async ({
   page,
 }) => {
   await setup(page);
-  const calls = await versionFiles(page, {
+  await versionFiles(page, {
     "report.md": sampleReport,
     ...sampleReportData,
   });
@@ -738,7 +738,21 @@ test("model page shows the selected version's actions and files", async ({
   await expect(
     page.getByRole("link", { name: "Try in playground" }),
   ).toHaveAttribute("href", /model=test-org%2Fsupport-triage/);
-  await expect(page.getByRole("button", { name: "Add files" })).toHaveCount(0);
+  // A version's files are for staff only.
+  await expect(page.getByRole("heading", { name: "Files" })).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Download metrics.csv" }),
+  ).toHaveCount(0);
+});
+
+test("staff download a version's files", async ({ page }) => {
+  await setup(page);
+  const calls = await versionFiles(
+    page,
+    { "metrics.csv": "step,loss\n1,0.5" },
+    { staff: true },
+  );
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
 
   await page.getByRole("button", { name: "Download metrics.csv" }).click();
   await expect.poll(() => calls.downloads).toContain("metrics.csv");

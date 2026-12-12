@@ -38,8 +38,9 @@ export const useCanManageVersionFiles = (task: string) => {
   );
 };
 
-/* A version's files, for the side column: each downloads, and those who can
-   manage them add and remove files here. */
+/* A version's files, for the side column. Only staff (or someone acting as a
+   member) see them: they attach a version's report, its data and its
+   benchmark here, and download or remove them. */
 export const VersionFiles = ({
   task,
   version,
@@ -56,7 +57,7 @@ export const VersionFiles = ({
   const files = useQuery({
     queryKey: filesKey,
     queryFn: ({ signal }) => listVersionFiles(path, signal),
-    enabled: Boolean(workspaceId),
+    enabled: Boolean(workspaceId && canManageFiles),
   });
 
   const download = useMutation({
@@ -111,7 +112,7 @@ export const VersionFiles = ({
     onSettled: () => client.invalidateQueries({ queryKey: filesKey }),
   });
 
-  if (!files.data?.data.length && !canManageFiles) return null;
+  if (!canManageFiles) return null;
 
   return (
     <RailSection

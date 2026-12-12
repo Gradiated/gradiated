@@ -227,6 +227,9 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    Cancellation during the AMI lookup or bootstrap profile check stops the pending
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
+   A submitted RunPod reset or start gets up to 30 seconds to respond.
+   If interrupted while the host boots, the Job can wait for the bootstrap
+   peer until the original 30-minute join deadline before revoking its key.
    Termination cancels SSH setup and blocks new enrollment attempts. A
    submitted command can finish within its 30-minute timeout. The Job allows
    up to 45 minutes for that command, promotion and cleanup. If it reports

@@ -184,9 +184,13 @@ export const createAwsGpuClient = ({
   const id = (instanceId: string) => ec2InstanceId.parse(instanceId);
   const storage = new Map<string, boolean>();
 
-  const instance = async (instanceId: string): Promise<Ec2Instance> => {
+  const instance = async (
+    instanceId: string,
+    signal?: AbortSignal,
+  ): Promise<Ec2Instance> => {
     const result = await compute.send(
       new DescribeInstancesCommand({ InstanceIds: [id(instanceId)] }),
+      signal ? { abortSignal: signal } : {},
     );
     const reservation = result.Reservations?.find((item) =>
       item.Instances?.some((found) => found.InstanceId === instanceId),
@@ -462,15 +466,24 @@ export const createAwsGpuClient = ({
         isBootstrapProfile(association.IamInstanceProfile?.Arn) &&
         (!expectedId || association.AssociationId === expectedId);
 
-      // After an attach, an empty describe can be stale. Wait for this
-      // attempt's association and never detach a replacement.
+      // An empty describe can be stale after attach. Confirm absence in
+      // both EC2 views and never detach a replacement association.
+      let emptyReads = 0;
       while (
         expectedId &&
         !current.some(
           (item) => isBootstrap(item) && item.State !== "associating",
         )
-      )
+      ) {
+        emptyReads = current.length ? 0 : emptyReads + 1;
+        if (emptyReads >= 6) {
+          const host = await instance(instanceId, stop);
+          if (!host.instanceProfileArn) return { removed: 0, kept: [] };
+          emptyReads = 0;
+        }
+
         current = await refresh();
+      }
 
       const bootstrap = current.filter(isBootstrap);
 

@@ -106,6 +106,62 @@ describe("RunPod Kubernetes enrollment", () => {
     expect(base.calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
+  it.each(["PATCH", "start"])(
+    "lets a submitted %s finish and waits for bootstrap before revocation on cancellation",
+    async (step) => {
+      vi.useFakeTimers();
+      try {
+        const stop = new AbortController();
+        const base = fakeRunPod(step === "PATCH" ? running : rtxPod);
+        const revoke = vi.fn(async () => {});
+        const run = vi.fn<RunSsh>();
+        const status = vi
+          .fn()
+          .mockResolvedValueOnce({ Peer: {} })
+          .mockResolvedValue(bootstrapStatus());
+        if (step === "PATCH") {
+          const old = bootstrapStatus();
+          old.Peer.node.TailscaleIPs = ["100.64.0.8"];
+          status
+            .mockReset()
+            .mockResolvedValueOnce(old)
+            .mockResolvedValueOnce(old)
+            .mockResolvedValue(bootstrapStatus());
+        }
+        const provider = createRunPodProvider({
+          apiKey: "test",
+          fetch: async (input, init) => {
+            if (
+              step === "PATCH"
+                ? init?.method === "PATCH"
+                : String(input).endsWith("/action")
+            ) {
+              stop.abort();
+              expect(init?.signal?.aborted).toBe(false);
+            }
+            return base.fetch(input, init);
+          },
+          signal: stop.signal,
+          bootstrapKey: async () => ({ key: "test", revoke }),
+          tailnet: { signal: stop.signal, run, status },
+        });
+        const instance = await provider.describe("pod1");
+        const result = expect(
+          provider.bootstrap(instance, image, payload, { allowReset: true }),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(status).toHaveBeenCalledTimes(step === "PATCH" ? 2 : 1);
+        expect(revoke).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(5000);
+        await result;
+        expect(revoke).toHaveBeenCalledOnce();
+        expect(run).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
   it("re-images and starts a stopped pod with its own bootstrap key and no public SSH", async () => {
     const s = setup();
     let started = false;

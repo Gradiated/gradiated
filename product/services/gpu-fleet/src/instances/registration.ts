@@ -190,7 +190,8 @@ export const registerInstance = async (
         current = await prepare();
       } catch (error) {
         control?.signal?.throwIfAborted();
-        if (Date.now() - previous.issued >= 30 * 60_000) throw error;
+        // Leave 30 minutes for SSH and three for the host to promote.
+        if (Date.now() - previous.issued >= 27 * 60_000) throw error;
         return previous.payload;
       }
       await revoke(previous.key);

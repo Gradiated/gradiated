@@ -1,4 +1,3 @@
-import { setTimeout as delay } from "node:timers/promises";
 import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
 
 import type {
@@ -29,6 +28,8 @@ export const createRunPodProvider = ({
   audit,
   tailnet,
 }: RunPodOptions): InstanceProvider => {
+  const retryDelay = () =>
+    new Promise<void>((resolve) => setTimeout(resolve, 10_000));
   const runpod = createRunPodClient({
     apiKey,
     fetch: request,
@@ -128,6 +129,12 @@ export const createRunPodProvider = ({
         );
       }
 
+      signal?.throwIfAborted();
+      const previous =
+        signal && current.desiredStatus !== "EXITED"
+          ? await tailnetTarget(current.id)
+          : null;
+
       // Each pod gets its own single-use key, revoked once enrollment ends.
       signal?.throwIfAborted();
       const joining = bootstrapKey && (await bootstrapKey(current.id));
@@ -157,8 +164,22 @@ export const createRunPodProvider = ({
         }
         const deadline = Date.now() + 30 * 60 * 1000;
         while (Date.now() < deadline) {
-          signal?.throwIfAborted();
+          // A submitted reset/start can still be booting. After cancellation
+          // only observe the peer until it joins or the original deadline.
+          if (signal?.aborted) {
+            if (!joining) signal.throwIfAborted();
+
+            // The old boot can still appear online while the new one joins.
+            const peer = await tailnetTarget(current.id).catch(() => null);
+            if (peer && peer.host !== previous?.host) signal.throwIfAborted();
+
+            await retryDelay();
+            continue;
+          }
+
           const ready = await pod(current.id);
+          if (signal?.aborted) continue;
+
           if (
             ready.desiredStatus === "ERROR" ||
             ready.desiredStatus === "TERMINATED"
@@ -174,8 +195,7 @@ export const createRunPodProvider = ({
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }
           }
-          signal?.throwIfAborted();
-          await delay(10_000, undefined, { signal });
+          if (!signal?.aborted) await retryDelay();
         }
         throw new Error(
           "GPU bootstrap did not become ready; provider capacity was left intact",

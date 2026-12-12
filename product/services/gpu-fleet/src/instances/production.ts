@@ -158,7 +158,8 @@ export const productionRegistration = async (
               runpod: async () =>
                 createRunPodProvider({
                   ...providerOptions,
-                  fetch: interruptible,
+                  // Once accepted, a reset or start can outlive an aborted
+                  // fetch. Let RunPod respond within its own 30s timeout.
                   apiKey: z
                     .string()
                     .min(1)

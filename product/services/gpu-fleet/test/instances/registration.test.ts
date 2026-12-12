@@ -175,7 +175,7 @@ describe("Kubernetes GPU enrollment", () => {
         expect(await prepared.forInstall()).toBe(payload);
         expect(unused).toHaveBeenCalledOnce();
         expect(s.revoke).not.toHaveBeenCalled();
-        clock.mockReturnValue(31 * 60_000);
+        clock.mockReturnValue(27 * 60_000);
         await prepared.forInstall();
         throw new Error("unexpected SSH handoff");
       },

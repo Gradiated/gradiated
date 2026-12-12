@@ -661,6 +661,44 @@ describe("EC2 GPU hosts", () => {
     expect(history).toHaveLength(0);
   });
 
+  it("confirms an already removed association against the instance after empty reads", async () => {
+    const clock = fakeClock();
+    const host = structuredClone(described);
+    Reflect.deleteProperty(
+      host.Reservations[0]!.Instances[0]!,
+      "IamInstanceProfile",
+    );
+    const { client, sent } = setup(
+      ({ name }) =>
+        name === "DescribeInstancesCommand"
+          ? host
+          : { IamInstanceProfileAssociations: [] },
+      clock,
+    );
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "gone"),
+    ).resolves.toEqual({ removed: 0, kept: [] });
+    expect(clock.time).toBe(10_000);
+    expect(sent.at(-1)?.name).toBe("DescribeInstancesCommand");
+    expect(sent.every((call) => call.name.startsWith("Describe"))).toBe(true);
+  });
+
+  it("fails closed when the instance still reports a profile despite empty association reads", async () => {
+    const { client, sent } = setup(
+      ({ name }) =>
+        name === "DescribeInstancesCommand"
+          ? described
+          : { IamInstanceProfileAssociations: [] },
+      fakeClock(),
+    );
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "missing"),
+    ).rejects.toThrow("waiting for detachment");
+    expect(sent.every((call) => call.name.startsWith("Describe"))).toBe(true);
+  });
+
   it("fails closed if a different association replaces the one being cleaned up", async () => {
     const { client, sent } = setup(
       () => ({

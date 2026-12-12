@@ -3,7 +3,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import {
   bootstrapPeer,
-  managedInstance,
+  discoverManagedInstance,
   prepareReplacement,
   removeBootstrapAccess,
   replacementProgress,
@@ -63,8 +63,6 @@ export const createAwsProvider = ({
 }: AwsOptions): InstanceProvider => {
   const enrollment = tailnetEnrollment(tailnet, audit);
   const sleep = () => delay(pollMs, undefined, { signal });
-
-  const managed = (instanceId: string) => managedInstance(client, instanceId);
 
   // The host enrolled: it keeps no way to read AWS. A failure here fails the
   // registration, so the host is not committed while it still has credentials.
@@ -246,6 +244,13 @@ export const createAwsProvider = ({
         },
       );
     }
+    // A visible peer does not prove a root is attached after "failed-detached".
+    if (last?.state === "failed-detached") {
+      audit?.({ event: "aws_root_volume_detached" });
+      throw new Error(
+        `Replacing the root volume of ${instanceId} failed-detached. Verify the root attachment before retrying enrollment.`,
+      );
+    }
     // EC2 retains the original root on "failed". A reachable peer there
     // can enroll in place without receiving a new bootstrap key.
     const retained = purpose === "enroll" && last?.state === "failed";
@@ -328,10 +333,13 @@ export const createAwsProvider = ({
           provider_instance_id: instanceId,
         }),
     );
-    if (!associationId)
+    // Without a returned ID we cannot claim the association or detach it.
+    if (!associationId) {
+      audit?.({ event: "aws_bootstrap_profile_unexpected" });
       throw new Error(
         `EC2 instance ${instanceId} has an unexpected bootstrap profile after replacement`,
       );
+    }
 
     audit?.({
       event: "aws_bootstrap_profile_associated",
@@ -353,6 +361,24 @@ export const createAwsProvider = ({
   const freshProfile = (instanceId: string) =>
     client.bootstrapProfileAssociated(instanceId);
 
+  // DescribeInstances can omit the ARN of an attached profile. Only an
+  // authoritative bootstrap association permits enrollment on that root.
+  const enrollmentInstance = async (instanceId: string, allowReset = false) => {
+    const current = await discoverManagedInstance(client, instanceId);
+    if (
+      current.instanceProfileArn === null &&
+      (allowReset ||
+        current.state !== "running" ||
+        !(await freshProfile(instanceId)))
+    ) {
+      audit?.({ event: "aws_instance_profile_unidentified" });
+      throw new Error(
+        `EC2 instance ${instanceId} has an unidentified instance profile`,
+      );
+    }
+    return current;
+  };
+
   // A host already promoted to gpu-<id> started its container: its one-shot
   // launcher will not read another secret.
   const neverPromoted = async (instanceId: string, uuid: string) => {
@@ -369,7 +395,7 @@ export const createAwsProvider = ({
 
   return {
     async describe(instanceId) {
-      const found = await managed(instanceId);
+      const found = await discoverManagedInstance(client, instanceId);
       const gpus = await client.gpus(found.instanceType);
       return {
         provider: "aws",
@@ -382,12 +408,15 @@ export const createAwsProvider = ({
     },
 
     async checkTailscaleEnrollment(instanceId, options) {
+      const { state } = await enrollmentInstance(
+        instanceId,
+        options?.allowReset,
+      );
       if (await enrollment.target(instanceId)) return;
 
       // A running instance may be a fresh one whose launcher waits for its
       // bootstrap secret. Only an authorized reset re-images a running
       // instance that is not, and a stopped one is re-imaged as it starts.
-      const { state } = await client.instance(instanceId);
       if ((state !== "running" && state !== "stopped") || !bootstrapKey)
         throw new Error(
           refusalMessage(
@@ -413,7 +442,7 @@ export const createAwsProvider = ({
     // in the bootstrap secret the registration job writes, and enrollment checks the host
     // bundle against the image's base ID.
     async supportsInPlace(instanceId) {
-      const { state } = await client.instance(instanceId);
+      const { state } = await enrollmentInstance(instanceId);
       if (await enrollment.target(instanceId)) {
         if (state !== "running")
           throw new Error(
@@ -426,7 +455,7 @@ export const createAwsProvider = ({
 
     async bootstrap(instance, image, payload, options) {
       const instanceId = instance.providerInstanceId;
-      const current = await managed(instanceId);
+      const current = await enrollmentInstance(instanceId, options?.allowReset);
       signal?.throwIfAborted();
       const reset = options?.allowReset === true || current.state === "stopped";
 

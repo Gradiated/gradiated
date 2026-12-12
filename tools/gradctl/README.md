@@ -230,9 +230,17 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    profile without confirming its identity. The Job stops before delivering
    a bootstrap key. Check the association and coordinate cleanup with the
    fleet operator before retrying. Never detach an unidentified replacement.
+   Treat `aws_bootstrap_profile_unexpected` the same way. Another actor may
+   have attached the profile after root replacement. For
+   `aws_instance_profile_unidentified`, verify the profile identity before
+   making any changes. For `aws_root_volume_detached`, verify which root is
+   attached and reconcile the host with the fleet operator. An online peer
+   alone cannot prove root identity. None of these events authorizes a reset.
    If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
    verify the original association reached `disassociated` before retrying.
-   Empty results alone cannot confirm removal. When EC2 accepts a detach
+   Empty results alone cannot distinguish a delayed attach from a profile
+   someone else removed. Confirm any external detach independently before
+   recording the host or retrying. When EC2 accepts a detach
    for the verified association or reports it as `disassociating`, its record
    can disappear before the final state is visible. The Job then requires
    three consecutive checks with no active associations and a profile-free
@@ -258,18 +266,21 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    unique bootstrap name assigned to that replacement. Verify the replacement
    identity before retrying in place. A reconnected old device cannot enroll.
    On `runpod_bootstrap_status_unavailable` or `runpod_bootstrap_error_unconfirmed`,
-   inspect the provider status and image pull. A new `ERROR` on a replacement
-   of a running or stopped pod ends the attempt even if the image never
-   started. If the pod was already in `ERROR`, the Job needs a newer start
-   time to distinguish replacement failure from the old error. Otherwise
-   it retains the key through the join window or until termination.
+   inspect the provider status and image pull. An `ERROR` must match the new
+   bootstrap name and show a newer start time, except after an explicit
+   start of a stopped pod where the name suffices. A running pod can fail
+   just before the update. An ambiguous error leaves the join window open.
    If interrupted after key delivery, the Job can wait for the bootstrap
    peer until the original join deadline before revoking its key. This is
    10 minutes for a fresh EC2 launch and 30 minutes for EC2 replacements
    and RunPod resets or starts.
    Termination cancels SSH setup and blocks new enrollment attempts. A
-   submitted command can finish within its 30-minute timeout. The Job allows
-   up to 45 minutes for that command, promotion and cleanup. If it reports
+   submitted command can finish within its 30-minute timeout. If SSH drops
+   after submission and enrollment fails, the Job protects each submitted
+   key for up to 33 minutes from its last send, including promotion time.
+   The waits run concurrently. The Pod has a 60-minute termination grace
+   period for the remaining join or install, promotion and cleanup.
+   If it reports
    `instance_registration_completed_after_interrupt`, preserve the returned
    inventory even if the Job failed. Do not retry enrollment. A forced stop or
    stalled provider request can interrupt cleanup. Verify bootstrap access

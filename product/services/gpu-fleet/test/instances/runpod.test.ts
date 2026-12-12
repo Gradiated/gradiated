@@ -131,6 +131,10 @@ describe("RunPod Kubernetes enrollment", () => {
     ["reset from ERROR", failed],
     ["reset with stale ERROR on the new environment", failed],
     [
+      "reset with stale ERROR after the running snapshot",
+      { ...running, lastStartedAt: failed.lastStartedAt },
+    ],
+    [
       "reset with stale ERROR and missing start time",
       { ...failed, lastStartedAt: null },
     ],
@@ -341,6 +345,62 @@ describe("RunPod Kubernetes enrollment", () => {
       });
     },
   );
+
+  it("keeps a running pod's key through a stale error until its replacement joins", async () => {
+    vi.useFakeTimers();
+    try {
+      const base = fakeRunPod({
+        ...running,
+        lastStartedAt: failed.lastStartedAt,
+      });
+      const revoke = vi.fn(async () => {});
+      const run = vi.fn<RunSsh>(async () => enrolled(false));
+      const audit = vi.fn();
+      let reads = 0;
+      const patch = () => base.calls.find((c) => c.method === "PATCH");
+      const provider = createRunPodProvider({
+        apiKey: "test",
+        audit,
+        bootstrapKey: async () => ({ key: "test", revoke }),
+        fetch: async (input, init) => {
+          if (init?.method === "GET" && patch() && ++reads <= 3)
+            return Response.json(
+              failedBoot(
+                patchedId(patch()!.body),
+                "ERROR",
+                failed.lastStartedAt,
+              ),
+            );
+          return base.fetch(input, init);
+        },
+        tailnet: {
+          run,
+          status: async () =>
+            patch() ? newBoot(patchedId(patch()!.body)) : { Peer: {} },
+          releaseName: async () => 0,
+          claimName: async () => "100.64.1.2",
+        },
+      });
+      const result = provider
+        .bootstrap(await provider.describe("pod1"), image, payload, {
+          allowReset: true,
+        })
+        .catch((error: unknown) => error);
+
+      await vi.advanceTimersByTimeAsync(29_000);
+      expect(revoke).not.toHaveBeenCalled();
+      expect(run).not.toHaveBeenCalled();
+      expect(audit).toHaveBeenCalledExactlyOnceWith({
+        event: "runpod_bootstrap_error_unconfirmed",
+      });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(await result).toEqual(inventory);
+      expect(run).toHaveBeenCalledOnce();
+      expect(revoke).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 
   it("waits for the new bootstrap peer before sending credentials after a reset", async () => {
     vi.useFakeTimers();
@@ -580,7 +640,7 @@ describe("RunPod Kubernetes enrollment", () => {
     ["ERROR", "ERROR", "2026-03-19T13:00:00Z"],
     ["TERMINATED", "RUNNING", null],
     ["ERROR", "EXITED", null],
-    ["ERROR", "RUNNING", failed.lastStartedAt],
+    ["ERROR", "RUNNING", "2026-03-19T13:00:00Z"],
   ] as const)(
     "stops bootstrap polling on %s after replacing %s with start time %s",
     async (status, initial, lastStartedAt) => {

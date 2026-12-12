@@ -177,7 +177,7 @@ export const registerInstance = async (
         key.key,
       );
       control?.signal?.throwIfAborted();
-      return { issued, key, payload, submitted: false };
+      return { issued, key, payload, protectUntil: 0 };
     } catch (error) {
       await revoke(key);
       throw error;
@@ -187,14 +187,15 @@ export const registerInstance = async (
   // Every retry needs a full 30-minute install and three minutes to promote.
   // SSH setup can also take time, so enforce the cutoff again at stdin.
   const tooOld = (issued: number) => Date.now() - issued >= 27 * 60_000;
-  const pendingRevocations: { revoke: () => Promise<void> }[] = [];
+  const pendingRevocations = new Map<{ revoke: () => Promise<void> }, number>();
+  let installed = false;
   let current = await prepare();
   try {
     const onSend = () => {
       control?.signal?.throwIfAborted();
       if (tooOld(current.issued))
         throw new Error("Enrollment credentials too old");
-      current.submitted = true;
+      current.protectUntil = performance.now() + 33 * 60_000;
     };
     const forInstall = async () => {
       control?.signal?.throwIfAborted();
@@ -208,9 +209,8 @@ export const registerInstance = async (
         if (tooOld(previous.issued)) throw error;
         return previous.payload;
       }
-      // A transport failure after stdin does not establish whether the host
-      // is still promoting. Keep that key until bootstrap settles.
-      if (previous.submitted) pendingRevocations.push(previous.key);
+      if (previous.protectUntil)
+        pendingRevocations.set(previous.key, previous.protectUntil);
       else await revoke(previous.key);
       return current.payload;
     };
@@ -222,6 +222,7 @@ export const registerInstance = async (
       { instanceId: id, forInstall, onSend },
       options,
     );
+    installed = true;
     return {
       instanceId: id,
       nodeName: `gpu-${id}`,
@@ -243,6 +244,18 @@ export const registerInstance = async (
       },
     };
   } finally {
-    await Promise.all([...pendingRevocations, current.key].map(revoke));
+    // Losing SSH after stdin can leave the host installing even on cancellation.
+    // Wait concurrently from each last send, never from the time of failure.
+    pendingRevocations.set(current.key, current.protectUntil);
+    await Promise.all(
+      Array.from(pendingRevocations, async ([key, protectUntil]) => {
+        const remaining = protectUntil - performance.now();
+        if (!installed && remaining > 0)
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.ceil(remaining)),
+          );
+        await revoke(key);
+      }),
+    );
   }
 };

@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { AwsGpuClient, Ec2Instance } from "../src/aws.js";
 import {
+  discoverManagedInstance,
   ec2Refusal,
+  managedInstance,
   prepareReplacement,
   removeBootstrapAccess,
   replacementProgress,
@@ -30,10 +32,25 @@ describe("EC2 re-imaging", () => {
     );
   });
 
-  it("refuses an unidentified instance profile during preflight", () => {
-    expect(
-      ec2Refusal(instance({ instanceProfileArn: null }), "111122223333"),
-    ).toContain("unidentified instance profile");
+  it("allows discovery of an unidentified profile without relaxing re-image checks", async () => {
+    const host = instance({ instanceProfileArn: null });
+    const client = {
+      accountId: host.accountId,
+      instance: async () => host,
+    } as unknown as AwsGpuClient;
+    await expect(discoverManagedInstance(client, host.id)).resolves.toBe(host);
+    await expect(
+      discoverManagedInstance(
+        { ...client, accountId: "444455556666" },
+        host.id,
+      ),
+    ).rejects.toThrow("not 444455556666");
+    await expect(managedInstance(client, host.id)).rejects.toThrow(
+      "unidentified instance profile",
+    );
+    await expect(prepareReplacement(client, host)).rejects.toThrow(
+      "unidentified instance profile",
+    );
   });
 
   describe("before a root volume is replaced", () => {

@@ -9,15 +9,31 @@ import {
 const unidentifiedProfile = (id: string) =>
   `EC2 instance ${id} has an unidentified instance profile. Verify it before re-imaging the instance.`;
 
-// Why the GPU fleet may not change this instance, or undefined if it may.
-export const ec2Refusal = (instance: Ec2Instance, accountId: string) => {
+const ownershipRefusal = (instance: Ec2Instance, accountId: string) => {
   if (!isManaged(instance))
     return `EC2 instance ${instance.id} is not tagged ${MANAGED_TAG.key}=${MANAGED_TAG.value}, so the GPU fleet cannot manage it`;
   if (instance.accountId !== accountId)
     return `EC2 instance ${instance.id} is in account ${instance.accountId}, not ${accountId}`;
-  if (instance.instanceProfileArn === null)
-    return unidentifiedProfile(instance.id);
 };
+
+// Discovery checks ownership only. Root replacement also requires an
+// identifiable profile before the fleet can change anything.
+export const discoverManagedInstance = async (
+  client: AwsGpuClient,
+  instanceId: string,
+) => {
+  const instance = await client.instance(instanceId);
+  const refusal = ownershipRefusal(instance, client.accountId);
+  if (refusal) throw new Error(refusal);
+
+  return instance;
+};
+
+export const ec2Refusal = (instance: Ec2Instance, accountId: string) =>
+  ownershipRefusal(instance, accountId) ??
+  (instance.instanceProfileArn === null
+    ? unidentifiedProfile(instance.id)
+    : undefined);
 
 export const managedInstance = async (
   client: AwsGpuClient,

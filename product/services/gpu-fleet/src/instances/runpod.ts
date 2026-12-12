@@ -159,14 +159,13 @@ export const createRunPodProvider = ({
         const replacement =
           bootPrefix(current.id) + randomBytes(12).toString("hex");
 
-        // A failed image pull can leave startedAt unchanged. If ERROR was
-        // already present, the new environment alone cannot confirm a failure.
+        // A stopped pod gets an explicit start after PATCH. A running pod can
+        // fail before PATCH, leaving its old ERROR alongside the new environment.
         const terminal = (observed: RunPod) =>
           observed.desiredStatus === "TERMINATED" ||
           (observed.desiredStatus === "ERROR" &&
             observed.env?.GRADIATED_PROVIDER_INSTANCE_ID === replacement &&
             (current.desiredStatus === "EXITED" ||
-              current.desiredStatus === "RUNNING" ||
               Date.parse(observed.lastStartedAt ?? "") >
                 Date.parse(current.lastStartedAt ?? "")));
 

@@ -116,6 +116,50 @@ describe("EC2 GPU hosts", () => {
     expect(changes(host.calls)).toEqual([]);
   });
 
+  it("verifies an omitted profile ARN through EC2 associations before in-place enrollment", async () => {
+    const s = setup(fakeEc2({ launched: true, instanceProfileArn: null }));
+    s.host.joined = true;
+    const instance = await s.provider.describe(INSTANCE);
+    expect(changes(s.host.calls)).toEqual([]);
+    await s.provider.checkTailscaleEnrollment(INSTANCE);
+    expect(await s.provider.supportsInPlace!(INSTANCE, image)).toBe(true);
+    s.host.profile = false;
+    await expect(
+      s.provider.bootstrap(instance, image, payload),
+    ).rejects.toThrow("unidentified instance profile");
+    expect(s.audit).toHaveBeenCalledWith({
+      event: "aws_instance_profile_unidentified",
+    });
+    expect(s.run).not.toHaveBeenCalled();
+    expect(changes(s.host.calls)).toEqual([]);
+
+    s.host.profile = true;
+    await expect(
+      s.provider.bootstrap(instance, image, payload),
+    ).resolves.toEqual(inventory);
+    expect(s.run).toHaveBeenCalledOnce();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.host.profile).toBe(false);
+  });
+
+  it.each(["stopped", "running"] as const)(
+    "refuses to re-image a %s instance with no profile ARN even with a bootstrap association",
+    async (state) => {
+      const s = setup(fakeEc2({ state, instanceProfileArn: null }));
+      const instance = await s.provider.describe(INSTANCE);
+      const options = { allowReset: state === "running" };
+      await expect(
+        s.provider.checkTailscaleEnrollment(INSTANCE, options),
+      ).rejects.toThrow("unidentified instance profile");
+      await expect(
+        s.provider.bootstrap(instance, image, payload, options),
+      ).rejects.toThrow("unidentified instance profile");
+      expect(changes(s.host.calls)).toEqual([]);
+      expect(s.bootstrapKey).not.toHaveBeenCalled();
+      expect(s.run).not.toHaveBeenCalled();
+    },
+  );
+
   it("enrolls a host already online as gpu-bootstrap-<id> in place, then removes its AWS access", async () => {
     const ec2 = fakeEc2({ launched: true });
     ec2.host.joined = true;
@@ -187,6 +231,8 @@ describe("EC2 GPU hosts", () => {
     await expect(
       s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
     ).rejects.toThrow("failed-detached");
+    expect(s.audit).toHaveBeenCalledWith({ event: "aws_root_volume_detached" });
+    expect(changes(s.host.calls)).toEqual([]);
     expect(s.run).not.toHaveBeenCalled();
     expect(s.bootstrapKey).not.toHaveBeenCalled();
   });
@@ -286,6 +332,9 @@ describe("EC2 GPU hosts", () => {
       event: "aws_bootstrap_profile_unverified",
       provider_instance_id: INSTANCE,
     });
+    expect(changes(s.host.calls).slice(-1)).toEqual([
+      "associateBootstrapProfile",
+    ]);
     expect(s.host.profile).toBe(true);
     expect(s.host.secret).toBeUndefined();
     expect(s.bootstrapKey).not.toHaveBeenCalled();
@@ -349,6 +398,9 @@ describe("EC2 GPU hosts", () => {
     await expect(
       s.provider.bootstrap(instance, image, payload, { allowReset: true }),
     ).rejects.toThrow("unexpected bootstrap profile");
+    expect(s.audit).toHaveBeenCalledWith({
+      event: "aws_bootstrap_profile_unexpected",
+    });
     expect(s.host.profile).toBe(true);
     expect(s.host.secret?.tailscaleAuthKey).toBe("other-attempt");
     expect(s.bootstrapKey).not.toHaveBeenCalled();

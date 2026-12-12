@@ -164,9 +164,9 @@ describe("Kubernetes GPU enrollment", () => {
     },
   );
 
-  it("renews after a failed send and defers revocation until the retry settles", async () => {
+  it("renews after a failed send and revokes each key 33 minutes after its own send", async () => {
     const s = setup();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    vi.useFakeTimers();
     const second = vi.fn(async () => {});
     const issue = vi
       .fn()
@@ -174,10 +174,10 @@ describe("Kubernetes GPU enrollment", () => {
       .mockResolvedValueOnce({ key: "second", revoke: second });
     vi.mocked(s.provider.bootstrap).mockImplementationOnce(
       async (_, __, prepared) => {
-        clock.mockReturnValue(16 * 60_000);
+        await new Promise((resolve) => setTimeout(resolve, 16 * 60_000));
         expect((await prepared.forInstall()).auth_key).toBe("first");
         prepared.onSend();
-        clock.mockReturnValue(40 * 60_000);
+        await new Promise((resolve) => setTimeout(resolve, 24 * 60_000));
         const retry = await prepared.forInstall();
         expect(retry.auth_key).toBe("second");
         expect(retry.host_bundle.url).toBe("https://example.test/second");
@@ -187,7 +187,7 @@ describe("Kubernetes GPU enrollment", () => {
       },
     );
     try {
-      await expect(
+      const result = expect(
         registerInstance(
           {
             ...s.dependencies,
@@ -204,8 +204,15 @@ describe("Kubernetes GPU enrollment", () => {
           request,
         ),
       ).rejects.toThrow("retry failed");
+      await vi.advanceTimersByTimeAsync(49 * 60_000 - 1);
+      expect(s.revoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(s.revoke).toHaveBeenCalledOnce();
+      expect(second).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(24 * 60_000);
+      await result;
     } finally {
-      clock.mockRestore();
+      vi.useRealTimers();
     }
     expect(s.revoke).toHaveBeenCalledOnce();
     expect(second).toHaveBeenCalledOnce();
@@ -213,7 +220,7 @@ describe("Kubernetes GPU enrollment", () => {
 
   it("keeps a usable pair if renewal fails and refuses it after the safe window", async () => {
     const s = setup();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(0);
+    vi.useFakeTimers();
     const unused = vi.fn(async () => {});
     const issue = vi
       .fn()
@@ -222,18 +229,18 @@ describe("Kubernetes GPU enrollment", () => {
     vi.mocked(s.provider.bootstrap).mockImplementationOnce(
       async (_, __, prepared) => {
         prepared.onSend();
-        clock.mockReturnValue(26 * 60_000);
+        await new Promise((resolve) => setTimeout(resolve, 26 * 60_000));
         expect(await prepared.forInstall()).toBe(payload);
         expect(unused).toHaveBeenCalledOnce();
         expect(s.revoke).not.toHaveBeenCalled();
-        clock.mockReturnValue(27 * 60_000);
+        await new Promise((resolve) => setTimeout(resolve, 60_000));
         expect(prepared.onSend).toThrow("credentials too old");
         await prepared.forInstall();
         throw new Error("unexpected SSH handoff");
       },
     );
     try {
-      await expect(
+      const result = expect(
         registerInstance(
           {
             ...s.dependencies,
@@ -246,11 +253,46 @@ describe("Kubernetes GPU enrollment", () => {
           request,
         ),
       ).rejects.toThrow("signing failed");
+      await vi.advanceTimersByTimeAsync(33 * 60_000);
+      await result;
     } finally {
-      clock.mockRestore();
+      vi.useRealTimers();
     }
     expect(unused).toHaveBeenCalledTimes(2);
     expect(s.revoke).toHaveBeenCalledOnce();
+  });
+
+  it("keeps a submitted key valid through promotion after SSH loss and cancellation", async () => {
+    const s = setup();
+    const stop = new AbortController();
+    vi.mocked(s.provider.bootstrap).mockImplementationOnce(
+      async (_, __, prepared) => {
+        await prepared.forInstall();
+        prepared.onSend();
+        await new Promise((resolve) => setTimeout(resolve, 60_000));
+        await prepared.forInstall();
+        prepared.onSend();
+        stop.abort();
+        throw new Error("transport lost");
+      },
+    );
+    vi.useFakeTimers();
+    try {
+      const result = expect(
+        registerInstance(s.dependencies, request, {
+          signal: stop.signal,
+          revocationFailed: vi.fn(),
+        }),
+      ).rejects.toThrow("transport lost");
+      // The retry reuses the same key and needs a fresh install window.
+      await vi.advanceTimersByTimeAsync(34 * 60_000 - 1);
+      expect(s.revoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      await result;
+      expect(s.revoke).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("cleans up both keys if termination interrupts renewal", async () => {

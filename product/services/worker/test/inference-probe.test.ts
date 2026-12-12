@@ -73,6 +73,52 @@ describe("public inference probes", () => {
     ]);
   });
 
+  it("marks a router base, never called by its own name, as not routed", () => {
+    expect(
+      catalogProbeTargets([
+        { id: "gradiated/router-1", status: "available", type: "decision" },
+      ]),
+    ).toEqual([
+      { modelId: "gradiated/router-1", protocol: "system_one", routed: false },
+    ]);
+  });
+
+  it("probes only the replicas of a model that is not routed", async () => {
+    const abort = new AbortController();
+    const registry = new Registry();
+    const router = { ...replica, modelId: "gradiated/router-1" };
+    const probe = vi.fn(async () => {});
+    let rendered = "";
+    await runInferenceProbes({
+      eval: async () => 1,
+      replicas: async () => [router],
+      models: async () => [
+        {
+          modelId: "gradiated/router-1",
+          protocol: "system_one",
+          routed: false,
+        },
+      ],
+      probe,
+      metrics: new InferenceProbeMetrics(registry),
+      signal: abort.signal,
+      onReady: async () => {
+        rendered = await registry.metrics();
+        abort.abort();
+      },
+    });
+
+    expect(probe).toHaveBeenCalledExactlyOnceWith(
+      router,
+      expect.any(AbortSignal),
+      "deployment",
+    );
+    expect(rendered).toContain(
+      `gradiated_inference_probe_target{model="gradiated/router-1",deployment="${deploymentId}"} 1`,
+    );
+    expect(rendered).not.toContain("gradiated_inference_routed_probe_target{");
+  });
+
   it("probes and reports failures for a catalog model with no replicas", async () => {
     const abort = new AbortController();
     const registry = new Registry();

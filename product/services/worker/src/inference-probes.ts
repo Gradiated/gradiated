@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { modelSupportedUses } from "@gradiated/contracts/model-catalog";
 import type { ModelRecord, ModelReplica } from "@gradiated/control";
 import { Counter, Gauge, Histogram, type Registry } from "prom-client";
 import { INFERENCE_PROBE_TIMEOUT_MS } from "./inference-probe.js";
@@ -8,6 +9,9 @@ import { createProbeDeadline } from "./probe-deadline.js";
 export interface ModelProbeTarget {
   readonly modelId: string;
   readonly protocol?: "system_one";
+  // A router base (gradiated/router-1) is called only through its published routers:
+  // the gateway answers its own name with model_unavailable, so only its replicas are probed.
+  readonly routed?: false;
 }
 
 /** Each model's row declares the interface it serves. */
@@ -19,6 +23,9 @@ export const catalogProbeTargets = (
     .map((model) => ({
       modelId: model.id,
       ...(model.type === "decision" ? { protocol: "system_one" as const } : {}),
+      ...(modelSupportedUses(model.id).includes("serving")
+        ? {}
+        : { routed: false as const }),
     }));
 
 const labels = ["model", "deployment"] as const;
@@ -217,10 +224,11 @@ export const runInferenceProbes = async (options: {
       try {
         if (Number(await options.eval(probeLeaseScript, lease)) === 1) {
           signal.throwIfAborted();
-          const [replicas, models] = await Promise.all([
+          const [replicas, listed] = await Promise.all([
             options.replicas(),
             options.models(),
           ]);
+          const models = listed.filter((model) => model.routed !== false);
           signal.throwIfAborted();
           if (replicas.length || models.length) await options.beforePass?.();
           signal.throwIfAborted();

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import {
   BOOTSTRAP_TAG,
   bootstrapPeer,
+  discoverManagedInstance,
   ec2Refusal,
   enroll as runEnroll,
   enrollmentPayload,
@@ -102,13 +103,10 @@ const replaceToken = (host: GpuHost, requestedAt: string) =>
     .update(`${host.metadata.uid}/${requestedAt}`)
     .digest("hex");
 
-const onNewRoot = async (
-  client: AwsGpuClient,
-  id: string,
-  accountId: string,
-  taskId: string,
-) => {
-  const instance = await managedInstance(client, id, accountId);
+const onNewRoot = async (client: AwsGpuClient, id: string, taskId: string) => {
+  // After replacement, DescribeInstances can omit the ARN of the profile
+  // we just attached. Check the association independently at each step.
+  const instance = await discoverManagedInstance(client, id);
   const { inFlight, last } = await replacementProgress(client, id);
   if (inFlight.length || last?.id !== taskId || last.state !== "succeeded")
     throw new Error(
@@ -116,6 +114,8 @@ const onNewRoot = async (
     );
   if (instance.state !== "running")
     throw new Error(`EC2 instance ${id} is ${instance.state}, not running`);
+
+  return instance;
 };
 
 export const createEnrollment = (deps: EnrollmentDependencies) => ({
@@ -181,8 +181,15 @@ export const createEnrollment = (deps: EnrollmentDependencies) => ({
   // this rollout's replacement is the last, every task has ended, and the
   // instance runs again.
   attachBootstrapProfile: async (host: GpuHost, taskId: string) => {
-    const { client, id, accountId } = ec2(deps, host);
-    await onNewRoot(client, id, accountId, taskId);
+    const { client, id } = ec2(deps, host);
+    const instance = await onNewRoot(client, id, taskId);
+    if (instance.instanceProfileArn === null) {
+      if (await client.bootstrapProfileAssociated(id)) return;
+      throw new Error(
+        `EC2 instance ${id} has an unidentified instance profile`,
+      );
+    }
+
     await client.associateBootstrapProfile(id);
   },
 
@@ -192,8 +199,8 @@ export const createEnrollment = (deps: EnrollmentDependencies) => ({
     image: string,
     key: string,
   ) => {
-    const { client, id, accountId } = ec2(deps, host);
-    await onNewRoot(client, id, accountId, taskId);
+    const { client, id } = ec2(deps, host);
+    await onNewRoot(client, id, taskId);
     if (!(await client.bootstrapProfileAssociated(id)))
       throw new Error(
         `EC2 instance ${id} has no bootstrap instance profile, so no bootstrap key was written`,

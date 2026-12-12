@@ -46,7 +46,8 @@ const running = {
   imageName: image,
 };
 const patchedId = (body: unknown) =>
-  (body as { env: Record<string, string> }).env.GRADIATED_PROVIDER_INSTANCE_ID;
+  (body as { env: { GRADIATED_PROVIDER_INSTANCE_ID: string } }).env
+    .GRADIATED_PROVIDER_INSTANCE_ID;
 
 const newBoot = (id: string | undefined) => ({
   Peer: {
@@ -119,13 +120,27 @@ describe("RunPod Kubernetes enrollment", () => {
     expect(base.calls.some((c) => c.method === "PATCH")).toBe(false);
   });
 
-  it.each(["PATCH", "start"])(
+  const failed = {
+    ...running,
+    desiredStatus: "ERROR",
+    lastStartedAt: "2026-03-19T12:00:00Z",
+  };
+  it.each([
+    ["PATCH", running],
+    ["start", rtxPod],
+    ["reset from ERROR", failed],
+    ["reset with stale ERROR on the new environment", failed],
+    [
+      "reset with stale ERROR and missing start time",
+      { ...failed, lastStartedAt: null },
+    ],
+  ] as const)(
     "lets a submitted %s finish and waits for bootstrap before revocation on cancellation",
-    async (step) => {
+    async (step, initial) => {
       vi.useFakeTimers();
       try {
         const stop = new AbortController();
-        const base = fakeRunPod(step === "PATCH" ? running : rtxPod);
+        const base = fakeRunPod(initial);
         const revoke = vi.fn(async () => {});
         const run = vi.fn<RunSsh>();
         const old = bootstrapStatus();
@@ -133,24 +148,40 @@ describe("RunPod Kubernetes enrollment", () => {
         const status = vi
           .fn()
           .mockResolvedValueOnce({
-            Peer: { node: { ...old.Peer.node, Online: false } },
+            Peer: { prior: { ...old.Peer.node, Online: false } },
           })
           .mockResolvedValueOnce(newBoot("pod1"))
           .mockImplementation(async () =>
-            newBoot(
-              patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+            bootstrapStatus(
+              "gpu-bootstrap-" +
+                patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
             ),
           );
         const provider = createRunPodProvider({
           apiKey: "test",
           fetch: async (input, init) => {
             if (
-              step === "PATCH"
+              step !== "start"
                 ? init?.method === "PATCH"
                 : String(input).endsWith("/action")
             ) {
               stop.abort();
               expect(init?.signal?.aborted).toBe(false);
+            }
+            if (
+              stop.signal.aborted &&
+              init?.method === "GET" &&
+              step.startsWith("reset with stale ERROR")
+            ) {
+              const replacement = patchedId(
+                base.calls.find((c) => c.method === "PATCH")!.body,
+              );
+              return Response.json(
+                v2Pod({
+                  ...failed,
+                  env: { GRADIATED_PROVIDER_INSTANCE_ID: replacement },
+                }),
+              );
             }
             return base.fetch(input, init);
           },
@@ -197,11 +228,15 @@ describe("RunPod Kubernetes enrollment", () => {
           Peer: { node: { ...old.Peer.node, Created: "invalid" } },
         })
         .mockImplementationOnce(async () => newBoot("pod1"))
-        .mockImplementation(async () =>
-          newBoot(
+        .mockImplementation(async () => {
+          const peer = newBoot(
             patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
-          ),
-        );
+          );
+          peer.Peer.replacement.Created = new Date(
+            Date.now() - 120000,
+          ).toISOString();
+          return peer;
+        });
       const run = vi.fn<RunSsh>(async () => enrolled(false));
       const revoke = vi.fn(async () => {});
       const provider = createRunPodProvider({
@@ -295,7 +330,11 @@ describe("RunPod Kubernetes enrollment", () => {
               firstPoll = false;
               return {
                 Peer: {
-                  node: { ...old.Peer.node, Created: new Date().toISOString() },
+                  node: {
+                    ...old.Peer.node,
+                    HostName: "gpu-bootstrap-" + bootId,
+                    Created: new Date().toISOString(),
+                  },
                 },
               };
             }
@@ -345,13 +384,24 @@ describe("RunPod Kubernetes enrollment", () => {
     },
   );
 
+  const failedBoot = (replacement: string, status: string) =>
+    v2Pod({
+      ...running,
+      desiredStatus: status,
+      lastStartedAt: "2026-03-19T13:00:00Z",
+      env: { GRADIATED_PROVIDER_INSTANCE_ID: replacement },
+    });
+
   it.each(["ERROR", "TERMINATED"])(
     "ends cancellation observation when a reset reaches %s",
     async (status) => {
       vi.useFakeTimers();
       try {
         const stop = new AbortController();
-        const base = fakeRunPod(running);
+        const base = fakeRunPod({
+          ...running,
+          lastStartedAt: failed.lastStartedAt,
+        });
         const revoke = vi.fn(async () => {});
         const run = vi.fn<RunSsh>();
         const provider = createRunPodProvider({
@@ -363,7 +413,10 @@ describe("RunPod Kubernetes enrollment", () => {
             if (init?.method === "PATCH") stop.abort();
             else if (stop.signal.aborted)
               return Response.json(
-                v2Pod({ ...running, desiredStatus: status }),
+                failedBoot(
+                  patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+                  status,
+                ),
               );
             return base.fetch(input, init);
           },
@@ -387,11 +440,19 @@ describe("RunPod Kubernetes enrollment", () => {
     "stops bootstrap polling when v2 reports %s",
     async (status) => {
       let patched = false;
-      const base = fakeRunPod(running);
+      const base = fakeRunPod({
+        ...running,
+        lastStartedAt: failed.lastStartedAt,
+      });
       const fetch: typeof globalThis.fetch = async (input, init) => {
         if (init?.method === "PATCH") patched = true;
         if ((init?.method ?? "GET") === "GET" && patched)
-          return Response.json(v2Pod({ ...running, desiredStatus: status }));
+          return Response.json(
+            failedBoot(
+              patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+              status,
+            ),
+          );
         return base.fetch(input, init);
       };
       const provider = createRunPodProvider({

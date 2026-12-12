@@ -114,12 +114,14 @@ export const createAwsProvider = ({
     const mint = bootstrapKey;
     if (!mint) throw new Error("GPU bootstrap key minting is not configured");
     let joining: Awaited<ReturnType<typeof mint>> | undefined;
+    let writeAttempted = false;
     try {
       return await work(async () => {
         await replacementsSettled(instanceId);
         signal?.throwIfAborted();
         joining ??= await mint(instanceId);
         signal?.throwIfAborted();
+        writeAttempted = true;
         await client.writeBootstrapSecret(
           instanceId,
           {
@@ -138,12 +140,13 @@ export const createAwsProvider = ({
           provider_instance_id: instanceId,
         }),
       );
-      await client.deleteBootstrapSecret(instanceId).catch(() =>
-        audit?.({
-          event: "aws_bootstrap_secret_deletion_failed",
-          provider_instance_id: instanceId,
-        }),
-      );
+      if (writeAttempted)
+        await client.deleteBootstrapSecret(instanceId).catch(() =>
+          audit?.({
+            event: "aws_bootstrap_secret_deletion_failed",
+            provider_instance_id: instanceId,
+          }),
+        );
     }
   };
 
@@ -156,20 +159,37 @@ export const createAwsProvider = ({
     late: string,
   ) => {
     const deadline = Date.now() + timeoutMs;
+    const retryIfInterrupted = (error: unknown) => {
+      if (!signal?.aborted) throw error;
+
+      return null;
+    };
+
+    // The launcher reads its key once. After delivery, let it join even
+    // during cancellation so a retry can enroll in place.
     while (Date.now() < deadline) {
-      signal?.throwIfAborted();
-      const { state } = await client.instance(instanceId);
+      const state = (
+        await client.instance(instanceId).catch(retryIfInterrupted)
+      )?.state;
       if (state === "shutting-down" || state === "terminated")
         throw new Error(`GPU bootstrap failed: the instance is ${state}`);
-      if (state === "running" && (await enrollment.target(instanceId))) {
+
+      if (
+        (state === "running" || signal?.aborted) &&
+        (await enrollment.target(instanceId).catch(retryIfInterrupted))
+      ) {
+        signal?.throwIfAborted();
         try {
           return await enrollment.install(instanceId, payload);
         } catch {
-          /* The host can still be preparing the host agent. */
+          signal?.throwIfAborted();
         }
       }
-      await sleep();
+
+      await delay(pollMs);
     }
+
+    signal?.throwIfAborted();
     throw new Error(late);
   };
 
@@ -297,11 +317,15 @@ export const createAwsProvider = ({
           provider_instance_id: instanceId,
         }),
     );
-    if (associationId)
-      audit?.({
-        event: "aws_bootstrap_profile_associated",
-        provider_instance_id: instanceId,
-      });
+    if (!associationId)
+      throw new Error(
+        `EC2 instance ${instanceId} has an unexpected bootstrap profile after replacement`,
+      );
+
+    audit?.({
+      event: "aws_bootstrap_profile_associated",
+      provider_instance_id: instanceId,
+    });
     return associationId;
   };
 
@@ -445,19 +469,14 @@ export const createAwsProvider = ({
         } catch (error) {
           // Undo only the profile that this attempt attached. Cleanup must
           // run even if a cancellation interrupted the join.
-          if (associationId)
-            await client
-              .disassociateBootstrapProfile(
-                instanceId,
-                undefined,
-                associationId,
-              )
-              .catch(() =>
-                audit?.({
-                  event: "aws_bootstrap_profile_removal_failed",
-                  provider_instance_id: instanceId,
-                }),
-              );
+          await client
+            .disassociateBootstrapProfile(instanceId, undefined, associationId)
+            .catch(() =>
+              audit?.({
+                event: "aws_bootstrap_profile_removal_failed",
+                provider_instance_id: instanceId,
+              }),
+            );
           throw error;
         }
         return removeCredentials(instanceId, inventory, associationId);

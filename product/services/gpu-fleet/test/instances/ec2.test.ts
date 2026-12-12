@@ -233,7 +233,29 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
   });
 
-  it("cleans up the secret and key on termination during bootstrap", async () => {
+  it("refuses a concurrent profile after replacement without disturbing its credentials", async () => {
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    const attach = ec2.client.associateBootstrapProfile;
+    vi.spyOn(ec2.client, "associateBootstrapProfile").mockImplementation(
+      async (id) => {
+        ec2.host.profile = true;
+        ec2.host.secret = { image, tailscaleAuthKey: "other-attempt" };
+        return attach(id);
+      },
+    );
+    const s = setup(ec2);
+    const instance = await s.provider.describe(INSTANCE);
+
+    await expect(
+      s.provider.bootstrap(instance, image, payload, { allowReset: true }),
+    ).rejects.toThrow("unexpected bootstrap profile");
+    expect(s.host.profile).toBe(true);
+    expect(s.host.secret?.tailscaleAuthKey).toBe("other-attempt");
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
+  it("lets a delivered key join on termination, then permits in-place enrollment", async () => {
     const stop = new AbortController();
     const ec2 = fakeEc2();
     const write = ec2.client.writeBootstrapSecret;
@@ -248,6 +270,61 @@ describe("EC2 GPU hosts", () => {
     await expect(
       s.provider.bootstrap(instance, image, payload),
     ).rejects.toMatchObject({ name: "AbortError" });
+    expect(s.host.joined).toBe(true);
+    expect(s.revoke).toHaveBeenCalledOnce();
+    expect(s.host.secret).toBeUndefined();
+    expect(s.run).not.toHaveBeenCalled();
+
+    const retry = setup(ec2);
+    await expect(
+      retry.provider.bootstrap(instance, image, payload),
+    ).resolves.toEqual(inventory);
+    expect(retry.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.host.tasks).toBe(0);
+  });
+
+  it("holds the key across interrupted join polling and transient status errors", async () => {
+    const stop = new AbortController();
+    const ec2 = fakeEc2();
+    const status = ec2.status;
+    const observe = vi
+      .spyOn(ec2, "status")
+      .mockImplementationOnce(status)
+      .mockImplementationOnce(async () => {
+        stop.abort();
+        return { Peer: {} };
+      })
+      .mockRejectedValueOnce(new Error("sidecar busy"));
+    const s = setup(ec2, [], stop.signal);
+    const instance = await s.provider.describe(INSTANCE);
+
+    await expect(
+      s.provider.bootstrap(instance, image, payload),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(observe).toHaveBeenCalledTimes(4);
+    expect(observe.mock.invocationCallOrder[3]).toBeLessThan(
+      s.revoke.mock.invocationCallOrder[0]!,
+    );
+    expect(s.host.secret).toBeUndefined();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
+  it("cleans up an interrupted delivery when the join deadline expires", async () => {
+    const stop = new AbortController();
+    const ec2 = fakeEc2({ launched: true });
+    const write = ec2.client.writeBootstrapSecret;
+    vi.spyOn(ec2.client, "writeBootstrapSecret").mockImplementation(
+      async (id, value) => {
+        await write(id, value);
+        stop.abort();
+      },
+    );
+    const s = setup(ec2, [], stop.signal);
+
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(s.host.joined).toBe(false);
     expect(s.revoke).toHaveBeenCalledOnce();
     expect(s.host.secret).toBeUndefined();
     expect(s.run).not.toHaveBeenCalled();
@@ -347,7 +424,7 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.secrets).toEqual([]);
     expect(s.host.consumed).toEqual([]);
     expect(s.bootstrapKey).not.toHaveBeenCalled();
-    expect(changes(s.host.calls)).toEqual(["deleteBootstrapSecret"]);
+    expect(changes(s.host.calls)).toEqual([]);
   });
 
   it("never resets a running instance whose launcher already ran without authorization", async () => {
@@ -487,7 +564,6 @@ describe("EC2 GPU hosts", () => {
       expect(changes(s.host.calls)).toEqual([
         "deleteBootstrapSecret",
         "disassociateBootstrapProfile",
-        "deleteBootstrapSecret",
       ]);
       expect(s.host.tasks).toBe(0);
       expect(s.host.root).toBe(0);

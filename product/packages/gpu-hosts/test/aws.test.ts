@@ -708,6 +708,87 @@ describe("EC2 GPU hosts", () => {
     ]);
   });
 
+  it("uses the matching active record when the ID lookup lags", async () => {
+    const clock = fakeClock();
+    const { client, sent } = setup(({ name, input }) => {
+      if (name === "DisassociateIamInstanceProfileCommand")
+        return { IamInstanceProfileAssociation: detached };
+
+      return {
+        IamInstanceProfileAssociations:
+          input.AssociationIds || clock.time ? [] : [profile],
+      };
+    }, clock);
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).resolves.toEqual({ removed: 1, kept: [] });
+    expect(sent.filter(({ name }) => name.startsWith("Disassociate"))).toEqual([
+      {
+        name: "DisassociateIamInstanceProfileCommand",
+        input: { AssociationId: "new" },
+      },
+    ]);
+  });
+
+  it.each(["empty", "not found"])(
+    "confirms a disappearing acknowledged detach against the instance (%s)",
+    async (missing) => {
+      const clock = fakeClock();
+      const clean = structuredClone(described);
+      Reflect.deleteProperty(
+        clean.Reservations[0]!.Instances[0]!,
+        "IamInstanceProfile",
+      );
+      const { client } = setup(({ name, input }) => {
+        if (name === "DisassociateIamInstanceProfileCommand")
+          return {
+            IamInstanceProfileAssociation: {
+              ...profile,
+              State: "disassociating",
+            },
+          };
+        if (name === "DescribeInstancesCommand")
+          return clock.time === 6_000 ? described : clean;
+        if (clock.time && input.AssociationIds && missing === "not found")
+          throw failure("InvalidAssociationID.NotFound");
+
+        return { IamInstanceProfileAssociations: clock.time ? [] : [profile] };
+      }, clock);
+
+      await expect(
+        client.disassociateBootstrapProfile(ID, undefined, "new"),
+      ).resolves.toEqual({ removed: 1, kept: [] });
+      expect(clock.time).toBe(12_000);
+    },
+  );
+
+  it("rejects profile-free observations from another AWS account", async () => {
+    const clock = fakeClock();
+    const host = structuredClone(described);
+    host.Reservations[0]!.OwnerId = "222233334444";
+    Reflect.deleteProperty(
+      host.Reservations[0]!.Instances[0]!,
+      "IamInstanceProfile",
+    );
+    const { client } = setup(({ name }) => {
+      if (name === "DisassociateIamInstanceProfileCommand")
+        return {
+          IamInstanceProfileAssociation: {
+            ...profile,
+            State: "disassociating",
+          },
+        };
+      if (name === "DescribeInstancesCommand") return host;
+
+      return { IamInstanceProfileAssociations: clock.time ? [] : [profile] };
+    }, clock);
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).rejects.toThrow(/unverified.*new/);
+  });
+
   it("keeps a confirmed detach response until the active view catches up", async () => {
     const clock = fakeClock();
     const { client } = setup(({ name, input }) => {
@@ -739,6 +820,7 @@ describe("EC2 GPU hosts", () => {
     async (item) => {
       const clock = fakeClock();
       const { client } = setup(({ name }) => {
+        if (name === "DescribeInstancesCommand") return described;
         if (name === "DisassociateIamInstanceProfileCommand")
           return { IamInstanceProfileAssociation: item };
 

@@ -147,6 +147,7 @@ export const SECRET_DELETION_WAIT_MS = 2 * 60_000;
 const SECRET_DELETION_BACKOFF_MS = [1_000, 2_000, 5_000, 10_000];
 const PROFILE_DETACH_WAIT_MS = 60_000;
 const PROFILE_DETACH_POLL_MS = 2_000;
+const PROFILE_FREE_CONFIRMATIONS = 3;
 
 export const createAwsGpuClient = ({
   access,
@@ -224,8 +225,11 @@ export const createAwsGpuClient = ({
       ...(template && version && { launchTemplate: { id: template, version } }),
       ...(found.LaunchTime && { launchedAt: found.LaunchTime.toISOString() }),
       tags,
-      ...(found.IamInstanceProfile?.Arn && {
-        instanceProfileArn: found.IamInstanceProfile.Arn,
+      ...(found.IamInstanceProfile && {
+        instanceProfileArn: z
+          .string()
+          .min(1)
+          .parse(found.IamInstanceProfile.Arn),
       }),
       ...(found.BlockDeviceMappings?.length && {
         blockDevices: found.BlockDeviceMappings.length,
@@ -280,9 +284,18 @@ export const createAwsGpuClient = ({
         throw error;
       });
 
-    return result?.IamInstanceProfileAssociations?.find((item) =>
+    const records = result?.IamInstanceProfileAssociations ?? [];
+    if (!records.length) return undefined;
+
+    const match = records.find((item) =>
       matchesBootstrap(item, instanceId, associationId),
-    )?.State;
+    );
+    if (!match?.State)
+      throw new Error(
+        `EC2 bootstrap profile cleanup unverified for association ${associationId}`,
+      );
+
+    return match.State;
   };
 
   return {
@@ -520,6 +533,8 @@ export const createAwsGpuClient = ({
       if (expectedId) {
         const target = id(instanceId);
         let state: IamInstanceProfileAssociation["State"];
+        let acknowledged = false;
+        let cleanReads = 0;
 
         try {
           while (true) {
@@ -543,6 +558,23 @@ export const createAwsGpuClient = ({
 
             if (state === "disassociated" && !current.some(isBootstrap)) break;
 
+            state ??= current.find((item) =>
+              matchesBootstrap(item, target, expectedId),
+            )?.State;
+
+            // An acknowledged detach can disappear before its terminal state is
+            // visible. Require independent, consecutive profile-free instance reads.
+            if (acknowledged && !state && current.length === 0) {
+              const host = await instance(target, window.stop);
+              cleanReads =
+                host.accountId === accountId && !host.instanceProfileArn
+                  ? cleanReads + 1
+                  : 0;
+              if (cleanReads >= PROFILE_FREE_CONFIRMATIONS) break;
+            } else {
+              cleanReads = 0;
+            }
+
             if (
               !removed &&
               (state === "associated" || state === "disassociating")
@@ -559,8 +591,10 @@ export const createAwsGpuClient = ({
                   );
 
                 // A terminal response can outlive the ID's visibility on later reads.
-                if (result && matchesBootstrap(result, target, expectedId))
+                if (result && matchesBootstrap(result, target, expectedId)) {
                   state = result.State;
+                  acknowledged = state === "disassociating";
+                }
               }
 
               removed = 1;

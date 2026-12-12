@@ -158,7 +158,16 @@ export const createRunPodProvider = ({
         // replacement gets this fresh name, also used to resume a cancelled Job.
         const replacement =
           bootPrefix(current.id) + randomBytes(12).toString("hex");
-        const boot = { previous, requestedAt: Date.now() };
+
+        // The new environment can appear before the old container's ERROR clears.
+        // Compare start times from RunPod only, never across machines.
+        const terminal = (observed: RunPod) =>
+          observed.desiredStatus === "TERMINATED" ||
+          (observed.desiredStatus === "ERROR" &&
+            observed.env?.GRADIATED_PROVIDER_INSTANCE_ID === replacement &&
+            Date.parse(observed.lastStartedAt ?? "") >
+              Date.parse(current.lastStartedAt ?? ""));
+
         await runpod.update(current.id, {
           imageName: image,
           ports: [],
@@ -176,7 +185,6 @@ export const createRunPodProvider = ({
         // Updating a stopped pod only changes its configuration; it stays stopped.
         if (current.desiredStatus === "EXITED") {
           signal?.throwIfAborted();
-          boot.requestedAt = Date.now();
           await runpod.start(current.id);
         }
         const deadline = Date.now() + 30 * 60 * 1000;
@@ -186,17 +194,13 @@ export const createRunPodProvider = ({
           if (signal?.aborted) {
             if (!joining) signal.throwIfAborted();
 
-            const peer = await tailnetTarget(replacement, boot).catch(
+            const peer = await tailnetTarget(replacement, previous).catch(
               () => null,
             );
             if (peer) signal.throwIfAborted();
 
             const observed = await pod(current.id).catch(() => null);
-            if (
-              observed?.desiredStatus === "ERROR" ||
-              observed?.desiredStatus === "TERMINATED"
-            )
-              signal.throwIfAborted();
+            if (observed && terminal(observed)) signal.throwIfAborted();
 
             await retryDelay();
             continue;
@@ -205,17 +209,14 @@ export const createRunPodProvider = ({
           const ready = await pod(current.id);
           if (signal?.aborted) continue;
 
-          if (
-            ready.desiredStatus === "ERROR" ||
-            ready.desiredStatus === "TERMINATED"
-          )
+          if (terminal(ready))
             throw new Error(
               `GPU bootstrap failed: pod is ${ready.desiredStatus}`,
             );
 
           if (ready.desiredStatus === "RUNNING") {
             try {
-              return await enrollment.install(replacement, payload, boot);
+              return await enrollment.install(replacement, payload, previous);
             } catch {
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }

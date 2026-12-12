@@ -232,7 +232,10 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    fleet operator before retrying. Never detach an unidentified replacement.
    If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
    verify the original association reached `disassociated` before retrying.
-   Empty EC2 results alone cannot confirm removal after a recent attach.
+   Empty results alone cannot confirm removal. If EC2 acknowledges the
+   specific detach and then drops its record, the Job requires three
+   consecutive checks with no active associations and a profile-free
+   instance in the expected account.
    An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
    means the host enrolled with access still outstanding or unverified.
    Check the bootstrap secret and profile association before committing the
@@ -241,12 +244,13 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
    A submitted RunPod reset or start gets up to 30 seconds to respond.
-   After a reset or start, the Job requires a new bootstrap device with a
-   Tailscale creation time at or after the request. If enrollment times out,
-   check the device identity, creation time and clock synchronization before
-   considering another request. A reconnected old device cannot enroll.
-   If interrupted while the host boots, the Job can wait for the bootstrap
-   peer until the original 30-minute join deadline before revoking its key.
+   After a RunPod reset or start, the Job requires a new device key and the
+   unique bootstrap name assigned to that replacement. Verify the replacement
+   identity before retrying in place. A reconnected old device cannot enroll.
+   If interrupted after key delivery, the Job can wait for the bootstrap
+   peer until the original join deadline before revoking its key. This is
+   10 minutes for a fresh EC2 launch and 30 minutes for EC2 replacements
+   and RunPod resets or starts.
    Termination cancels SSH setup and blocks new enrollment attempts. A
    submitted command can finish within its 30-minute timeout. The Job allows
    up to 45 minutes for that command, promotion and cleanup. If it reports

@@ -4,7 +4,10 @@ import {
   registerInstance,
   type RegistrationDependencies,
 } from "../../src/instances/registration.js";
-import type { InstanceProvider } from "../../src/instances/provider.js";
+import {
+  ResetRefusedError,
+  type InstanceProvider,
+} from "../../src/instances/provider.js";
 const id = "019d5a4a-0000-7000-8000-000000000001";
 const instance = {
   provider: "runpod",
@@ -488,7 +491,26 @@ describe("Kubernetes GPU enrollment", () => {
     expect(revocationFailed).toHaveBeenCalledWith();
   });
 
-  it("distinguishes a preflight refusal from an interrupted bootstrap", async () => {
+  it("reports an explicit provider reset refusal before inventory or enrollment", async () => {
+    const s = setup();
+    const progress = vi.fn();
+    const failure = new ResetRefusedError("Reset requires authorization");
+    s.provider.checkTailscaleEnrollment = async () => {
+      throw failure;
+    };
+    const instances = vi.spyOn(s.dependencies, "instances");
+    await expect(
+      registerInstance(s.dependencies, request, {
+        progress,
+        revocationFailed: vi.fn(),
+      }),
+    ).rejects.toBe(failure);
+    expect(progress).toHaveBeenLastCalledWith("reset_refused");
+    expect(instances).not.toHaveBeenCalled();
+    expect(s.provider.bootstrap).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes a tailnet preflight failure from an interrupted bootstrap", async () => {
     const revocationFailed = vi.fn();
     const progress = vi.fn();
     const control = { progress, revocationFailed };

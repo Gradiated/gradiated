@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ENROLL_COMMAND, type RunSsh } from "@gradiated/gpu-hosts";
 
 import { createAwsProvider } from "../../src/instances/ec2.js";
+import { ResetRefusedError } from "../../src/instances/provider.js";
 import { registerInstance } from "../../src/instances/registration.js";
 import { fakeEc2, INSTANCE } from "../support/aws.js";
 
@@ -476,7 +477,9 @@ describe("EC2 GPU hosts", () => {
   it("refuses a running instance that lost its bootstrap profile instead of waiting on a launcher that will not run", async () => {
     // As after enrollment removed the profile and the registration job restarted.
     const s = setup(fakeEc2({ launched: true, profile: false }));
-    await expect(s.provider.checkTailscaleEnrollment(INSTANCE)).rejects.toThrow(
+    const preflight = s.provider.checkTailscaleEnrollment(INSTANCE);
+    await expect(preflight).rejects.toBeInstanceOf(ResetRefusedError);
+    await expect(preflight).rejects.toThrow(
       `requires gpu-bootstrap-${INSTANCE} online in the tailnet, a stopped instance, or an authorized reset`,
     );
     expect(await s.provider.supportsInPlace!(INSTANCE, image)).toBe(false);
@@ -489,6 +492,20 @@ describe("EC2 GPU hosts", () => {
     ).resolves.toBeUndefined();
     expect(changes(s.host.calls)).toEqual([]);
     expect(s.bootstrapKey).not.toHaveBeenCalled();
+  });
+
+  it("keeps bootstrap configuration errors distinct from refused resets", async () => {
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    const provider = createAwsProvider({
+      client: ec2.client,
+      tailnet: { run: vi.fn(), status: ec2.status },
+    });
+    const preflight = provider.checkTailscaleEnrollment(INSTANCE);
+    await expect(preflight).rejects.toThrow(
+      "bootstrap key minting is not configured",
+    );
+    await expect(preflight).rejects.not.toBeInstanceOf(ResetRefusedError);
+    expect(changes(ec2.host.calls)).toEqual([]);
   });
 
   it("refuses a running instance already promoted to gpu-<UUID> instead of writing a secret it will never read", async () => {

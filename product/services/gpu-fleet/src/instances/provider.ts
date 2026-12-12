@@ -4,6 +4,8 @@ import type { EnrollmentPayload, EnrollmentResult } from "@gradiated/gpu-hosts";
 
 export type ProviderInstance = InstanceRegistration;
 
+export class ResetRefusedError extends Error {}
+
 // What enrollment measured, with the address the host serves from after promotion.
 export type GpuInventory = Omit<EnrollmentResult, "version" | "promotion">;
 

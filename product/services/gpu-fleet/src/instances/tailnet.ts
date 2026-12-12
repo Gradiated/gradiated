@@ -25,6 +25,11 @@ export type TailnetAccess = {
   readonly hasDevice?: (instanceId: string) => Promise<boolean>;
 };
 
+type ReplacementBoot = {
+  readonly previous: ReadonlySet<string>;
+  readonly requestedAt: number;
+};
+
 // Enrollment over Tailscale SSH to a host online as
 // gpu-bootstrap-<provider instance ID>, the same for every provider.
 export const tailnetEnrollment = (
@@ -33,8 +38,22 @@ export const tailnetEnrollment = (
 ) => {
   const target = async (
     providerInstanceId: string,
+    boot?: ReplacementBoot,
   ): Promise<SshTarget | null> => {
-    const peer = bootstrapPeer(await tailnet.status(), providerInstanceId);
+    const status = await tailnet.status();
+    // A previous boot can reconnect after reset, even if absent at preflight.
+    const candidates = boot
+      ? {
+          Peer: Object.fromEntries(
+            Object.entries(status.Peer ?? {}).filter(
+              ([id, device]) =>
+                !boot.previous.has(id) &&
+                Date.parse(device.Created ?? "") >= boot.requestedAt,
+            ),
+          ),
+        }
+      : status;
+    const peer = bootstrapPeer(candidates, providerInstanceId);
     return (
       peer && { host: peer.ip, port: 22, hostKeySha256: peer.hostKeysSha256 }
     );
@@ -43,11 +62,10 @@ export const tailnetEnrollment = (
   const install = async (
     providerInstanceId: string,
     payload: PreparedEnrollment,
-    previousHost?: string,
+    boot?: ReplacementBoot,
   ): Promise<GpuInventory> => {
-    const found = await target(providerInstanceId);
-    if (!found || found.host === previousHost)
-      throw new Error("No enrollment connection to the GPU host");
+    const found = await target(providerInstanceId, boot);
+    if (!found) throw new Error("No enrollment connection to the GPU host");
 
     if (!tailnet.releaseName || !tailnet.claimName)
       throw new Error("GPU tailnet name management is not configured");

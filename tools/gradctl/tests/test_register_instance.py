@@ -71,9 +71,11 @@ class RegistrationTests(RegistrationFixture):
         deployment = {'kind': 'Deployment', 'metadata': {'name': 'gpu-fleet', 'namespace': 'gpu-inference'},
                       'spec': {'template': {'spec': pod}}}
         self.source.write_text(yaml.safe_dump_all([{'kind': 'ServiceAccount'}, deployment]))
-        self.app = {'kind': 'Application', 'metadata': {'name': 'gpu-registration'},
-                    'spec': {'source': {'path': registration.OUTPUT.parent.as_posix()},
-                             'destination': {'namespace': 'gpu-inference'}}}
+        self.app = {'kind': 'Application', 'metadata': {'name': 'gpu-registration', 'namespace': 'argocd'},
+                    'spec': {'source': {'repoURL': 'https://github.com/Gradiated/infrastructure.git',
+                                        'targetRevision': 'main', 'path': registration.OUTPUT.parent.as_posix(),
+                                        'directory': {'include': 'register-instance.yaml'}},
+                             'destination': {'server': 'https://kubernetes.default.svc', 'namespace': 'gpu-inference'}}}
 
     def test_preview_is_an_inert_file_with_no_retries_or_reconciliation_triggers(self):
         result = self.render(provider='aws', instance='i-1234abcd')
@@ -169,15 +171,30 @@ class RegistrationTests(RegistrationFixture):
             self.render('--write')
         self.assertFalse((self.root / self.target.name).exists())
 
+    def test_write_requires_a_single_manual_source_selecting_only_the_job(self):
+        source = self.app['spec']['source']
+        changes = [
+            {'syncPolicy': {'automated': {}}},
+            {'sources': [{**source, 'path': 'other'}]},
+            {'destination': {'namespace': 'gpu-inference', 'server': 'https://other.example'}},
+            {'source': {**source, 'repoURL': 'https://github.com/Gradiated/other.git'}},
+            {'source': {**source, 'targetRevision': 'other'}},
+            {'source': {**source, 'path': 'gpu-inference'}},
+            {'source': {**source, 'directory': {'include': '*.yaml'}}},
+            {'source': {**source, 'directory': {**source['directory'], 'exclude': '*.yaml'}}},
+            {'source': {**source, 'directory': {**source['directory'], 'recurse': True}}},
+        ]
+        for change in changes:
+            with self.subTest(change=change):
+                app = {**self.app, 'spec': {**self.app['spec'], **change}}
+                self.application.write_text(json.dumps(app))
+                with self.assertRaises(CliError):
+                    self.render('--write')
+                self.assertFalse(self.target.exists())
+
     def test_requires_manual_application_and_exclusive_write(self):
         with self.assertRaises(CliError):
             self.render('--write')
-        for change in [{'syncPolicy': {'automated': {}}}, {'source': {'path': 'gpu-inference'}}]:
-            app = {**self.app, 'spec': {**self.app['spec'], **change}}
-            self.application.write_text(json.dumps(app))
-            with self.assertRaises(CliError):
-                self.render('--write')
-        self.assertFalse(self.target.exists())
         self.application.write_text(yaml.safe_dump(self.app))
         flags = ['--reset-running-pod', '--confirm-instance-id', 'sample123']
         result = self.render('--write', *flags)

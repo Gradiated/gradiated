@@ -1,6 +1,10 @@
 import { createRunPodClient, type RunPod } from "@gradiated/gpu-hosts";
 
-import type { InstanceProvider, ProviderInstance } from "./provider.js";
+import {
+  ResetRefusedError,
+  type InstanceProvider,
+  type ProviderInstance,
+} from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
 export interface RunPodOptions {
@@ -46,21 +50,22 @@ export const createRunPodProvider = ({
 
   return {
     async checkTailscaleEnrollment(podId, options) {
-      if (await tailnetTarget(podId)) return;
-
-      // A stopped or reset pod joins the tailnet only after registration
-      // re-images it with a bootstrap key.
       const current = await pod(podId);
       const resettable =
         current.desiredStatus === "EXITED" || options?.allowReset === true;
-      if (
-        !resettable ||
-        (!bootstrapKey && !current.env?.GRADIATED_TAILSCALE_BOOTSTRAP_KEY)
-      )
-        throw new Error(
-          `GPU registration requires gpu-bootstrap-${podId} online in the tailnet ` +
-            "(v5 GPU base image with a bootstrap key), a stopped pod, or an authorized reset",
-        );
+      const message =
+        `GPU registration requires gpu-bootstrap-${podId} online in the tailnet ` +
+        "(v5 GPU base image with a bootstrap key), a stopped pod, or an authorized reset";
+
+      if (!resettable) {
+        if (await tailnetTarget(podId)) return;
+        throw new ResetRefusedError(message);
+      }
+
+      // A replacement boot needs its own key, even if an old peer is online.
+      if (!bootstrapKey && !current.env?.GRADIATED_TAILSCALE_BOOTSTRAP_KEY)
+        throw new Error(message);
+      await tailnet.status();
     },
     async describe(podId) {
       const [found, identity] = await Promise.all([
@@ -123,8 +128,10 @@ export const createRunPodProvider = ({
       }
 
       signal?.throwIfAborted();
-      // Tailscale can still report the old boot after RunPod reports EXITED.
-      const previous = await tailnetTarget(current.id);
+      // Snapshot device identities even when old peers are offline or lack SSH keys.
+      const previous = new Set(
+        Object.keys((await tailnet.status()).Peer ?? {}),
+      );
 
       // Each pod gets its own single-use key, revoked once enrollment ends.
       signal?.throwIfAborted();
@@ -135,6 +142,7 @@ export const createRunPodProvider = ({
         // login is set. v5 pods expose no ports: Tailscale SSH is the only
         // shell, so the public SSH key is dropped too.
         signal?.throwIfAborted();
+        const boot = { previous, requestedAt: Date.now() };
         await runpod.update(current.id, {
           imageName: image,
           ports: [],
@@ -151,6 +159,7 @@ export const createRunPodProvider = ({
         // Updating a stopped pod only changes its configuration; it stays stopped.
         if (current.desiredStatus === "EXITED") {
           signal?.throwIfAborted();
+          boot.requestedAt = Date.now();
           await runpod.start(current.id);
         }
         const deadline = Date.now() + 30 * 60 * 1000;
@@ -160,9 +169,10 @@ export const createRunPodProvider = ({
           if (signal?.aborted) {
             if (!joining) signal.throwIfAborted();
 
-            // The old boot can still appear online while the new one joins.
-            const peer = await tailnetTarget(current.id).catch(() => null);
-            if (peer && peer.host !== previous?.host) signal.throwIfAborted();
+            const peer = await tailnetTarget(current.id, boot).catch(
+              () => null,
+            );
+            if (peer) signal.throwIfAborted();
 
             await retryDelay();
             continue;
@@ -181,11 +191,7 @@ export const createRunPodProvider = ({
 
           if (ready.desiredStatus === "RUNNING") {
             try {
-              return await enrollment.install(
-                ready.id,
-                payload,
-                previous?.host,
-              );
+              return await enrollment.install(ready.id, payload, boot);
             } catch {
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }

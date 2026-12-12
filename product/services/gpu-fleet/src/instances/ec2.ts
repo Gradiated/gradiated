@@ -11,11 +11,12 @@ import {
   type Ec2Instance,
 } from "@gradiated/gpu-hosts";
 
-import type {
-  GpuInventory,
-  InstanceProvider,
-  PreparedEnrollment,
-  ProviderInstance,
+import {
+  ResetRefusedError,
+  type GpuInventory,
+  type InstanceProvider,
+  type PreparedEnrollment,
+  type ProviderInstance,
 } from "./provider.js";
 import { tailnetEnrollment, type TailnetAccess } from "./tailnet.js";
 
@@ -306,11 +307,9 @@ export const createAwsProvider = ({
     return associationId;
   };
 
-  const refusal = (instanceId: string, reason: string) =>
-    new Error(
-      `GPU registration requires gpu-bootstrap-${instanceId} online in the tailnet, ` +
-        `a stopped instance, or an authorized reset: ${reason}`,
-    );
+  const refusalMessage = (instanceId: string, reason: string) =>
+    `GPU registration requires gpu-bootstrap-${instanceId} online in the tailnet, ` +
+    `a stopped instance, or an authorized reset: ${reason}`;
 
   const NOT_FRESH =
     "the instance no longer has its bootstrap instance profile, so it is not a fresh instance waiting for its secret";
@@ -327,9 +326,11 @@ export const createAwsProvider = ({
     if (!tailnet.hasDevice)
       throw new Error("GPU tailnet device lookup is not configured");
     if (await tailnet.hasDevice(uuid))
-      throw refusal(
-        instanceId,
-        `gpu-${uuid} already exists in the tailnet, so its launcher already ran`,
+      throw new ResetRefusedError(
+        refusalMessage(
+          instanceId,
+          `gpu-${uuid} already exists in the tailnet, so its launcher already ran`,
+        ),
       );
   };
 
@@ -355,18 +356,20 @@ export const createAwsProvider = ({
       // instance that is not, and a stopped one is re-imaged as it starts.
       const { state } = await client.instance(instanceId);
       if ((state !== "running" && state !== "stopped") || !bootstrapKey)
-        throw refusal(
-          instanceId,
-          bootstrapKey
-            ? `the instance is ${state}`
-            : "bootstrap key minting is not configured",
+        throw new Error(
+          refusalMessage(
+            instanceId,
+            bootstrapKey
+              ? `the instance is ${state}`
+              : "bootstrap key minting is not configured",
+          ),
         );
       if (
         state === "running" &&
         options?.allowReset !== true &&
         !(await freshProfile(instanceId))
       )
-        throw refusal(instanceId, NOT_FRESH);
+        throw new ResetRefusedError(refusalMessage(instanceId, NOT_FRESH));
     },
 
     async isStopped(instanceId) {
@@ -408,7 +411,7 @@ export const createAwsProvider = ({
         // Any other instance would never read the secret, and the wait could
         // only time out.
         if (!(await freshProfile(instanceId)))
-          throw refusal(instanceId, NOT_FRESH);
+          throw new ResetRefusedError(refusalMessage(instanceId, NOT_FRESH));
         await neverPromoted(instanceId, payload.instanceId);
         return withBootstrapKey(instanceId, image, async (deliver) => {
           await deliver();

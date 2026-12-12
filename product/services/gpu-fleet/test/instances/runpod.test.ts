@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { ResetRefusedError } from "../../src/instances/provider.js";
 import { createRunPodProvider } from "../../src/instances/runpod.js";
 import { ENROLL_COMMAND, type RunSsh } from "@gradiated/gpu-hosts";
 import { fakeRunPod, rtxPod, v2Pod } from "../support/runpod.js";
@@ -43,6 +44,14 @@ const running = {
   desiredStatus: "RUNNING",
   imageName: image,
 };
+const newBoot = () => ({
+  Peer: {
+    replacement: {
+      ...bootstrapStatus().Peer.node,
+      Created: new Date().toISOString(),
+    },
+  },
+});
 const setup = (pod = running) => {
   const runpod = fakeRunPod(pod);
   const run = vi.fn<RunSsh>(async () => enrolled(false));
@@ -119,9 +128,11 @@ describe("RunPod Kubernetes enrollment", () => {
         old.Peer.node.TailscaleIPs = ["100.64.0.8"];
         const status = vi
           .fn()
+          .mockResolvedValueOnce({
+            Peer: { node: { ...old.Peer.node, Online: false } },
+          })
           .mockResolvedValueOnce(old)
-          .mockResolvedValueOnce(old)
-          .mockResolvedValue(bootstrapStatus());
+          .mockImplementation(async () => newBoot());
         const provider = createRunPodProvider({
           apiKey: "test",
           fetch: async (input, init) => {
@@ -163,9 +174,20 @@ describe("RunPod Kubernetes enrollment", () => {
       old.Peer.node.TailscaleIPs = ["100.64.0.8"];
       const status = vi
         .fn()
+        .mockResolvedValueOnce({ Peer: {} })
+        .mockResolvedValueOnce({
+          Peer: {
+            node: {
+              ...old.Peer.node,
+              Created: new Date(Date.now() - 60000).toISOString(),
+            },
+          },
+        })
         .mockResolvedValueOnce(old)
-        .mockResolvedValueOnce(old)
-        .mockResolvedValue(bootstrapStatus());
+        .mockResolvedValueOnce({
+          Peer: { node: { ...old.Peer.node, Created: "invalid" } },
+        })
+        .mockImplementation(async () => newBoot());
       const run = vi.fn<RunSsh>(async () => enrolled(false));
       const revoke = vi.fn(async () => {});
       const provider = createRunPodProvider({
@@ -188,7 +210,7 @@ describe("RunPod Kubernetes enrollment", () => {
           allowReset: true,
         },
       );
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(25000);
       expect(run).not.toHaveBeenCalled();
       expect(revoke).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(5000);
@@ -208,6 +230,7 @@ describe("RunPod Kubernetes enrollment", () => {
       old.Peer.node.TailscaleIPs = ["100.64.0.8"];
       const s = setup();
       let started = false;
+      let firstPoll = true;
       const fetch = vi.fn(
         async (input: string | URL | Request, init?: RequestInit) => {
           const method = init?.method ?? "GET";
@@ -241,13 +264,48 @@ describe("RunPod Kubernetes enrollment", () => {
         bootstrapKey,
         tailnet: {
           run: s.run,
-          status: async () =>
-            started ? bootstrapStatus() : stale ? old : { Peer: {} },
+          status: async () => {
+            if (!started)
+              return stale
+                ? {
+                    Peer: {
+                      node: { ...old.Peer.node, sshHostKeys: [] },
+                      stale: old.Peer.node,
+                    },
+                  }
+                : { Peer: {} };
+            if (firstPoll && stale) {
+              firstPoll = false;
+              return {
+                Peer: {
+                  node: { ...old.Peer.node, Created: new Date().toISOString() },
+                },
+              };
+            }
+            return newBoot();
+          },
           releaseName: async () => 0,
           claimName: async () => "100.64.1.2",
         },
       });
-      await provider.bootstrap(await provider.describe("pod1"), image, payload);
+      vi.useFakeTimers();
+      try {
+        await provider.checkTailscaleEnrollment("pod1");
+        const result = provider.bootstrap(
+          await provider.describe("pod1"),
+          image,
+          payload,
+        );
+        await vi.advanceTimersByTimeAsync(5000);
+        if (stale) {
+          expect(s.run).not.toHaveBeenCalled();
+          expect(revoke).not.toHaveBeenCalled();
+        }
+        await vi.advanceTimersByTimeAsync(5000);
+        await result;
+      } finally {
+        vi.useRealTimers();
+      }
       expect(s.run).toHaveBeenCalledOnce();
       expect(s.run.mock.calls[0]![0].host).toBe("100.64.0.9");
       const patch = fetch.mock.calls.find(
@@ -457,6 +515,9 @@ describe("RunPod tailnet enrollment", () => {
 
   it("requires the pod in the tailnet when no legacy public SSH is configured", async () => {
     const s = tailnetSetup([{ Peer: {} }]);
+    await expect(
+      s.provider.checkTailscaleEnrollment("pod1"),
+    ).rejects.toBeInstanceOf(ResetRefusedError);
     await expect(s.provider.checkTailscaleEnrollment("pod1")).rejects.toThrow(
       "gpu-bootstrap-pod1 online in the tailnet",
     );

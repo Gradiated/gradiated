@@ -1,7 +1,11 @@
 import type { InstanceService } from "@gradiated/control";
 
 import type { EnrollmentPayload } from "@gradiated/gpu-hosts";
-import type { InstanceProvider, ProviderInstance } from "./provider.js";
+import {
+  ResetRefusedError,
+  type InstanceProvider,
+  type ProviderInstance,
+} from "./provider.js";
 
 export type GpuHostProvider =
   | {
@@ -127,7 +131,12 @@ export const registerInstance = async (
   const options = { allowReset: resetRunningPod };
 
   enter("tailnet_preflight");
-  await provider.checkTailscaleEnrollment(providerInstanceId, options);
+  try {
+    await provider.checkTailscaleEnrollment(providerInstanceId, options);
+  } catch (error) {
+    if (error instanceof ResetRefusedError) enter("reset_refused");
+    throw error;
+  }
 
   enter("reset_preflight");
   if (
@@ -136,7 +145,7 @@ export const registerInstance = async (
     !(await provider.supportsInPlace?.(providerInstanceId, image))
   ) {
     enter("reset_refused");
-    throw new Error(
+    throw new ResetRefusedError(
       "Refusing to reset a running host. Enroll it in place over the tailnet.",
     );
   }

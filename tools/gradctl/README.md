@@ -241,6 +241,10 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
    A submitted RunPod reset or start gets up to 30 seconds to respond.
+   After a reset or start, the Job requires a new bootstrap device with a
+   Tailscale creation time at or after the request. If enrollment times out,
+   check the device identity, creation time and clock synchronization before
+   considering another request. A reconnected old device cannot enroll.
    If interrupted while the host boots, the Job can wait for the bootstrap
    peer until the original 30-minute join deadline before revoking its key.
    Termination cancels SSH setup and blocks new enrollment attempts. A

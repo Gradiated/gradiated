@@ -166,6 +166,25 @@ def job(fleet, arguments, provider, aws_account_id):
                      'template': {'spec': pod}}}
 
 
+def manual_registration_app(app):
+    spec = app['spec']
+    # Argo uses sources instead of source whenever the list is populated.
+    if spec.get('sources') or 'automated' in spec.get('syncPolicy', {}):
+        return False
+    source = spec['source']
+    directory = source.get('directory', {})
+    return (
+        app['kind'] == 'Application' and app['metadata']['name'] == 'gpu-registration'
+        and app['metadata']['namespace'] == 'argocd'
+        and spec['destination']['server'] == 'https://kubernetes.default.svc'
+        and spec['destination']['namespace'] == 'gpu-inference'
+        and source['repoURL'] == 'https://github.com/Gradiated/infrastructure.git'
+        and source['targetRevision'] == 'main' and source['path'] == OUTPUT.parent.as_posix()
+        and directory.get('include') == OUTPUT.name and not directory.get('exclude')
+        and not directory.get('recurse')
+    )
+
+
 def run(ctx: Context) -> Result:
     args = ctx.args
     if not re.fullmatch(IDS[args.provider], args.instance_id):
@@ -194,11 +213,7 @@ def run(ctx: Context) -> Result:
         rendered = yaml.safe_dump(manifest, sort_keys=False, width=120)
         if args.write:
             app = yaml.safe_load((root / APPLICATION).read_text())
-            spec = app['spec']
-            if (app['kind'] != 'Application' or app['metadata']['name'] != 'gpu-registration' or
-                    spec['source']['path'] != OUTPUT.parent.as_posix() or
-                    spec['destination']['namespace'] != 'gpu-inference' or
-                    'automated' in spec.get('syncPolicy', {}) or target.parent.resolve() != target.parent):
+            if not manual_registration_app(app) or target.parent.resolve() != target.parent:
                 raise CliError(f'expected a dedicated manual gpu-registration Application in {APPLICATION}')
             target.parent.mkdir(parents=True, exist_ok=True)
             with target.open('x') as output:

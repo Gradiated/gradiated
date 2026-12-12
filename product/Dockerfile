@@ -71,4 +71,13 @@ COPY --from=build --chown=node:node /app /app
 
 USER node
 
+# Exercise the registration Job's entrypoint and production imports without a target.
+RUN --network=none node -e '\
+  const assert = require("node:assert/strict"); \
+  const result = require("node:child_process").spawnSync(process.execPath, \
+    ["services/gpu-fleet/dist/register-instance.js"], { encoding: "utf8", timeout: 15000, killSignal: "SIGKILL" }); \
+  assert.equal(result.status, 1); \
+  assert.equal(result.stdout, ""); \
+  assert.deepEqual(JSON.parse(result.stderr), { event: "invalid_registration_arguments", stage: "arguments" });'
+
 CMD ["node", "services/api/dist/server.js"]

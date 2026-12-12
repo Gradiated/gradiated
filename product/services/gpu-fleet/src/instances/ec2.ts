@@ -8,6 +8,7 @@ import {
   prepareReplacement,
   removeBootstrapAccess,
   replacementProgress,
+  replacementSettled,
   replaceWithTemplateImage,
   type AwsGpuClient,
   type Ec2Instance,
@@ -223,6 +224,16 @@ export const createAwsProvider = ({
       return state === "running";
     });
 
+  const requireAttachedRoot = (instanceId: string, state?: string) => {
+    // A visible peer does not prove a root is attached after "failed-detached".
+    if (state === "failed-detached") {
+      audit?.({ event: "aws_root_volume_detached" });
+      throw new Error(
+        `Replacing the root volume of ${instanceId} failed-detached. Verify the root attachment before retrying enrollment.`,
+      );
+    }
+  };
+
   // An unfinished task can swap the root under an SSH session or consume
   // the single-use key on the old volume just before it is wiped.
   const replacementsSettled = async (
@@ -246,13 +257,7 @@ export const createAwsProvider = ({
         },
       );
     }
-    // A visible peer does not prove a root is attached after "failed-detached".
-    if (last?.state === "failed-detached") {
-      audit?.({ event: "aws_root_volume_detached" });
-      throw new Error(
-        `Replacing the root volume of ${instanceId} failed-detached. Verify the root attachment before retrying enrollment.`,
-      );
-    }
+    requireAttachedRoot(instanceId, last?.state);
     // EC2 retains the original root on "failed". A reachable peer there
     // can enroll in place without receiving a new bootstrap key.
     const retained = purpose === "enroll" && last?.state === "failed";
@@ -309,15 +314,17 @@ export const createAwsProvider = ({
       `replace-root-volume task ${task.id}`,
       reimageTimeoutMs,
       async () => {
-        const { state: taskState } = await client.replaceRootVolumeTask(
+        const currentTask = await client.replaceRootVolumeTask(
           instanceId,
           task.id,
         );
-        if (taskState.startsWith("fail"))
+        if (!replacementSettled(currentTask)) return false;
+        requireAttachedRoot(instanceId, currentTask.state);
+        if (currentTask.state !== "succeeded")
           throw new Error(
-            `Replacing the root volume of ${instanceId} ${taskState}`,
+            `Replacing the root volume of ${instanceId} ${currentTask.state}`,
           );
-        return taskState === "succeeded";
+        return true;
       },
     );
     await running(

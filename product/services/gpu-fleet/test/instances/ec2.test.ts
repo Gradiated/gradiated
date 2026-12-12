@@ -844,19 +844,32 @@ describe("EC2 GPU hosts", () => {
     },
   );
 
-  it("writes no key when the root volume replacement fails", async () => {
-    const ec2 = fakeEc2({ state: "stopped" });
-    ec2.client.replaceRootVolumeTask = async (_id, task) => ({
-      id: task,
-      state: "failed",
-    });
-    const s = setup(ec2);
-    await expect(
-      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
-    ).rejects.toThrow("failed");
-    expect(s.host.secrets).toEqual([]);
-    expect(s.bootstrapKey).not.toHaveBeenCalled();
-  });
+  it.each(["failed", "failed-detached"])(
+    "waits for a failing replacement to settle as %s without granting access",
+    async (state) => {
+      const s = setup(fakeEc2({ state: "stopped" }));
+      const poll = vi
+        .spyOn(s.client, "replaceRootVolumeTask")
+        .mockResolvedValueOnce({ id: "replacevol-1", state: "failing" })
+        .mockResolvedValueOnce({ id: "replacevol-1", state });
+      await expect(
+        s.provider.bootstrap(
+          await s.provider.describe(INSTANCE),
+          image,
+          payload,
+        ),
+      ).rejects.toThrow(state);
+      expect(poll).toHaveBeenCalledTimes(2);
+      const detached = s.audit.mock.calls.filter(
+        ([entry]) => entry.event === "aws_root_volume_detached",
+      );
+      expect(detached).toHaveLength(state === "failed-detached" ? 1 : 0);
+      expect(s.host.secrets).toEqual([]);
+      expect(s.host.profile).toBe(false);
+      expect(s.bootstrapKey).not.toHaveBeenCalled();
+      expect(s.run).not.toHaveBeenCalled();
+    },
+  );
 
   it.each(["running", "stopped"])(
     "refuses to reset a %s instance with another instance profile before replacing its root",

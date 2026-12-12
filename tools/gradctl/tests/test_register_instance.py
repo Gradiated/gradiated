@@ -141,7 +141,7 @@ class RegistrationTests(RegistrationFixture):
                                .replace('aws/000000000000,runpod/test', 'runpod/test'))
         pod = self.render().data['manifest']['spec']['template']['spec']
         self.assertNotIn('AWS_GPU_', str(pod))
-        self.assertEqual(pod['terminationGracePeriodSeconds'], 720)
+        self.assertEqual(pod['terminationGracePeriodSeconds'], 2700)
         with self.assertRaises(CliError):
             self.render(provider='aws', instance='i-1234abcd')
 

@@ -47,7 +47,7 @@ const withServer = async (
           });
           stream.on("end", () => {
             calls.push({ command: info.command, input });
-            if (onInput) return onInput();
+            onInput?.();
             if (code) stream.stderr.write(stderr);
             stream.write(code ? "sensitive-output" : "{}\n");
             stream.exit(code);
@@ -80,7 +80,7 @@ describe("pinned Tailscale SSH", () => {
     expect(socket.readableLength).toBe(0);
   });
 
-  it("interrupts a stalled command without waiting for its enrollment timeout", async () => {
+  it("keeps the SSH result when cancelled after submitting enrollment", async () => {
     const stop = new AbortController();
     await withServer(
       async (port, calls) => {
@@ -91,7 +91,8 @@ describe("pinned Tailscale SSH", () => {
             "synthetic",
             30 * 60_000,
           ),
-        ).rejects.toThrow("interrupted");
+        ).resolves.toBe("{}\n");
+        expect(stop.signal.aborted).toBe(true);
         expect(calls).toHaveLength(1);
       },
       0,

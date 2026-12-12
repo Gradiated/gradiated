@@ -227,10 +227,11 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    Cancellation during the AMI lookup or bootstrap profile check stops the pending
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
-   Termination interrupts pending SSH and provider requests. It cannot undo
-   a command already sent to a host. After a successful SSH response the Job
-   finishes promotion and reports inventory if possible. It allows up to
-   twelve minutes for promotion and cleanup. A forced stop or
+   Termination cancels SSH setup and blocks new enrollment attempts. A
+   submitted command can finish within its 30-minute timeout. The Job allows
+   up to 45 minutes for that command, promotion and cleanup. If it reports
+   `instance_registration_completed_after_interrupt`, preserve the returned
+   inventory even if the Job failed. Do not retry enrollment. A forced stop or
    stalled provider request can interrupt cleanup. Verify bootstrap access
    and key revocation separately after any interruption.
 4. Keep the finished Job until a reviewed removal of the manifest has merged.

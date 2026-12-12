@@ -128,8 +128,8 @@ def job(fleet, arguments, provider, aws_account_id):
     }
     pod = {
         'serviceAccountName': 'gpu-fleet', 'automountServiceAccountToken': False,
-        # Two three-minute promotion waits plus credential cleanup and sidecar shutdown.
-        'enableServiceLinks': False, 'restartPolicy': 'Never', 'terminationGracePeriodSeconds': 720,
+        # Allow 30 minutes for submitted SSH, two 3-minute promotion waits and cleanup.
+        'enableServiceLinks': False, 'restartPolicy': 'Never', 'terminationGracePeriodSeconds': 45 * 60,
         'securityContext': {'runAsNonRoot': True, 'runAsUser': 1000, 'runAsGroup': 1000,
                             'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}},
         'initContainers': [tailscale], 'containers': [command],

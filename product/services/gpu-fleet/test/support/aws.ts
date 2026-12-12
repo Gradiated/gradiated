@@ -147,9 +147,9 @@ export const fakeEc2 = (
     },
     associateBootstrapProfile: async (id) => {
       host.calls.push(`associateBootstrapProfile ${id}`);
-      if (host.profile) return false;
+      if (host.profile) return;
       host.profile = true;
-      return true;
+      return "iip-assoc-test";
     },
     disassociateBootstrapProfile: async (id) => {
       host.calls.push(`disassociateBootstrapProfile ${id}`);

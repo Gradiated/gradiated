@@ -67,6 +67,9 @@ export const sshRunner =
       );
       client.on("ready", () => {
         if (settled) return;
+        // Disconnecting after exec can kill enrollment on the host. The
+        // command timeout still applies while waiting for its inventory.
+        signal?.removeEventListener("abort", cancel);
         client.exec(command, (error, stream) => {
           if (settled) {
             stream?.destroy();

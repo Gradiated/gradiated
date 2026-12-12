@@ -594,18 +594,22 @@ describe("EC2 GPU hosts", () => {
     const { sent, client } = setup(({ name }) => {
       if (name === "DescribeIamInstanceProfileAssociationsCommand")
         return { IamInstanceProfileAssociations: associated };
-      if (name === "AssociateIamInstanceProfileCommand")
+      if (name === "AssociateIamInstanceProfileCommand") {
         associated = [
           {
             AssociationId: "iip-assoc-1",
             IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
           },
         ];
+        return { IamInstanceProfileAssociation: associated[0] };
+      }
       if (name === "DisassociateIamInstanceProfileCommand") associated = [];
       return {};
     });
-    await expect(client.associateBootstrapProfile(ID)).resolves.toBe(true);
-    await expect(client.associateBootstrapProfile(ID)).resolves.toBe(false);
+    await expect(client.associateBootstrapProfile(ID)).resolves.toBe(
+      "iip-assoc-1",
+    );
+    await expect(client.associateBootstrapProfile(ID)).resolves.toBeUndefined();
     await expect(client.disassociateBootstrapProfile(ID)).resolves.toEqual({
       removed: 1,
       kept: [],
@@ -623,6 +627,57 @@ describe("EC2 GPU hosts", () => {
         input: { AssociationId: "iip-assoc-1" },
       },
     ]);
+  });
+
+  it("waits for its own new association to become visible and detachable", async () => {
+    const clock = fakeClock();
+    const profile = {
+      AssociationId: "new",
+      IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
+    };
+    const history = [
+      [],
+      [{ ...profile, State: "associating" }],
+      [{ ...profile, State: "associated" }],
+      [],
+    ];
+    const { client, sent } = setup(({ name }) => {
+      if (name === "DescribeIamInstanceProfileAssociationsCommand")
+        return { IamInstanceProfileAssociations: history.shift() };
+      return {};
+    }, clock);
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).resolves.toEqual({ removed: 1, kept: [] });
+    expect(sent.filter((call) => call.name.startsWith("Disassociate"))).toEqual(
+      [
+        {
+          name: "DisassociateIamInstanceProfileCommand",
+          input: { AssociationId: "new" },
+        },
+      ],
+    );
+    expect(history).toHaveLength(0);
+  });
+
+  it("fails closed if a different association replaces the one being cleaned up", async () => {
+    const { client, sent } = setup(
+      () => ({
+        IamInstanceProfileAssociations: [
+          {
+            AssociationId: "replacement",
+            IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
+          },
+        ],
+      }),
+      fakeClock(),
+    );
+
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).rejects.toThrow("waiting for detachment");
+    expect(sent.every((call) => call.name.startsWith("Describe"))).toBe(true);
   });
 
   it("waits for a bootstrap profile already disassociating to disappear", async () => {
@@ -724,9 +779,9 @@ describe("EC2 GPU hosts", () => {
           : {},
       );
     const bootstrap = withProfile(BOOTSTRAP_PROFILE_ARN);
-    await expect(bootstrap.client.associateBootstrapProfile(ID)).resolves.toBe(
-      false,
-    );
+    await expect(
+      bootstrap.client.associateBootstrapProfile(ID),
+    ).resolves.toBeUndefined();
     const other = withProfile(
       "arn:aws:iam::111122223333:instance-profile/something-else",
     );

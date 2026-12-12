@@ -91,6 +91,7 @@ export const replacementProgress = async (
 export const removeBootstrapAccess = async (
   client: AwsGpuClient,
   instanceId: string,
+  associationId?: string,
 ) => {
   const left: string[] = [];
   let kept: string[] = [];
@@ -98,7 +99,7 @@ export const removeBootstrapAccess = async (
     left.push("its bootstrap secret");
   });
   await client
-    .disassociateBootstrapProfile(instanceId)
+    .disassociateBootstrapProfile(instanceId, undefined, associationId)
     .then((result) => {
       kept = result.kept;
     })

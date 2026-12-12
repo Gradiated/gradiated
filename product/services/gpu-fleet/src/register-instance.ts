@@ -30,6 +30,10 @@ try {
       process.exitCode = 1;
     },
   });
+  if (stop.signal.aborted)
+    process.stderr.write(
+      '{"event":"instance_registration_completed_after_interrupt"}\n',
+    );
   process.stdout.write(JSON.stringify(result) + "\n");
 } catch {
   // Only fixed stage names are safe. Provider errors can contain signed URLs.

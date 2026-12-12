@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 
 import {
   managedInstance,
@@ -59,11 +60,7 @@ export const createAwsProvider = ({
   reimageTimeoutMs = 30 * MINUTE,
 }: AwsOptions): InstanceProvider => {
   const enrollment = tailnetEnrollment(tailnet, audit);
-  const sleep = async () => {
-    signal?.throwIfAborted();
-    await new Promise((resolve) => setTimeout(resolve, pollMs));
-    signal?.throwIfAborted();
-  };
+  const sleep = () => delay(pollMs, undefined, { signal });
 
   const managed = (instanceId: string) => managedInstance(client, instanceId);
 
@@ -72,8 +69,13 @@ export const createAwsProvider = ({
   const removeCredentials = async (
     instanceId: string,
     inventory: GpuInventory,
+    associationId?: string,
   ) => {
-    const { left, kept } = await removeBootstrapAccess(client, instanceId);
+    const { left, kept } = await removeBootstrapAccess(
+      client,
+      instanceId,
+      associationId,
+    );
     if (kept.length) {
       audit?.({
         event: "aws_instance_profile_left",
@@ -285,13 +287,16 @@ export const createAwsProvider = ({
       10 * MINUTE,
     );
     signal?.throwIfAborted();
-    const attached = await client.associateBootstrapProfile(instanceId, signal);
-    if (attached)
+    const associationId = await client.associateBootstrapProfile(
+      instanceId,
+      signal,
+    );
+    if (associationId)
       audit?.({
         event: "aws_bootstrap_profile_associated",
         provider_instance_id: instanceId,
       });
-    return attached;
+    return associationId;
   };
 
   const refusal = (instanceId: string, reason: string) =>
@@ -419,7 +424,7 @@ export const createAwsProvider = ({
           `Refusing to re-image EC2 instance ${instanceId} while it is ${current.state}`,
         );
       return withBootstrapKey(instanceId, image, async (deliver) => {
-        const attached = await reimage(current);
+        const associationId = await reimage(current);
         let inventory: GpuInventory;
         try {
           await deliver();
@@ -432,9 +437,13 @@ export const createAwsProvider = ({
         } catch (error) {
           // Undo only the profile that this attempt attached. Cleanup must
           // run even if a cancellation interrupted the join.
-          if (attached)
+          if (associationId)
             await client
-              .disassociateBootstrapProfile(instanceId)
+              .disassociateBootstrapProfile(
+                instanceId,
+                undefined,
+                associationId,
+              )
               .catch(() =>
                 audit?.({
                   event: "aws_bootstrap_profile_removal_failed",
@@ -443,7 +452,7 @@ export const createAwsProvider = ({
               );
           throw error;
         }
-        return removeCredentials(instanceId, inventory);
+        return removeCredentials(instanceId, inventory, associationId);
       });
     },
   };

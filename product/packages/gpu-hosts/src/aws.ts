@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   AssociateIamInstanceProfileCommand,
   CreateReplaceRootVolumeTaskCommand,
@@ -150,14 +151,14 @@ export const createAwsGpuClient = ({
   access,
   ec2,
   secrets,
-  sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  sleep = (ms, signal) => delay(ms, undefined, { signal }),
   now = Date.now,
 }: {
   readonly access: AwsGpuAccess;
   // Injected by tests; built from the assumed operator role otherwise.
   readonly ec2?: EC2Client;
   readonly secrets?: SecretsManagerClient;
-  readonly sleep?: (ms: number) => Promise<void>;
+  readonly sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   readonly now?: () => number;
 }) => {
   const accountId = awsAccountOf(access.roleArn);
@@ -227,7 +228,7 @@ export const createAwsGpuClient = ({
     };
   };
 
-  const associations = async (instanceId: string) =>
+  const associations = async (instanceId: string, signal?: AbortSignal) =>
     (
       await compute.send(
         new DescribeIamInstanceProfileAssociationsCommand({
@@ -239,6 +240,7 @@ export const createAwsGpuClient = ({
             },
           ],
         }),
+        signal ? { abortSignal: signal } : {},
       )
     ).IamInstanceProfileAssociations ?? [];
 
@@ -419,16 +421,19 @@ export const createAwsGpuClient = ({
         throw new Error(
           `EC2 instance ${instanceId} is still detaching its bootstrap instance profile`,
         );
-      if (current.length) return false;
+      if (current.length) return;
 
       signal?.throwIfAborted();
-      await compute.send(
+      const result = await compute.send(
         new AssociateIamInstanceProfileCommand({
           InstanceId: id(instanceId),
           IamInstanceProfile: { Name: access.bootstrapInstanceProfile },
         }),
       );
-      return true;
+      const associationId = result.IamInstanceProfileAssociation?.AssociationId;
+      if (!associationId) throw new Error("Missing EC2 profile association ID");
+
+      return associationId;
     },
 
     // Removes only the bootstrap profile, leaving the enrolled host with none
@@ -437,32 +442,50 @@ export const createAwsGpuClient = ({
     disassociateBootstrapProfile: async (
       instanceId: string,
       signal?: AbortSignal,
+      expectedId?: string,
     ) => {
-      let current = await associations(instanceId);
-      const isBootstrap = (association: (typeof current)[number]) =>
-        isBootstrapProfile(association.IamInstanceProfile?.Arn);
-      const bootstrap = current.filter(isBootstrap);
-
-      for (const association of bootstrap) {
-        if (association.State === "disassociating") continue;
-        signal?.throwIfAborted();
-        await compute.send(
-          new DisassociateIamInstanceProfileCommand({
-            AssociationId: association.AssociationId,
-          }),
-        );
-      }
-
+      const timeout = AbortSignal.timeout(PROFILE_DETACH_WAIT_MS);
+      const stop = signal ? AbortSignal.any([signal, timeout]) : timeout;
       const deadline = now() + PROFILE_DETACH_WAIT_MS;
-      while (current.some(isBootstrap)) {
+      const refresh = async () => {
         if (now() + PROFILE_DETACH_POLL_MS > deadline)
           throw new Error(
             `EC2 instance ${instanceId} still has its bootstrap instance profile after waiting for detachment`,
           );
 
-        await sleep(PROFILE_DETACH_POLL_MS);
-        current = await associations(instanceId);
+        await sleep(PROFILE_DETACH_POLL_MS, stop);
+        return associations(instanceId, stop);
+      };
+
+      let current = await associations(instanceId, stop);
+      const isBootstrap = (association: (typeof current)[number]) =>
+        isBootstrapProfile(association.IamInstanceProfile?.Arn) &&
+        (!expectedId || association.AssociationId === expectedId);
+
+      // After an attach, an empty describe can be stale. Wait for this
+      // attempt's association and never detach a replacement.
+      while (
+        expectedId &&
+        !current.some(
+          (item) => isBootstrap(item) && item.State !== "associating",
+        )
+      )
+        current = await refresh();
+
+      const bootstrap = current.filter(isBootstrap);
+
+      for (const association of bootstrap) {
+        if (association.State === "disassociating") continue;
+        stop.throwIfAborted();
+        await compute.send(
+          new DisassociateIamInstanceProfileCommand({
+            AssociationId: association.AssociationId,
+          }),
+          { abortSignal: stop },
+        );
       }
+
+      while (current.some(isBootstrap)) current = await refresh();
 
       return {
         removed: bootstrap.length,
@@ -544,7 +567,7 @@ export const createAwsGpuClient = ({
           throw new Error(
             `Bootstrap secret ${name} is still being deleted; retry once its deletion finishes`,
           );
-        await sleep(wait);
+        await sleep(wait, signal);
       }
     },
 

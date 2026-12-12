@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   createRunPodClient,
   type EnrollmentPayload,
@@ -174,7 +175,7 @@ export const createRunPodProvider = ({
             }
           }
           signal?.throwIfAborted();
-          await new Promise((resolve) => setTimeout(resolve, 10000));
+          await delay(10_000, undefined, { signal });
         }
         throw new Error(
           "GPU bootstrap did not become ready; provider capacity was left intact",

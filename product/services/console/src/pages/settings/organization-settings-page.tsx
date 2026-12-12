@@ -25,7 +25,7 @@ import { errorMessage } from "@/lib/errors";
 import { queryKeys } from "@/lib/query-keys";
 import { canManageOrganization } from "@/lib/roles";
 import { NameSetting } from "./name-setting";
-import { SettingsHeader } from "./settings-layout";
+import { ReadOnlyNotice, SettingsHeader } from "./settings-layout";
 import { SlugSetting } from "./slug-setting";
 
 export const OrganizationSettingsPage = () => {
@@ -53,6 +53,10 @@ export const OrganizationSettingsPage = () => {
       <SettingsHeader
         title="Organization"
         description="Manage the name and slug shared by every workspace in this organization."
+      />
+      <ReadOnlyNotice
+        organization={selectedOrganization}
+        subject="the name, slug and joining settings"
       />
       {selectedOrganization ? (
         <div className="space-y-4">

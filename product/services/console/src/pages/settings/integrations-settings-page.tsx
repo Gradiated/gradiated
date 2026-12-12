@@ -73,7 +73,10 @@ import {
 import { canManageOrganization } from "@/lib/roles";
 import { LoadFailed } from "@/pages/console-page";
 import { OrganizationIntegrations } from "@/pages/settings/organization-integrations";
-import { SettingsHeader } from "@/pages/settings/settings-layout";
+import {
+  ReadOnlyNotice,
+  SettingsHeader,
+} from "@/pages/settings/settings-layout";
 
 export const IntegrationsSettingsPage = () => {
   const { workspaceId, selectedOrganization, user } = useProductContext();
@@ -131,6 +134,12 @@ const WorkspaceIntegrations = () => {
           training loggers.
         </p>
       </div>
+      {integrations.isError ? null : (
+        <ReadOnlyNotice
+          organization={selectedOrganization}
+          subject="this workspace's integrations"
+        />
+      )}
       <IntegrationsSection
         integrations={integrations.data ?? []}
         loading={integrations.isPending}

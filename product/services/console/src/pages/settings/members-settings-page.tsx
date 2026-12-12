@@ -44,7 +44,7 @@ import { ROLE_OPTIONS, canManageOrganization, roleLabel } from "@/lib/roles";
 import { cn } from "@/lib/utils";
 import { LoadFailed } from "@/pages/console-page";
 import { InviteMembersDialog } from "./invite-members-dialog";
-import { SettingsHeader } from "./settings-layout";
+import { ReadOnlyNotice, SettingsHeader } from "./settings-layout";
 
 const joinedDate = new Intl.DateTimeFormat(undefined, {
   day: "numeric",
@@ -124,6 +124,10 @@ export const MembersSettingsPage = () => {
             </Button>
           ) : null
         }
+      />
+      <ReadOnlyNotice
+        organization={selectedOrganization}
+        subject="members and invitations"
       />
       <section className="overflow-hidden rounded-lg border bg-card">
         {members.isLoading || invitations.isLoading ? (

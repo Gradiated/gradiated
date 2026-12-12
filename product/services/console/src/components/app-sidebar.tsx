@@ -22,6 +22,7 @@ import {
 import { AccountMenuContent } from "@/components/account-menu";
 import { CreateNameDialog } from "@/components/create-name-dialog";
 import { CreateOrganizationDialog } from "@/components/create-organization-dialog";
+import { FeedbackDialog } from "@/components/feedback-dialog";
 import { Logo } from "@/components/logo";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
@@ -157,6 +158,15 @@ export const AppSidebar = ({
       },
     });
 
+  // An impersonating staff member would file the ticket as the customer.
+  const giveFeedback =
+    user && !user.impersonated_by
+      ? () =>
+          void NiceModal.show(FeedbackDialog, {
+            user: { name: user.name, email: user.email },
+          })
+      : undefined;
+
   return (
     <Sidebar className="app-sidebar" collapsible="icon">
       <SidebarHeader>
@@ -251,6 +261,7 @@ export const AppSidebar = ({
                 <AccountMenuContent
                   open={accountOpen}
                   signOutFailed={signOutFailed}
+                  onFeedback={giveFeedback}
                   onSignOut={() => void signOut()}
                   organizations={
                     <>

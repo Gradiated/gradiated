@@ -33,7 +33,6 @@ import { PixelIcon } from "@/onboarding/pixel-icon";
 const WEBSITE_URL =
   (import.meta.env.VITE_WEBSITE_URL as string | undefined) ||
   "https://gradiated.com";
-const FEEDBACK_URL = "mailto:team@gradiated.com?subject=Feedback%20on%20grad";
 
 const ROW = "h-10 justify-between gap-6 px-3 text-sm";
 
@@ -41,11 +40,13 @@ export const AccountMenuContent = ({
   open,
   organizations,
   signOutFailed,
+  onFeedback,
   onSignOut,
 }: {
   open: boolean;
   organizations: ReactNode;
   signOutFailed: boolean;
+  onFeedback: (() => void) | undefined;
   onSignOut: () => void;
 }) => (
   <>
@@ -64,11 +65,13 @@ export const AccountMenuContent = ({
         {organizations}
       </DropdownMenuSubContent>
     </DropdownMenuSub>
-    <DropdownMenuItem asChild className={ROW}>
-      <a href={FEEDBACK_URL}>
-        Feedback
-        <MessageSquare className="size-6 text-muted-foreground" />
-      </a>
+    <DropdownMenuItem
+      className={ROW}
+      disabled={!onFeedback}
+      {...(onFeedback ? { onSelect: onFeedback } : {})}
+    >
+      Feedback
+      <MessageSquare className="size-6 text-muted-foreground" />
     </DropdownMenuItem>
     <ThemeRow />
     <DropdownMenuItem asChild className={ROW}>

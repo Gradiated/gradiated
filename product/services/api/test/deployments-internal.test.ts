@@ -82,6 +82,13 @@ const custom: Record<string, AccessTokenClaims> = {
   grada_read: delegated({ scopes: ["models:read"] }),
   grada_both: delegated(),
   grada_other_workspace: delegated({ workspaceId: otherWorkspaceId }),
+  grada_actions: delegated({
+    subject: "service:grad",
+    actor: undefined,
+    workspaceId: undefined,
+    organizationId: undefined,
+    scopes: ["actions:record"],
+  }),
   grada_other_actor: delegated({ actor: { sub: "service:other" } }),
 };
 
@@ -126,6 +133,16 @@ const testApp = (verify?: VerifyAccessToken) => {
       tokens: [staticToken],
       billing: { checkBalance } as unknown as TrainingBillingService,
       deployments,
+      serviceTokens: {
+        verifyAccessToken,
+        audience: internal,
+        staticChannels: new Set([
+          "actions",
+          "billing-check",
+          "usage-events",
+          "integrations",
+        ]),
+      },
     }),
     publish,
     promote,
@@ -265,6 +282,7 @@ describe("internal deployment routes on delegated tokens", () => {
     ["a refresh token", `gradr_${"r".repeat(43)}`],
     ["a user's own token", vector("user_training")],
     ["a service token", vector("service_internal")],
+    ["an organization action service token", "grada_actions"],
     ["a token for another audience", vector("wrong_aud")],
     ["another actor", "grada_other_actor"],
     ["nested delegation", vector("act_nested")],
@@ -295,19 +313,35 @@ describe("internal deployment routes on delegated tokens", () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
-  it("refuses a token for another workspace", async () => {
-    const { app, publish } = testApp();
-
-    const response = await send(
+  it("refuses a token for another workspace on every delegated route", async () => {
+    const {
       app,
-      "POST",
-      publishPath,
-      "grada_other_workspace",
-      publishBody,
-    );
+      publish,
+      promote,
+      getTask,
+      getVersion,
+      describeMemberWorkspace,
+    } = testApp();
 
-    expect(response.status).toBe(403);
-    expect(publish).not.toHaveBeenCalled();
+    for (const [method, path, body] of routes) {
+      const response = await send(
+        app,
+        method,
+        path,
+        "grada_other_workspace",
+        body,
+      );
+
+      expect(response.status, `${method} ${path}`).toBe(403);
+    }
+    for (const fn of [
+      publish,
+      promote,
+      getTask,
+      getVersion,
+      describeMemberWorkspace,
+    ])
+      expect(fn).not.toHaveBeenCalled();
   });
 
   it("answers 503 while the signing keys are unavailable", async () => {
@@ -365,7 +399,7 @@ describe("internal deployment routes on delegated tokens", () => {
     ).toBe(503);
   });
 
-  it("keeps the static token on every other internal route", async () => {
+  it("keeps the static token on the enabled billing channel", async () => {
     const { app, checkBalance } = testApp();
     const check = (bearer: string) =>
       app.request("/api/internal/v1/billing/check", {

@@ -110,6 +110,7 @@ const testApp = (
     }),
     billing,
     integrations,
+    organizations,
   };
 };
 
@@ -197,7 +198,7 @@ describe("grad's service tokens on the training listener", () => {
     ["a refresh token", `gradr_${"r".repeat(43)}`],
     ["an API key", `grad_${"k".repeat(43)}`],
   ])("refuses %s on every channel", async (_name, bearer) => {
-    const { app, billing, integrations } = testApp();
+    const { app, billing, integrations, organizations } = testApp();
 
     for (const channel of channels)
       expect((await send(app, channel, bearer)).status, channel).toBe(401);
@@ -206,31 +207,39 @@ describe("grad's service tokens on the training listener", () => {
       billing.checkBalance,
       billing.ingestUsageEvents,
       integrations.list,
+      organizations.recordActionForWorkspace,
+      organizations.recordActionForWorkspaces,
     ])
       expect(fn).not.toHaveBeenCalled();
   });
 
-  it("retires both static tokens for prices alone", async () => {
-    const remaining = [
-      "billing-check",
-      "usage-events",
-      "integrations",
-      "actions",
-    ] satisfies ServiceChannel[];
-    const { app, billing } = testApp(remaining);
+  it.each(channels)(
+    "retires both static tokens for %s alone",
+    async (retired) => {
+      const remaining = channels.filter((channel) => channel !== retired);
+      const { app, billing, integrations, organizations } = testApp(remaining);
+      const handler = {
+        prices: billing.priceList,
+        "billing-check": billing.checkBalance,
+        "usage-events": billing.ingestUsageEvents,
+        integrations: integrations.list,
+        actions: organizations.recordActionForWorkspace,
+      }[retired];
 
-    for (const bearer of [staticToken, previousToken]) {
-      const prices = await send(app, "prices", bearer);
-      expect(prices.status).toBe(401);
-      expect((await prices.json()).detail).toMatch(/service access token/);
+      for (const bearer of [staticToken, previousToken]) {
+        const denied = await send(app, retired, bearer);
+        expect(denied.status).toBe(401);
+        expect((await denied.json()).detail).toMatch(/service access token/);
 
-      for (const channel of remaining)
-        expect((await send(app, channel, bearer)).ok, channel).toBe(true);
-    }
+        for (const channel of remaining)
+          expect((await send(app, channel, bearer)).ok, channel).toBe(true);
+      }
 
-    expect(billing.priceList).not.toHaveBeenCalled();
-    expect((await send(app, "prices", "grada_prices")).status).toBe(200);
-  });
+      expect(handler).not.toHaveBeenCalled();
+      expect((await send(app, retired, `grada_${retired}`)).ok).toBe(true);
+      expect(handler).toHaveBeenCalledOnce();
+    },
+  );
 
   it("compares a static token that looks like an access token as a static token", async () => {
     const prefixed = `grada_${"s".repeat(58)}`;

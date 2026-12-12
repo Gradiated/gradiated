@@ -68,9 +68,7 @@ export const sshRunner =
       );
       client.on("ready", () => {
         if (settled) return;
-        // Disconnecting after exec can kill enrollment on the host. The
-        // command timeout still applies while waiting for its inventory.
-        signal?.removeEventListener("abort", cancel);
+
         client.exec(command, (error, stream) => {
           if (settled) {
             stream?.destroy();
@@ -110,7 +108,9 @@ export const sshRunner =
               output,
             );
           });
-          // From this point a transport error cannot rule out delivery.
+          // Enrollment starts with stdin. Once sent, let the host finish
+          // within the command timeout even if the Job is interrupted.
+          signal?.removeEventListener("abort", cancel);
           onSend?.();
           stream.end(input ?? "");
         });

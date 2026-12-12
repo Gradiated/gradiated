@@ -32,6 +32,7 @@ const withServer = async (
   code = 0,
   stderr = "sensitive-remote-error-private-key",
   onInput?: () => void,
+  onExec?: () => void,
 ) => {
   const calls: { command: string; input: string }[] = [];
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
@@ -40,6 +41,7 @@ const withServer = async (
     client.on("ready", () =>
       client.on("session", (accept) => {
         accept().on("exec", (acceptCommand, _reject, info) => {
+          onExec?.();
           const stream = acceptCommand();
           let input = "";
           stream.on("data", (data: Buffer) => {
@@ -78,6 +80,30 @@ describe("pinned Tailscale SSH", () => {
     await expect(result).rejects.toThrow("interrupted");
     expect(socket.destroyed).toBe(true);
     expect(socket.readableLength).toBe(0);
+  });
+
+  it("withholds enrollment input when cancelled while the SSH channel opens", async () => {
+    const stop = new AbortController();
+    const onSend = vi.fn();
+    await withServer(
+      async (port, calls) => {
+        await expect(
+          sshRunner(direct, stop.signal)(
+            { host: "127.0.0.1", port, hostKeySha256: fingerprint },
+            "enroll",
+            "synthetic",
+            undefined,
+            onSend,
+          ),
+        ).rejects.toThrow("interrupted");
+        expect(onSend).not.toHaveBeenCalled();
+        expect(calls.some(({ input }) => input.length > 0)).toBe(false);
+      },
+      0,
+      undefined,
+      undefined,
+      () => stop.abort(),
+    );
   });
 
   it("keeps the SSH result when cancelled after submitting enrollment", async () => {

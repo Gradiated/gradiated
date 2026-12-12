@@ -797,14 +797,20 @@ Member actions keep their delegated identity.
 
 - Migrate prices, billing checks, usage events, integrations and organization
   actions separately. The integrations scope covers reads, writes and one-use
-  credential resolution. Confirm caller support before removing a channel from
-  `TRAINING_INTERNAL_STATIC_CHANNELS`. Its default is
-  `prices,billing-check,usage-events,integrations,actions`.
-- Check successful calls on each replica across token renewal alongside
-  `training_internal_credential` counts by channel and credential kind.
-  For prices, verify `grad_price_list_age_seconds` resets every five minutes.
-  Cached prices can hide a failed refresh. On regression restore the previous
-  channel list through Git.
+  credential resolution. Enable OAuth on every caller for one channel while
+  the API still accepts the static token on that channel.
+- Verify successful calls from each caller replica through a token renewal.
+  Across all API replicas, aggregate `training_internal_credential` by route
+  and reason. Require fresh `service_token` calls and no `static_token` calls
+  for that channel. These events count accepted credentials only. Check
+  callers for failures as well. For prices, verify `grad_price_list_age_seconds`
+  resets every five minutes on each Grad replica for at least 20 minutes
+  without refresh warnings. Cached prices can hide a failed refresh.
+- Only then remove that channel from `TRAINING_INTERNAL_STATIC_CHANNELS`
+  through reviewed Git. Its default is
+  `prices,billing-check,usage-events,integrations,actions`. Confirm the API
+  canary passes and repeat the checks after rollout. On regression restore
+  the previous channel list through reviewed Git.
 - Migrate traces separately once the listener supports `traces:pull`.
   Keep the shared secret while any trace or evaluation client needs it or
   Grad still requires it to start in cloud mode. An empty channel list only

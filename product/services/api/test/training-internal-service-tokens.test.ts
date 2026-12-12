@@ -9,7 +9,7 @@ import {
   type AccessTokenClaims,
   type VerifyAccessToken,
 } from "../src/auth/credentials.js";
-import { SERVICE_CHANNELS, type ServiceChannel } from "../src/auth/oauth.js";
+import type { ServiceChannel } from "../src/auth/oauth.js";
 import { createTrainingInternalApp } from "../src/training-internal.js";
 
 const staticToken = "training-internal-test-token-with-32-characters";
@@ -32,9 +32,18 @@ const claims = (
   ...overrides,
 });
 
+const expectedScopes = {
+  "billing-check": "billing:check",
+  "usage-events": "billing:usage",
+  prices: "billing:prices",
+  integrations: "integrations:resolve",
+  actions: "actions:record",
+} satisfies Record<ServiceChannel, string>;
+const channels = Object.keys(expectedScopes) as ServiceChannel[];
+
 const tokens: Record<string, AccessTokenClaims> = {
   ...Object.fromEntries(
-    Object.entries(SERVICE_CHANNELS).map(([channel, scope]) => [
+    Object.entries(expectedScopes).map(([channel, scope]) => [
       `grada_${channel}`,
       claims({ scopes: [scope] }),
     ]),
@@ -70,9 +79,7 @@ const priceList = {
 };
 
 const testApp = (
-  staticChannels: ServiceChannel[] = Object.keys(
-    SERVICE_CHANNELS,
-  ) as ServiceChannel[],
+  staticChannels: ServiceChannel[] = channels,
   verify: VerifyAccessToken = verifier,
 ) => {
   const billing = {
@@ -160,8 +167,6 @@ const send = (
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
 };
-
-const channels = Object.keys(SERVICE_CHANNELS) as ServiceChannel[];
 
 describe("grad's service tokens on the training listener", () => {
   it.each(channels)(

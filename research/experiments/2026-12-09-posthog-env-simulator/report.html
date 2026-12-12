@@ -1,0 +1,646 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Simulator SFT Report</title>
+<style>
+:root{
+  --background:#fcfcfc;--card:#ffffff;--foreground:#27272a;--muted-foreground:#71717b;--border:#e4e4e7;
+  --popover:#ffffff;--popover-foreground:#27272a;--chart-1:#1b4ed8;--primary-foreground:#ffffff;
+  --radius:8px;
+  --font-sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+  --font-mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --acc:var(--chart-1);
+  --acc-soft:color-mix(in srgb,var(--chart-1) 30%,transparent);
+  --acc-track:color-mix(in srgb,var(--chart-1) 16%,transparent);
+  --ctx:color-mix(in srgb,var(--muted-foreground) 42%,transparent);
+  --ctx-hi:color-mix(in srgb,var(--muted-foreground) 78%,transparent);
+  --ghost:color-mix(in srgb,var(--muted-foreground) 55%,transparent);
+  --rule:color-mix(in srgb,var(--muted-foreground) 28%,transparent);
+  --grid:color-mix(in srgb,var(--muted-foreground) 20%,transparent);
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --background:#0a0a0a;--card:#111111;--foreground:#f5f5f5;--muted-foreground:#818181;--border:#262626;
+  --popover:#171717;--popover-foreground:#f5f5f5;--chart-1:#346bf1;--primary-foreground:#ffffff}}
+:root[data-theme="dark"]{
+  --background:#0a0a0a;--card:#111111;--foreground:#f5f5f5;--muted-foreground:#818181;--border:#262626;
+  --popover:#171717;--popover-foreground:#f5f5f5;--chart-1:#346bf1;--primary-foreground:#ffffff}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans);font-size:14px;line-height:1.5}
+main{max-width:980px;margin:0 auto;padding:28px 16px 64px;position:relative}
+header{display:flex;gap:16px;align-items:flex-start;justify-content:space-between;margin-bottom:18px}
+h1{font-size:24px;line-height:1.25;margin:0 0 6px;font-weight:650}
+h2{font-size:18px;margin:0 0 4px;font-weight:620}
+h3{font-size:12px;font-weight:600;margin:18px 0 8px;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em}
+.lede{color:var(--muted-foreground);margin:0;max-width:720px}
+.btn{border:1px solid var(--rule);background:var(--card);color:var(--foreground);border-radius:999px;padding:6px 12px;font:inherit;font-size:13px;cursor:pointer;white-space:nowrap}
+section{margin:44px 0 0}
+.sub{color:var(--muted-foreground);margin:0 0 12px;font-size:13px}
+.tag{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted-foreground);border:1px solid var(--rule);border-radius:999px;padding:1px 8px;margin-left:8px;vertical-align:3px}
+p{margin:8px 0}
+ul{margin:8px 0;padding-left:20px}li{margin:4px 0}
+code{font-family:var(--font-mono);font-size:12px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0 8px}
+.kpi{background:var(--card);border:1px solid var(--rule);border-radius:var(--radius);padding:14px 16px}
+.kpi .l{font-size:12.5px;color:var(--muted-foreground)}
+.kpi .v{font-size:28px;font-weight:620;line-height:1.2;margin:4px 0 2px}
+.kpi .d{font-size:12.5px;color:var(--muted-foreground)}
+.keyfind li{margin:6px 0}
+.tbl{overflow-x:auto;margin:8px 0}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{text-align:left;vertical-align:top;padding:7px 10px;border-bottom:1px solid var(--rule)}
+th{font-weight:600;font-size:12.5px}
+td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+td.muted{color:var(--muted-foreground)}
+tr.group td{font-size:11.5px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--muted-foreground);padding-top:14px}
+details{margin:10px 0}summary{cursor:pointer;color:var(--muted-foreground);font-size:13px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12.5px;color:var(--muted-foreground);margin:8px 0}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.key-line{display:inline-block;width:16px;height:2px;border-radius:1px}
+.dot{width:9px;height:9px;border-radius:2px;display:inline-block}
+.d-acc{background:var(--acc)}.d-soft{background:var(--acc-soft)}.d-ctx{background:var(--ctx)}.d-head{background:var(--ctx-hi)}.d-ghost{box-shadow:inset 0 0 0 1px var(--ghost)}
+.dot.round{border-radius:50%}
+.chart{width:100%;position:relative}
+.chart svg{display:block;overflow:visible}
+.gridline{stroke:var(--grid);stroke-width:1}
+.axis-t{fill:var(--muted-foreground);font-size:11px;font-family:var(--font-sans)}
+.lbl{fill:var(--foreground);font-size:12px;font-family:var(--font-sans)}
+.lbl-m{fill:var(--muted-foreground);font-size:12px;font-family:var(--font-sans)}
+.ln-train{fill:none;stroke:var(--ctx-hi);stroke-width:1.5;stroke-linejoin:round;stroke-linecap:round}
+.ln-eval{fill:none;stroke:var(--acc);stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.mk-eval{fill:var(--acc);stroke:var(--background);stroke-width:2}
+.mk-gray{fill:var(--muted-foreground);stroke:var(--background);stroke-width:2}
+.db-line{stroke:var(--ctx);stroke-width:2;stroke-linecap:round}
+.xhair{stroke:var(--foreground);stroke-width:1;opacity:.5}
+.hit{fill:transparent}
+.row-hl{fill:color-mix(in srgb,var(--muted-foreground) 10%,transparent)}
+/* explainer */
+.two{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.rows{list-style:none;margin:0;padding:0}
+.rows li{display:flex;gap:8px;align-items:baseline;padding:3px 0;border-bottom:1px solid var(--rule);font-size:12.5px;margin:0}
+.rows li:last-child{border-bottom:0}
+.role{flex:0 0 38px;font-family:var(--font-mono);font-size:11px;color:var(--muted-foreground)}
+.txt{flex:1;min-width:0}
+.gone .txt{text-decoration:line-through;color:var(--muted-foreground)}
+.note{flex:0 0 auto;font-size:11px;color:var(--muted-foreground);white-space:nowrap}
+.w{flex:0 0 auto;font-family:var(--font-mono);font-size:11px;color:var(--muted-foreground);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.fig{position:relative}
+#fig2{padding-top:18px}
+.seqrow{display:flex;align-items:center;gap:10px;margin:6px 0}
+.seqlab{flex:0 0 112px;font-size:12px;color:var(--muted-foreground);text-align:right;line-height:1.2}
+.seqlab b{color:var(--foreground);font-weight:600}
+.track{position:relative;flex:1;height:24px}
+.blk{position:absolute;top:0;height:24px;border-radius:3px;background:var(--ctx);cursor:default;outline:none;transition:opacity .12s,background .12s;overflow:hidden;display:flex;align-items:center}
+.blk.resp{background:var(--acc)}
+.blk.masked{background:var(--acc-soft)}
+.blk.ghost{background:transparent;box-shadow:inset 0 0 0 1px var(--ghost)}
+.blk.head{background:var(--ctx-hi)}
+.blk .in{font-size:10.5px;padding:0 6px;white-space:nowrap;color:var(--foreground)}
+.blk.resp .in{color:var(--primary-foreground)}
+.track.focus .blk.seen{background:var(--ctx-hi)}
+.track.focus .blk.seen.resp{background:var(--acc)}
+.track.focus .blk.seen.masked{background:var(--acc-soft)}
+.track.focus .blk.after{opacity:.22}
+.fig.focus .track:not(.focus) .blk{opacity:.22}
+.blk.cur{box-shadow:0 0 0 2px var(--foreground)}
+.axis{position:relative;height:16px;margin-left:122px;font-size:10.5px;color:var(--muted-foreground)}
+.axis.ws{margin-right:160px}
+.axis span{position:absolute;transform:translateX(-50%);white-space:nowrap;font-variant-numeric:tabular-nums}
+.limit{position:absolute;border-left:1px solid var(--foreground);pointer-events:none}
+.limit span{position:absolute;top:-16px;right:4px;font-size:10.5px;white-space:nowrap;color:var(--foreground)}
+.side{flex:0 0 150px;font-size:11.5px;color:var(--muted-foreground);line-height:1.25}
+.cap{font-size:12.5px;color:var(--muted-foreground);margin:8px 0 0}
+.meters{display:grid;grid-template-columns:minmax(120px,200px) 1fr 52px;gap:6px 12px;align-items:center;margin:4px 0 14px}
+.meters .n{font-size:13px}
+.meters .bar{height:8px;border-radius:4px;background:var(--acc-track);position:relative}
+.meters .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--acc)}
+.meters .v{font-size:13px;text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.foot{font-size:12px;color:var(--muted-foreground);margin:8px 0 0}
+#tip{position:fixed;pointer-events:none;z-index:10;max-width:280px;background:var(--popover);color:var(--popover-foreground);border:1px solid var(--rule);border-radius:var(--radius);padding:8px 10px;font-size:12.5px;display:none}
+#tip b{display:block;font-size:14px;font-variant-numeric:tabular-nums}
+#tip .m{color:var(--muted-foreground)}
+@media (max-width:720px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.two{grid-template-columns:1fr}}
+@media (max-width:620px){td.num,th.num{white-space:normal}th,td{padding:7px 6px}.seqlab{flex-basis:78px;font-size:11px}.axis{margin-left:88px}.axis.ws{margin-right:0}.side{display:none}.note{display:none}header{flex-direction:column}}
+</style></head><body>
+<main id="viz">
+<header>
+  <div>
+    <h1>PostHog Signals environment simulator</h1>
+    <p class="lede">Supervised fine-tuning of <code>qwen/qwen3.5-4b</code> to predict the exact tool response in PostHog Signals research traces, with the Grad Trainer API (<code>client.trainers.create</code>). Branch <code>rb876/learning-env</code>, PR #259, December 9–10, 2026.</p>
+  </div>
+  <button class="btn" id="theme" type="button">Light / dark</button>
+</header>
+
+<div class="kpis" id="kpis"></div>
+<ul class="keyfind">
+  <li><b>SFT works.</b> Held-out perplexity fell from 18.4 to 3.60. Most of the gain came in the first 0.2 epochs; the second epoch added about 1%.</li>
+  <li><b>Tool by tool:</b> acknowledgement tools become nearly exact, SQL results reach perplexity 1.9, and code search, file reads and scratchpad search stay hardest (3.3–4.4).</li>
+  <li><b>No global collapse.</b> Outputs follow the call and aren't copied from context or memorized from other teams. How much samples agree tracks how accurate the model is (ρ = 0.78).</li>
+  <li><b>Failure modes:</b> greedy repetition loops on long shell output, invented rows or entries when the real result is empty, and invented file contents. Read-after-write state isn't tracked for the scratchpad.</li>
+  <li><b>Data is the lever.</b> The run used 990 traces, 0.5% of the archive's tool responses. Next step: a 5k-trace spec run plus an A vs B (windows with carry) pilot on long runs, about $250.</li>
+</ul>
+
+<section>
+  <h2>Data and split <span class="tag">measured</span></h2>
+  <p class="sub">Signals research archive, PostHog US, Nov 4 – Dec 1 2026: 136,954 runs from every team that uses Signals. Private; it stays on the dev host and nothing from it is in this report besides aggregates.</p>
+  <ul>
+    <li>Read 1/8 of the archive's shards: 17,065 runs. 3,412 fit Filter #1 (at most ~30k estimated tokens, one sequence each); 1,100 were sampled with a seeded hash.</li>
+    <li>Split 90/10 by <code>originating_team_id</code> (account / project). No team appears on both sides.</li>
+    <li>Masked as truncated or incomplete: <code>…[truncated]</code>, <code>&lt;persisted-output&gt;</code>, <code>exceeds maximum allowed tokens</code>, missing results and media. Three runs with literal <code>&lt;think&gt;</code> tags in tool output were excluded.</li>
+  </ul>
+  <div class="tbl"><table id="t-data"></table></div>
+  <details><summary>Top 15 trained tools by supervised tokens</summary><div class="tbl"><table id="t-top15"></table></div>
+  <p class="foot">PostHog's MCP exec tool is split by sub-command and Bash by command type for metrics; the model sees the real tool names. <code>scout-scratchpad-search</code> returns large dumps of a team's shared memory store and holds 56% of supervised tokens.</p></details>
+</section>
+
+<section>
+  <h2>How a trace becomes a training example</h2>
+  <p class="sub">Illustrative trace: 5 tool calls, 16.7k tokens (real traces under the limit average 20k).</p>
+  <div class="two">
+    <div>
+      <h3>Recorded agent run</h3>
+      <ol class="rows">
+        <li class="gone"><span class="role">sys</span><span class="txt">Agent system prompt, tool schemas, harness reminders</span><span class="note">step 1: removed</span></li>
+        <li><span class="role">user</span><span class="txt">Task prompt + signal report</span><span class="note">kept as context</span></li>
+        <li><span class="role">asst</span><span class="txt"><s style="color:var(--muted-foreground)">thinking</s> · call #1 <code>git log …</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #1</span></li>
+        <li><span class="role">asst</span><span class="txt">Calls #2 + #3 in parallel: <code>execute-sql</code>, <code>scratchpad-search</code></span></li>
+        <li><span class="role">user</span><span class="txt">Results #2, #3</span></li>
+        <li><span class="role">asst</span><span class="txt">“Signal 1 done …” · call #4 <code>sed -n …</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #4, cut by the harness (<code>…[truncated]</code>)</span></li>
+        <li><span class="role">asst</span><span class="txt">Call #5 <code>task_summary_update</code></span></li>
+        <li><span class="role">user</span><span class="txt">Result #5 “Summary saved.”</span></li>
+        <li class="gone"><span class="role">asst</span><span class="txt">Final answer</span><span class="note">removed: no call follows</span></li>
+      </ol>
+    </div>
+    <div>
+      <h3>Step 2 · role-flipped chat it trains on</h3>
+      <ol class="rows">
+        <li><span class="role">sys</span><span class="txt">Simulator prompt: “reply with only the raw tool response”</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[END_USER]</code> task + signal · <code>[AGENT_TOOL_CALL name=Bash]</code> git log</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #1</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> execute-sql</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #2</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> scratchpad-search (split from #2)</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #3</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_MESSAGE]</code> Signal 1 done … · <code>[AGENT_TOOL_CALL]</code> sed -n</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">Result #4, truncated → masked</span><span class="w"><span class="dot d-soft"></span>w 0</span></li>
+        <li><span class="role">user</span><span class="txt"><code>[AGENT_TOOL_CALL]</code> task_summary_update</span><span class="w"><span class="dot d-ctx"></span>w 0</span></li>
+        <li><span class="role">asst</span><span class="txt">“Summary saved.”</span><span class="w"><span class="dot d-acc"></span>w 1</span></li>
+      </ol>
+    </div>
+  </div>
+  <h3>Steps 3–4 · one forward pass, loss only on the blue tokens</h3>
+  <div class="fig" id="fig1"></div>
+  <p class="cap">Width is token count. Each blue block is one tool response plus its closing <code>&lt;|im_end|&gt;</code>, predicted from everything to its left: the real history, never the model's own output (teacher forcing). Hover or focus a block to see what it conditions on.</p>
+  <div class="legend"><span><i class="dot d-acc"></i>tool response, trained (w 1)</span><span><i class="dot d-ctx"></i>context, no loss (w 0)</span><span><i class="dot d-soft"></i>truncated response, masked (w 0)</span></div>
+  <h3>What the model learns</h3>
+  <ul>
+    <li><b>Input → output:</b> the trace up to and including a tool call → that call's raw response. It never gets a loss on the agent's text or calls, so it learns the environment, not the agent.</li>
+    <li><b>One pass per trace, not one per call.</b> The causal mask makes response <i>k</i> depend only on what precedes it, which gives the same gradient as training each call separately, at a fraction of the compute.</li>
+    <li><b>Pooled loss.</b> An optimizer step sums cross-entropy over every response token from ~6 traces (~128k tokens) and divides by their count, then does one AdamW update. Long responses weigh more than short acks.</li>
+    <li><b>Template details (Qwen3.5, checked in the trainer's renderer):</b> contents are whitespace-trimmed. Only the last response in a trace gets the masked empty <code>&lt;think&gt;&lt;/think&gt;</code> block that sampling with thinking off always emits, a small train/inference mismatch for the earlier responses.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Training setup <span class="tag">measured</span></h2>
+  <div class="tbl"><table id="t-setup"></table></div>
+  <h3>Where the run deviates from the brief</h3>
+  <ul>
+    <li><b>5.9 traces per step instead of 15–20.</b> Steps were kept at ~128k tokens; these traces average ~20k tokens, so fewer fit.</li>
+    <li><b>Micro-batches over 28k:</b> a conversation longer than 28k tokens can't be split, so it gets its own micro-batch (at least one did).</li>
+    <li><b><code>max_cost_usd</code> $28.44 instead of $18.96.</b> The literal formula doesn't cover the 11 full eval passes; actual spend was $19.63, which would have stopped the run early.</li>
+    <li><b>Per-tool labels</b> split the PostHog exec tool by sub-command and Bash by command type; raw names give only ~5 tools.</li>
+    <li><b>Also removed:</b> harness <code>&lt;system-reminder&gt;</code> blocks and redacted thinking. Truncation is detected by text markers, since the archive has no flag.</li>
+    <li><b>Sample size and replies:</b> 1,100 of the eligible conversations were used, to keep cost down. There is no ask_user tool in these traces, so no simulated user replies.</li>
+  </ul>
+</section>
+
+<section>
+  <h2>Results <span class="tag">measured</span></h2>
+  <p class="sub">Trainer <code>trn_2f9031457c67a925ba5248ad</code>. Final LoRA <code>posthog-env-sim-qwen35-4b@2026-12-09-1</code>; best checkpoint <code>ckpt_d3c858b148188cf9d5e498d3</code> (step 303). 336 steps, 1.8 hours, $19.63.</p>
+  <h3>Held-out NLL per supervised token</h3>
+  <div class="legend"><span><i class="key-line" style="background:var(--acc)"></i>eval NLL, full held-out set</span><span><i class="key-line" style="background:var(--ctx-hi)"></i>train loss per step</span></div>
+  <div class="chart" id="c-eval"></div>
+  <details><summary>Table view</summary><div class="tbl"><table id="t-eval"></table></div></details>
+
+  <h3>Per-tool held-out perplexity, step 0 → best (log scale)</h3>
+  <div class="legend"><span><i class="dot round" style="background:var(--muted-foreground)"></i>step 0 (base model)</span><span><i class="dot round d-acc"></i>best checkpoint (step 303)</span></div>
+  <div class="chart" id="c-tools"></div>
+  <details><summary>Table view</summary><div class="tbl"><table id="t-tools"></table></div></details>
+
+  <h3>Greedy generation on 24 held-out calls from unseen teams</h3>
+  <div class="tbl"><table id="t-gen"></table></div>
+  <p class="foot">Temperature 0, max_tokens 384; 6 of the 24 calls return JSON. Step 0's 100% valid JSON is an artifact: the base model echoed a <code>{"type":"tool_reference",…}</code> stub that parses but has none of the right keys. Both final JSON misses ran past 384 tokens. The 4 final exact matches are acknowledgement tools.</p>
+
+  <h3>Closed-loop state consistency (3 held-out contexts each)</h3>
+  <div class="tbl"><table id="t-closed"></table></div>
+  <p class="foot">After training the scratchpad write is acknowledged in the right format, but the search returns a realistic page of unrelated entries and never the new note. In training, searches always return the team's existing store, so the model learned the store's format, not read-after-write consistency.</p>
+</section>
+
+<section>
+  <h2>Probe: fidelity, collapse and variability <span class="tag">measured</span></h2>
+  <p class="sub">52 held-out calls from unseen teams (4 per tool for 13 tools). Base model and LoRA in one sample-only session: greedy, 8 samples at temperature 1 (max 1,024 tokens), and a call swap that replaces the call with another call of the same tool in the same context. Similarity is the <code>difflib</code> ratio on the first 2,500 characters.</p>
+  <div class="tbl"><table id="t-probe"></table></div>
+  <details><summary>Per tool</summary><div class="tbl"><table id="t-probe-tools"></table></div></details>
+  <h3>What it shows</h3>
+  <ul>
+    <li><b>No global collapse.</b> A swapped call changes the output 95% of the time; outputs for different calls are no more alike than real responses (0.38 vs 0.40); nothing is copied from context (base: 25%); overlap with training text matches the real responses' own (0.40 vs 0.43), with no long verbatim copies of other teams' notes.</li>
+    <li><b>Variability tracks predictability.</b> Acknowledgement tools collapse to one correct output; lookups stay diverse. Sample agreement predicts greedy accuracy (ρ = 0.78; base −0.13), and best-of-8 (0.67) beats greedy (0.57).</li>
+    <li><b>Repetition loops:</b> 8 of 52 greedy outputs end in a loop on long free-form shell output (2 for the base model); 11 of 416 samples at temperature 1.</li>
+    <li><b>Fallback to the most common shape:</b> scratchpad search returns a full 20-row page of invented entries for 3 of 4 calls, even when the real store returned 0 rows. SQL calls with empty real results also get invented rows when sampled.</li>
+    <li><b>Invented file contents:</b> <code>sed</code>, <code>cat</code> and <code>grep</code> outputs are plausible code, not the real file, since the simulator never sees the repository.</li>
+  </ul>
+  <h3>Trace replay</h3>
+  <p>Every call of 3 held-out traces (38 calls) mocked with the real history up to that call. Mean similarity to the real responses:</p>
+  <div class="tbl"><table id="t-replay"></table></div>
+  <p class="foot">A local viewer with these traces side by side (real response, fine-tuned mock, base mock, all 8 samples per probe call) is at <code>.agents/runtime/learning-env/probe/viewer.html</code> on the dev host. It embeds customer trace content, so it is not part of this report.</p>
+</section>
+
+<section>
+  <h2>Using more of the archive <span class="tag">estimated</span></h2>
+  <p class="sub">The trainer caps a sequence at 32,768 tokens, and 70.6% of the 136,954 runs are longer (median 42k). The spec skips them; A and B are two ways to use them. Only step 3 changes. Illustrative 41k-token run with 13 tool calls:</p>
+  <div class="fig" id="fig2"></div>
+  <div class="legend"><span><i class="dot d-acc"></i>trained (w 1)</span><span><i class="dot d-ctx"></i>context (w 0)</span><span><i class="dot d-head"></i>task prompt, repeated in each window (w 0)</span><span><i class="dot d-soft"></i>response kept as context only: carried, or cut (w 0)</span><span><i class="dot d-ghost"></i>never seen</span></div>
+  <h3>Share of all trainable tool responses in the archive that each option trains on</h3>
+  <div class="meters" id="meters"></div>
+  <div class="tbl"><table>
+    <thead><tr><th></th><th>Spec · Filter #1</th><th>A · truncate</th><th>B · windows + carry</th></tr></thead>
+    <tbody>
+      <tr><td class="muted">Steps 1, 2, 4</td><td colspan="3" class="muted">Identical: strip the agent setup, role-flip, loss only on tool responses, truncated responses masked</td></tr>
+      <tr><td class="muted">Step 3 · one sequence is</td><td>the whole trace; only traces ≤ ~30k tokens</td><td>the first 32,768 tokens of every trace</td><td>one ≤ 32,768-token window; each later window restarts with the task prompt + the last ~8k tokens of the previous one, as no-loss context</td></tr>
+      <tr><td class="muted">What else is lost</td><td>none</td><td>the response crossing the cut is masked; later responses are never seen</td><td>21% of trained responses can't see results older than the carry; 1.4% can't see the result right before them</td></tr>
+      <tr><td class="muted">Training examples (90%)</td><td>24.7k traces, 1 per trace</td><td>121k traces, 1 per trace</td><td>245k windows, 1.99 per trace</td></tr>
+      <tr><td class="muted">Tokens per epoch</td><td>0.50B</td><td>3.63B</td><td>6.31B (+27%: repeated prompt + carry)</td></tr>
+      <tr><td class="muted">Responses trained</td><td>14%</td><td>77%</td><td>98%</td></tr>
+      <tr><td class="muted">Cost, 2 epochs + evals</td><td>≈ $360</td><td>≈ $2,460</td><td>≈ $4,240</td></tr>
+      <tr><td class="muted">Time on one trainer</td><td>≈ 1.7 days</td><td>≈ 12 days</td><td>≈ 21 days</td></tr>
+      <tr><td class="muted">Matches the spec</td><td>yes</td><td>no: drops the end of 70% of runs</td><td>no: slices traces</td></tr>
+    </tbody>
+  </table></div>
+  <p class="foot">Run 1 trained on 990 traces, 0.5% of the archive's responses. Costs at $0.30/M tokens; training at 7,216 tokens/s and eval at 27,111 tokens/s, both measured on run 1; eval = the full 10% held-out set at start and end plus a 500-trace subset every 0.2 epochs. Token counts are per-run estimates from 1/8 of the archive (17,065 runs), calibrated to <code>tr.render</code>. Sequences near 32k may train slower per token than run 1's 20k average, so A and B times are a floor. B carries whole call/response pairs from the end of the previous window, up to 8k tokens, with no loss, so no response is trained twice.</p>
+</section>
+
+<section>
+  <h2>Recommended next steps</h2>
+  <div class="tbl"><table>
+    <thead><tr><th>Step</th><th>What it answers</th><th class="num">Cost</th><th class="num">Time</th></tr></thead>
+    <tbody>
+      <tr><td>1. Spec run on 5k traces</td><td>Does more data help at all?</td><td class="num">~$70</td><td class="num">~8 h</td></tr>
+      <tr><td>2. A vs B (windows + carry) on ~2k long runs each, parallel trainers</td><td>Which handles long runs better, scored on held-out long runs with the context the simulator would really get: early vs late responses, invented rows, closed-loop read-back</td><td class="num">~$175</td><td class="num">~10 h</td></tr>
+      <tr><td>3. Full run with the winner</td><td>A ≈ $2,460 and 12 days; B ≈ $4,240 and 21 days</td><td class="num">—</td><td class="num">—</td></tr>
+    </tbody>
+  </table></div>
+  <p>Steps 1 and 2 run in parallel: about $250 and 11 hours. Worth asking the platform side first: if the trainer's <code>max_seq_len</code> could go to 64k, 99% of runs would fit whole (p99 = 62k tokens), with no truncation and no windows, for about $3,350 and 16+ days.</p>
+  <p class="foot">Neither A nor B gives the apples-to-apples benchmark against the sister experiment; run 1 is that comparison point.</p>
+</section>
+
+<section>
+  <h2>Cost ledger <span class="tag">measured</span></h2>
+  <div class="tbl"><table id="t-cost"></table></div>
+</section>
+
+<section>
+  <h2>Reproduce</h2>
+  <p>Scripts are in <code>research/experiments/2026-12-09-posthog-env-simulator/</code>: <code>build_dataset.py</code> (format, mask, split), <code>train.py</code> (Trainer API run), <code>summarize.py</code>, <code>probe.py</code>, <code>replay.py</code> and <code>viz.py</code> (local viewer). Grad key: <code>AI_GATEWAY_GRADIATED_API_KEY</code> from <code>.env</code>. Run output goes to the ignored <code>.agents/runtime/learning-env/</code>.</p>
+  <pre style="font-family:var(--font-mono);font-size:12px;background:var(--card);border:1px solid var(--rule);border-radius:var(--radius);padding:12px 14px;overflow-x:auto">python build_dataset.py --shard-stride 8 --max-convs 1100
+python train.py --run-dir .agents/runtime/learning-env/run2
+python summarize.py .agents/runtime/learning-env/run2
+python probe.py --max-cost 15</pre>
+</section>
+<div id="tip" role="tooltip"></div>
+</main>
+<script type="application/json" id="data">{"stats": {"train": {"split": "train", "convs": 990, "unique_users_teams": 397, "total_tokens": 19657505, "supervised_tokens": 11564071, "supervised_frac": 0.5882776578207661, "tokens_per_conv_mean": 19856.065656565657, "trained_turns": 10742, "top15_tools_by_supervised_tokens": [{"tool": "posthog.scout-scratchpad-search", "tokens": 6491371, "turns": 715, "category": "lookup"}, {"tool": "bash.read", "tokens": 1395412, "turns": 1129, "category": "lookup"}, {"tool": "bash.search", "tokens": 1071714, "turns": 2048, "category": "lookup"}, {"tool": "bash.git", "tokens": 779448, "turns": 1052, "category": "lookup"}, {"tool": "posthog.execute-sql", "tokens": 706505, "turns": 1772, "category": "lookup"}, {"tool": "posthog.scout-scratchpad-remember", "tokens": 380530, "turns": 674, "category": "state_ack"}, {"tool": "bash.gh", "tokens": 238068, "turns": 666, "category": "lookup"}, {"tool": "bash.other", "tokens": 106829, "turns": 183, "category": "open_ended"}, {"tool": "posthog.info+scout-scratchpad-remember", "tokens": 97063, "turns": 123, "category": "lookup"}, {"tool": "bash.loop", "tokens": 78199, "turns": 140, "category": "open_ended"}, {"tool": "posthog.scout-notes-list", "tokens": 59625, "turns": 246, "category": "lookup"}, {"tool": "posthog.read-data-schema", "tokens": 41888, "turns": 38, "category": "lookup"}, {"tool": "ToolSearch", "tokens": 16486, "turns": 901, "category": "state_ack"}, {"tool": "posthog.query-error-tracking-issue", "tokens": 14017, "turns": 32, "category": "lookup"}, {"tool": "posthog.query-error-tracking-issue-events", "tokens": 13850, "turns": 19, "category": "lookup"}]}, "eval": {"split": "eval", "convs": 110, "unique_users_teams": 55, "total_tokens": 2299978, "supervised_tokens": 1353344, "supervised_frac": 0.5884160631101689, "tokens_per_conv_mean": 20908.890909090907, "trained_turns": 1228, "top15_tools_by_supervised_tokens": [{"tool": "posthog.scout-scratchpad-search", "tokens": 780717, "turns": 87, "category": "lookup"}, {"tool": "bash.read", "tokens": 150388, "turns": 115, "category": "lookup"}, {"tool": "bash.search", "tokens": 117294, "turns": 220, "category": "lookup"}, {"tool": "bash.git", "tokens": 85828, "turns": 112, "category": "lookup"}, {"tool": "posthog.execute-sql", "tokens": 73063, "turns": 225, "category": "lookup"}, {"tool": "posthog.scout-scratchpad-remember", "tokens": 45459, "turns": 86, "category": "state_ack"}, {"tool": "bash.gh", "tokens": 34483, "turns": 78, "category": "lookup"}, {"tool": "posthog.info+scout-scratchpad-remember", "tokens": 15250, "turns": 20, "category": "lookup"}, {"tool": "bash.other", "tokens": 14451, "turns": 21, "category": "open_ended"}, {"tool": "bash.loop", "tokens": 12309, "turns": 20, "category": "open_ended"}, {"tool": "posthog.read-data-schema", "tokens": 10765, "turns": 4, "category": "lookup"}, {"tool": "posthog.info+scout-scratchpad-search", "tokens": 2376, "turns": 2, "category": "lookup"}, {"tool": "posthog.scout-notes-list", "tokens": 2245, "turns": 15, "category": "lookup"}, {"tool": "posthog.query-error-tracking-issue", "tokens": 2174, "turns": 5, "category": "lookup"}, {"tool": "ToolSearch", "tokens": 1908, "turns": 106, "category": "state_ack"}]}, "render": {"train": {"turns_rendered": 10948, "supervisable_tokens": 11719695, "turns_lost_to_seqcut": 1, "seq_truncated_convs": 1, "masked_truncated_turns": 205, "masked_truncated_tokens": 155579, "masked_seqcut_turns": 1, "masked_seqcut_tokens": 45}, "eval": {"turns_rendered": 1252, "supervisable_tokens": 1365317, "turns_lost_to_seqcut": 0, "seq_truncated_convs": 0, "masked_truncated_turns": 24, "masked_truncated_tokens": 11973}}, "total_steps": 336, "traces_per_step": 5.89, "max_cost": 28.44}, "train": [{"step": 1, "epoch": 0.006, "loss": 3.0746}, {"step": 2, "epoch": 0.0119, "loss": 2.6856}, {"step": 3, "epoch": 0.0179, "loss": 1.2555}, {"step": 4, "epoch": 0.0238, "loss": 1.5942}, {"step": 5, "epoch": 0.0298, "loss": 1.4512}, {"step": 6, "epoch": 0.0357, "loss": 1.5174}, {"step": 7, "epoch": 0.0417, "loss": 1.1243}, {"step": 8, "epoch": 0.0476, "loss": 1.5072}, {"step": 9, "epoch": 0.0536, "loss": 1.4581}, {"step": 10, "epoch": 0.0595, "loss": 1.1595}, {"step": 11, "epoch": 0.0655, "loss": 1.4805}, {"step": 12, "epoch": 0.0714, "loss": 1.277}, {"step": 13, "epoch": 0.0774, "loss": 1.3672}, {"step": 14, "epoch": 0.0833, "loss": 1.3493}, {"step": 15, "epoch": 0.0893, "loss": 1.4639}, {"step": 16, "epoch": 0.0952, "loss": 1.4324}, {"step": 17, "epoch": 0.1012, "loss": 1.2004}, {"step": 18, "epoch": 0.1071, "loss": 1.4461}, {"step": 19, "epoch": 0.1131, "loss": 1.4314}, {"step": 20, "epoch": 0.119, "loss": 1.4217}, {"step": 21, "epoch": 0.125, "loss": 1.5273}, {"step": 22, "epoch": 0.131, "loss": 1.4809}, {"step": 23, "epoch": 0.1369, "loss": 1.3418}, {"step": 24, "epoch": 0.1429, "loss": 1.3648}, {"step": 25, "epoch": 0.1488, "loss": 1.4697}, {"step": 26, "epoch": 0.1548, "loss": 1.3644}, {"step": 27, "epoch": 0.1607, "loss": 1.3054}, {"step": 28, "epoch": 0.1667, "loss": 1.3375}, {"step": 29, "epoch": 0.1726, "loss": 1.4525}, {"step": 30, "epoch": 0.1786, "loss": 1.2564}, {"step": 31, "epoch": 0.1845, "loss": 1.4721}, {"step": 32, "epoch": 0.1905, "loss": 1.2474}, {"step": 33, "epoch": 0.1964, "loss": 1.2576}, {"step": 34, "epoch": 0.2024, "loss": 1.3703}, {"step": 35, "epoch": 0.2083, "loss": 1.2977}, {"step": 36, "epoch": 0.2143, "loss": 1.3275}, {"step": 37, "epoch": 0.2202, "loss": 1.4081}, {"step": 38, "epoch": 0.2262, "loss": 1.179}, {"step": 39, "epoch": 0.2321, "loss": 1.318}, {"step": 40, "epoch": 0.2381, "loss": 1.5453}, {"step": 41, "epoch": 0.244, "loss": 1.3199}, {"step": 42, "epoch": 0.25, "loss": 1.3859}, {"step": 43, "epoch": 0.256, "loss": 1.3124}, {"step": 44, "epoch": 0.2619, "loss": 1.2781}, {"step": 45, "epoch": 0.2679, "loss": 1.4693}, {"step": 46, "epoch": 0.2738, "loss": 1.3506}, {"step": 47, "epoch": 0.2798, "loss": 1.3126}, {"step": 48, "epoch": 0.2857, "loss": 1.3324}, {"step": 49, "epoch": 0.2917, "loss": 1.3908}, {"step": 50, "epoch": 0.2976, "loss": 1.2244}, {"step": 51, "epoch": 0.3036, "loss": 1.4063}, {"step": 52, "epoch": 0.3095, "loss": 1.2729}, {"step": 53, "epoch": 0.3155, "loss": 1.4167}, {"step": 54, "epoch": 0.3214, "loss": 1.3939}, {"step": 55, "epoch": 0.3274, "loss": 1.2952}, {"step": 56, "epoch": 0.3333, "loss": 1.5052}, {"step": 57, "epoch": 0.3393, "loss": 1.3732}, {"step": 58, "epoch": 0.3452, "loss": 1.2398}, {"step": 59, "epoch": 0.3512, "loss": 1.2138}, {"step": 60, "epoch": 0.3571, "loss": 1.3964}, {"step": 61, "epoch": 0.3631, "loss": 1.3224}, {"step": 62, "epoch": 0.369, "loss": 1.2205}, {"step": 63, "epoch": 0.375, "loss": 1.226}, {"step": 64, "epoch": 0.381, "loss": 1.4232}, {"step": 65, "epoch": 0.3869, "loss": 1.381}, {"step": 66, "epoch": 0.3929, "loss": 1.3575}, {"step": 67, "epoch": 0.3988, "loss": 1.2257}, {"step": 68, "epoch": 0.4048, "loss": 1.3082}, {"step": 69, "epoch": 0.4107, "loss": 1.2731}, {"step": 70, "epoch": 0.4167, "loss": 1.4056}, {"step": 71, "epoch": 0.4226, "loss": 1.2399}, {"step": 72, "epoch": 0.4286, "loss": 1.3149}, {"step": 73, "epoch": 0.4345, "loss": 1.274}, {"step": 74, "epoch": 0.4405, "loss": 1.3076}, {"step": 75, "epoch": 0.4464, "loss": 1.4029}, {"step": 76, "epoch": 0.4524, "loss": 1.1671}, {"step": 77, "epoch": 0.4583, "loss": 1.1694}, {"step": 78, "epoch": 0.4643, "loss": 1.3493}, {"step": 79, "epoch": 0.4702, "loss": 1.1969}, {"step": 80, "epoch": 0.4762, "loss": 1.254}, {"step": 81, "epoch": 0.4821, "loss": 1.2393}, {"step": 82, "epoch": 0.4881, "loss": 1.1716}, {"step": 83, "epoch": 0.494, "loss": 1.1854}, {"step": 84, "epoch": 0.5, "loss": 1.2488}, {"step": 85, "epoch": 0.506, "loss": 1.3595}, {"step": 86, "epoch": 0.5119, "loss": 1.282}, {"step": 87, "epoch": 0.5179, "loss": 1.5072}, {"step": 88, "epoch": 0.5238, "loss": 1.2941}, {"step": 89, "epoch": 0.5298, "loss": 1.3457}, {"step": 90, "epoch": 0.5357, "loss": 1.2648}, {"step": 91, "epoch": 0.5417, "loss": 1.2542}, {"step": 92, "epoch": 0.5476, "loss": 1.2858}, {"step": 93, "epoch": 0.5536, "loss": 1.5194}, {"step": 94, "epoch": 0.5595, "loss": 1.3631}, {"step": 95, "epoch": 0.5655, "loss": 1.2665}, {"step": 96, "epoch": 0.5714, "loss": 1.2851}, {"step": 97, "epoch": 0.5774, "loss": 1.361}, {"step": 98, "epoch": 0.5833, "loss": 1.1174}, {"step": 99, "epoch": 0.5893, "loss": 1.1039}, {"step": 100, "epoch": 0.5952, "loss": 1.1215}, {"step": 101, "epoch": 0.6012, "loss": 1.5037}, {"step": 102, "epoch": 0.6071, "loss": 1.2764}, {"step": 103, "epoch": 0.6131, "loss": 1.2327}, {"step": 104, "epoch": 0.619, "loss": 1.3548}, {"step": 105, "epoch": 0.625, "loss": 1.1686}, {"step": 106, "epoch": 0.631, "loss": 1.0589}, {"step": 107, "epoch": 0.6369, "loss": 1.2663}, {"step": 108, "epoch": 0.6429, "loss": 1.2927}, {"step": 109, "epoch": 0.6488, "loss": 1.3655}, {"step": 110, "epoch": 0.6548, "loss": 1.3973}, {"step": 111, "epoch": 0.6607, "loss": 1.1037}, {"step": 112, "epoch": 0.6667, "loss": 1.3327}, {"step": 113, "epoch": 0.6726, "loss": 1.1703}, {"step": 114, "epoch": 0.6786, "loss": 1.2482}, {"step": 115, "epoch": 0.6845, "loss": 1.1681}, {"step": 116, "epoch": 0.6905, "loss": 1.2103}, {"step": 117, "epoch": 0.6964, "loss": 1.1607}, {"step": 118, "epoch": 0.7024, "loss": 1.2027}, {"step": 119, "epoch": 0.7083, "loss": 1.4959}, {"step": 120, "epoch": 0.7143, "loss": 1.2717}, {"step": 121, "epoch": 0.7202, "loss": 1.2111}, {"step": 122, "epoch": 0.7262, "loss": 1.1428}, {"step": 123, "epoch": 0.7321, "loss": 1.3603}, {"step": 124, "epoch": 0.7381, "loss": 1.3381}, {"step": 125, "epoch": 0.744, "loss": 1.242}, {"step": 126, "epoch": 0.75, "loss": 1.2843}, {"step": 127, "epoch": 0.756, "loss": 1.3719}, {"step": 128, "epoch": 0.7619, "loss": 1.3987}, {"step": 129, "epoch": 0.7679, "loss": 1.2173}, {"step": 130, "epoch": 0.7738, "loss": 1.2494}, {"step": 131, "epoch": 0.7798, "loss": 1.2624}, {"step": 132, "epoch": 0.7857, "loss": 1.4928}, {"step": 133, "epoch": 0.7917, "loss": 1.1044}, {"step": 134, "epoch": 0.7976, "loss": 1.1592}, {"step": 135, "epoch": 0.8036, "loss": 1.4043}, {"step": 136, "epoch": 0.8095, "loss": 1.2384}, {"step": 137, "epoch": 0.8155, "loss": 1.2708}, {"step": 138, "epoch": 0.8214, "loss": 1.4608}, {"step": 139, "epoch": 0.8274, "loss": 1.2502}, {"step": 140, "epoch": 0.8333, "loss": 1.0748}, {"step": 141, "epoch": 0.8393, "loss": 1.3692}, {"step": 142, "epoch": 0.8452, "loss": 1.0815}, {"step": 143, "epoch": 0.8512, "loss": 1.056}, {"step": 144, "epoch": 0.8571, "loss": 1.1891}, {"step": 145, "epoch": 0.8631, "loss": 1.3415}, {"step": 146, "epoch": 0.869, "loss": 1.283}, {"step": 147, "epoch": 0.875, "loss": 1.2105}, {"step": 148, "epoch": 0.881, "loss": 1.1595}, {"step": 149, "epoch": 0.8869, "loss": 1.2369}, {"step": 150, "epoch": 0.8929, "loss": 1.2735}, {"step": 151, "epoch": 0.8988, "loss": 1.4338}, {"step": 152, "epoch": 0.9048, "loss": 1.2447}, {"step": 153, "epoch": 0.9107, "loss": 1.268}, {"step": 154, "epoch": 0.9167, "loss": 1.3442}, {"step": 155, "epoch": 0.9226, "loss": 1.1065}, {"step": 156, "epoch": 0.9286, "loss": 1.0342}, {"step": 157, "epoch": 0.9345, "loss": 1.3372}, {"step": 158, "epoch": 0.9405, "loss": 1.3385}, {"step": 159, "epoch": 0.9464, "loss": 1.4122}, {"step": 160, "epoch": 0.9524, "loss": 1.2426}, {"step": 161, "epoch": 0.9583, "loss": 1.0652}, {"step": 162, "epoch": 0.9643, "loss": 1.1692}, {"step": 163, "epoch": 0.9702, "loss": 1.1981}, {"step": 164, "epoch": 0.9762, "loss": 1.34}, {"step": 165, "epoch": 0.9821, "loss": 1.2656}, {"step": 166, "epoch": 0.9881, "loss": 1.238}, {"step": 167, "epoch": 0.994, "loss": 1.445}, {"step": 168, "epoch": 1.0, "loss": 1.1981}, {"step": 169, "epoch": 1.006, "loss": 0.9791}, {"step": 170, "epoch": 1.0119, "loss": 1.4295}, {"step": 171, "epoch": 1.0179, "loss": 1.2059}, {"step": 172, "epoch": 1.0238, "loss": 1.1482}, {"step": 173, "epoch": 1.0298, "loss": 1.1357}, {"step": 174, "epoch": 1.0357, "loss": 1.1899}, {"step": 175, "epoch": 1.0417, "loss": 1.0587}, {"step": 176, "epoch": 1.0476, "loss": 1.3355}, {"step": 177, "epoch": 1.0536, "loss": 1.1782}, {"step": 178, "epoch": 1.0595, "loss": 1.0922}, {"step": 179, "epoch": 1.0655, "loss": 1.0311}, {"step": 180, "epoch": 1.0714, "loss": 1.2979}, {"step": 181, "epoch": 1.0774, "loss": 1.0943}, {"step": 182, "epoch": 1.0833, "loss": 1.2098}, {"step": 183, "epoch": 1.0893, "loss": 1.1529}, {"step": 184, "epoch": 1.0952, "loss": 1.1525}, {"step": 185, "epoch": 1.1012, "loss": 1.0768}, {"step": 186, "epoch": 1.1071, "loss": 1.1711}, {"step": 187, "epoch": 1.1131, "loss": 1.2789}, {"step": 188, "epoch": 1.119, "loss": 1.168}, {"step": 189, "epoch": 1.125, "loss": 1.262}, {"step": 190, "epoch": 1.131, "loss": 1.1727}, {"step": 191, "epoch": 1.1369, "loss": 1.1277}, {"step": 192, "epoch": 1.1429, "loss": 1.1045}, {"step": 193, "epoch": 1.1488, "loss": 1.1611}, {"step": 194, "epoch": 1.1548, "loss": 1.3015}, {"step": 195, "epoch": 1.1607, "loss": 1.2147}, {"step": 196, "epoch": 1.1667, "loss": 1.0217}, {"step": 197, "epoch": 1.1726, "loss": 1.1943}, {"step": 198, "epoch": 1.1786, "loss": 1.0999}, {"step": 199, "epoch": 1.1845, "loss": 1.1955}, {"step": 200, "epoch": 1.1905, "loss": 1.1417}, {"step": 201, "epoch": 1.1964, "loss": 1.2102}, {"step": 202, "epoch": 1.2024, "loss": 1.1565}, {"step": 203, "epoch": 1.2083, "loss": 1.2373}, {"step": 204, "epoch": 1.2143, "loss": 1.0901}, {"step": 205, "epoch": 1.2202, "loss": 1.1016}, {"step": 206, "epoch": 1.2262, "loss": 1.2096}, {"step": 207, "epoch": 1.2321, "loss": 1.2127}, {"step": 208, "epoch": 1.2381, "loss": 1.2274}, {"step": 209, "epoch": 1.244, "loss": 1.4553}, {"step": 210, "epoch": 1.25, "loss": 1.3063}, {"step": 211, "epoch": 1.256, "loss": 1.178}, {"step": 212, "epoch": 1.2619, "loss": 1.1597}, {"step": 213, "epoch": 1.2679, "loss": 0.9994}, {"step": 214, "epoch": 1.2738, "loss": 1.0287}, {"step": 215, "epoch": 1.2798, "loss": 1.0109}, {"step": 216, "epoch": 1.2857, "loss": 1.2529}, {"step": 217, "epoch": 1.2917, "loss": 1.1455}, {"step": 218, "epoch": 1.2976, "loss": 1.0517}, {"step": 219, "epoch": 1.3036, "loss": 1.2138}, {"step": 220, "epoch": 1.3095, "loss": 1.0765}, {"step": 221, "epoch": 1.3155, "loss": 1.1649}, {"step": 222, "epoch": 1.3214, "loss": 0.9793}, {"step": 223, "epoch": 1.3274, "loss": 0.9607}, {"step": 224, "epoch": 1.3333, "loss": 1.0955}, {"step": 225, "epoch": 1.3393, "loss": 1.0274}, {"step": 226, "epoch": 1.3452, "loss": 1.1058}, {"step": 227, "epoch": 1.3512, "loss": 1.1083}, {"step": 228, "epoch": 1.3571, "loss": 1.2741}, {"step": 229, "epoch": 1.3631, "loss": 1.1948}, {"step": 230, "epoch": 1.369, "loss": 1.2931}, {"step": 231, "epoch": 1.375, "loss": 1.028}, {"step": 232, "epoch": 1.381, "loss": 1.0113}, {"step": 233, "epoch": 1.3869, "loss": 1.1826}, {"step": 234, "epoch": 1.3929, "loss": 1.0667}, {"step": 235, "epoch": 1.3988, "loss": 1.1872}, {"step": 236, "epoch": 1.4048, "loss": 1.1453}, {"step": 237, "epoch": 1.4107, "loss": 1.0815}, {"step": 238, "epoch": 1.4167, "loss": 0.9872}, {"step": 239, "epoch": 1.4226, "loss": 1.0041}, {"step": 240, "epoch": 1.4286, "loss": 1.2984}, {"step": 241, "epoch": 1.4345, "loss": 1.1913}, {"step": 242, "epoch": 1.4405, "loss": 1.1812}, {"step": 243, "epoch": 1.4464, "loss": 1.0384}, {"step": 244, "epoch": 1.4524, "loss": 1.1531}, {"step": 245, "epoch": 1.4583, "loss": 1.1818}, {"step": 246, "epoch": 1.4643, "loss": 1.2517}, {"step": 247, "epoch": 1.4702, "loss": 1.0567}, {"step": 248, "epoch": 1.4762, "loss": 1.2221}, {"step": 249, "epoch": 1.4821, "loss": 1.0618}, {"step": 250, "epoch": 1.4881, "loss": 1.1565}, {"step": 251, "epoch": 1.494, "loss": 1.2515}, {"step": 252, "epoch": 1.5, "loss": 1.2171}, {"step": 253, "epoch": 1.506, "loss": 1.0801}, {"step": 254, "epoch": 1.5119, "loss": 1.2322}, {"step": 255, "epoch": 1.5179, "loss": 1.1162}, {"step": 256, "epoch": 1.5238, "loss": 1.2172}, {"step": 257, "epoch": 1.5298, "loss": 0.9139}, {"step": 258, "epoch": 1.5357, "loss": 1.0609}, {"step": 259, "epoch": 1.5417, "loss": 0.977}, {"step": 260, "epoch": 1.5476, "loss": 0.9641}, {"step": 261, "epoch": 1.5536, "loss": 1.0864}, {"step": 262, "epoch": 1.5595, "loss": 1.1035}, {"step": 263, "epoch": 1.5655, "loss": 1.096}, {"step": 264, "epoch": 1.5714, "loss": 1.214}, {"step": 265, "epoch": 1.5774, "loss": 1.2833}, {"step": 266, "epoch": 1.5833, "loss": 1.1105}, {"step": 267, "epoch": 1.5893, "loss": 1.1799}, {"step": 268, "epoch": 1.5952, "loss": 1.1101}, {"step": 269, "epoch": 1.6012, "loss": 1.013}, {"step": 270, "epoch": 1.6071, "loss": 0.9832}, {"step": 271, "epoch": 1.6131, "loss": 1.1142}, {"step": 272, "epoch": 1.619, "loss": 1.0899}, {"step": 273, "epoch": 1.625, "loss": 1.2706}, {"step": 274, "epoch": 1.631, "loss": 1.1793}, {"step": 275, "epoch": 1.6369, "loss": 1.1179}, {"step": 276, "epoch": 1.6429, "loss": 0.9551}, {"step": 277, "epoch": 1.6488, "loss": 1.1673}, {"step": 278, "epoch": 1.6548, "loss": 1.0566}, {"step": 279, "epoch": 1.6607, "loss": 1.0994}, {"step": 280, "epoch": 1.6667, "loss": 1.1195}, {"step": 281, "epoch": 1.6726, "loss": 1.1935}, {"step": 282, "epoch": 1.6786, "loss": 1.1592}, {"step": 283, "epoch": 1.6845, "loss": 0.9771}, {"step": 284, "epoch": 1.6905, "loss": 1.1928}, {"step": 285, "epoch": 1.6964, "loss": 1.1013}, {"step": 286, "epoch": 1.7024, "loss": 1.1636}, {"step": 287, "epoch": 1.7083, "loss": 1.1654}, {"step": 288, "epoch": 1.7143, "loss": 1.2335}, {"step": 289, "epoch": 1.7202, "loss": 1.047}, {"step": 290, "epoch": 1.7262, "loss": 1.1498}, {"step": 291, "epoch": 1.7321, "loss": 1.0904}, {"step": 292, "epoch": 1.7381, "loss": 1.0384}, {"step": 293, "epoch": 1.744, "loss": 1.0673}, {"step": 294, "epoch": 1.75, "loss": 1.1463}, {"step": 295, "epoch": 1.756, "loss": 1.2181}, {"step": 296, "epoch": 1.7619, "loss": 1.0982}, {"step": 297, "epoch": 1.7679, "loss": 1.2048}, {"step": 298, "epoch": 1.7738, "loss": 1.2641}, {"step": 299, "epoch": 1.7798, "loss": 0.9195}, {"step": 300, "epoch": 1.7857, "loss": 1.298}, {"step": 301, "epoch": 1.7917, "loss": 1.2126}, {"step": 302, "epoch": 1.7976, "loss": 1.3036}, {"step": 303, "epoch": 1.8036, "loss": 1.0853}, {"step": 304, "epoch": 1.8095, "loss": 1.0557}, {"step": 305, "epoch": 1.8155, "loss": 1.1106}, {"step": 306, "epoch": 1.8214, "loss": 1.1021}, {"step": 307, "epoch": 1.8274, "loss": 1.1187}, {"step": 308, "epoch": 1.8333, "loss": 1.1785}, {"step": 309, "epoch": 1.8393, "loss": 1.1991}, {"step": 310, "epoch": 1.8452, "loss": 1.2642}, {"step": 311, "epoch": 1.8512, "loss": 1.314}, {"step": 312, "epoch": 1.8571, "loss": 1.1356}, {"step": 313, "epoch": 1.8631, "loss": 1.1915}, {"step": 314, "epoch": 1.869, "loss": 0.7032}, {"step": 315, "epoch": 1.875, "loss": 1.1637}, {"step": 316, "epoch": 1.881, "loss": 1.2379}, {"step": 317, "epoch": 1.8869, "loss": 1.1246}, {"step": 318, "epoch": 1.8929, "loss": 1.1848}, {"step": 319, "epoch": 1.8988, "loss": 1.1071}, {"step": 320, "epoch": 1.9048, "loss": 1.2415}, {"step": 321, "epoch": 1.9107, "loss": 1.1575}, {"step": 322, "epoch": 1.9167, "loss": 1.0365}, {"step": 323, "epoch": 1.9226, "loss": 1.1991}, {"step": 324, "epoch": 1.9286, "loss": 1.0984}, {"step": 325, "epoch": 1.9345, "loss": 1.0007}, {"step": 326, "epoch": 1.9405, "loss": 1.0734}, {"step": 327, "epoch": 1.9464, "loss": 1.1559}, {"step": 328, "epoch": 1.9524, "loss": 1.251}, {"step": 329, "epoch": 1.9583, "loss": 1.2895}, {"step": 330, "epoch": 1.9643, "loss": 1.0292}, {"step": 331, "epoch": 1.9702, "loss": 1.1524}, {"step": 332, "epoch": 1.9762, "loss": 0.9767}, {"step": 333, "epoch": 1.9821, "loss": 1.1834}, {"step": 334, "epoch": 1.9881, "loss": 1.2092}, {"step": 335, "epoch": 1.994, "loss": 1.1154}, {"step": 336, "epoch": 2.0, "loss": 0.8962}], "evals": [{"step": 0, "epoch": 0.0, "nll": 2.9147, "ppl": 18.444}, {"step": 34, "epoch": 0.202, "nll": 1.3874, "ppl": 4.004}, {"step": 68, "epoch": 0.405, "nll": 1.3393, "ppl": 3.816}, {"step": 101, "epoch": 0.601, "nll": 1.3181, "ppl": 3.736}, {"step": 135, "epoch": 0.804, "nll": 1.3025, "ppl": 3.678}, {"step": 168, "epoch": 1.0, "nll": 1.2916, "ppl": 3.638}, {"step": 202, "epoch": 1.202, "nll": 1.2879, "ppl": 3.625}, {"step": 236, "epoch": 1.405, "nll": 1.2886, "ppl": 3.628}, {"step": 269, "epoch": 1.601, "nll": 1.2838, "ppl": 3.61}, {"step": 303, "epoch": 1.804, "nll": 1.2811, "ppl": 3.601}, {"step": 336, "epoch": 2.0, "nll": 1.2814, "ppl": 3.602}], "best": {"step": 303, "nll": 1.2811, "ppl": 3.601}, "pertool": [{"tool": "posthog.execute-sql", "cat": "lookup", "s0": 21.941, "best": 1.9, "final": 1.9}, {"tool": "bash.search", "cat": "lookup", "s0": 18.587, "best": 4.389, "final": 4.391}, {"tool": "bash.read", "cat": "lookup", "s0": 11.864, "best": 3.285, "final": 3.286}, {"tool": "bash.git", "cat": "lookup", "s0": 68.817, "best": 3.103, "final": 3.103}, {"tool": "ToolSearch", "cat": "state_ack", "s0": 7.419, "best": 1.0, "final": 1.0}, {"tool": "task_summary_update", "cat": "state_ack", "s0": 108.139, "best": 1.185, "final": 1.184}, {"tool": "posthog.scout-scratchpad-search", "cat": "lookup", "s0": 19.001, "best": 4.363, "final": 4.365}, {"tool": "posthog.scout-scratchpad-remember", "cat": "state_ack", "s0": 1.241, "best": 1.092, "final": 1.092}, {"tool": "bash.gh", "cat": "lookup", "s0": 24.181, "best": 3.409, "final": 3.409}, {"tool": "bash.other", "cat": "open_ended", "s0": 247.693, "best": 2.626, "final": 2.627}, {"tool": "posthog.info+scout-scratchpad-remember", "cat": "lookup", "s0": 8.01, "best": 1.032, "final": 1.032}, {"tool": "bash.loop", "cat": "open_ended", "s0": 99.122, "best": 2.408, "final": 2.408}], "cats": {"state_ack": {"s0": 1.534, "best": 1.091, "final": 1.091}, "lookup": {"s0": 19.382, "best": 3.797, "final": 3.798}, "open_ended": {"s0": 162.54, "best": 2.523, "final": 2.524}}, "gen": {"step0": {"eval_gen/valid_json_rate": 1.0, "eval_gen/key_jaccard": 0.0, "eval_gen/exact_match_rate": 0.0, "eval_gen/n": 24, "eval_gen/n_json": 6}, "final": {"eval_gen/valid_json_rate": 0.6666666666666666, "eval_gen/key_jaccard": 0.6296296296296297, "eval_gen/exact_match_rate": 0.16666666666666666, "eval_gen/n": 24, "eval_gen/n_json": 6}}, "closed": {"step0": [{"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": false}, {"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": true}, {"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": true}], "final": [{"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": true}, {"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": true}, {"check": "scratchpad_remember_then_search", "pass": false}, {"check": "bash_write_then_cat", "pass": true}]}, "probe": {"usage": {"tokens": 14498392, "cost_usd": 4.349517, "prompt_tokens": 14226404, "sampled_tokens": 271988}, "base": {"greedy/sim_gt": 0.2121006128886316, "greedy/exact": 0.0, "greedy/first_line_match": 0.057692307692307696, "greedy/valid_json": 1.0, "greedy/key_jaccard": 0.0, "greedy/len_ratio_median": 0.6560016049101576, "greedy/cut_at_max_tokens": 0.07692307692307693, "collapse/cross_call_sim_outputs": 0.3702146019217248, "collapse/cross_call_sim_real": 0.3984460138845554, "collapse/copy_ctx_ge_0.9": 0.25, "collapse/copy_ctx_ge_0.9_real": 0.0, "collapse/train_cov": 0.2908895118379929, "collapse/train_cov_real": 0.42582148797056724, "collapse/compress": 0.4539190820700982, "collapse/compress_real": 0.4990086228096609, "collapse/swap_changed": 0.725, "collapse/swap_sim_to_own_output": 0.35068569972443975, "var/distinct_frac": 0.96875, "var/pairwise_sim": 0.24622395147902557, "var/sample_len_cv": 1.0430853521818557, "var/sample_sim_gt_mean": 0.1400430600714593, "var/sample_sim_gt_best": 0.282094380014497, "var/sample_exact_any": 0.0, "var/sample_cut_frac": 0.016826923076923076, "calib/spearman_agreement_vs_greedy_sim_gt": -0.1339537266285324}, "sft": {"greedy/sim_gt": 0.5682080094166924, "greedy/exact": 0.21153846153846154, "greedy/first_line_match": 0.5961538461538461, "greedy/valid_json": 1.0, "greedy/key_jaccard": 1.0, "greedy/len_ratio_median": 1.0, "greedy/cut_at_max_tokens": 0.23076923076923078, "collapse/cross_call_sim_outputs": 0.3832633914596445, "collapse/cross_call_sim_real": 0.3984460138845554, "collapse/copy_ctx_ge_0.9": 0.0, "collapse/copy_ctx_ge_0.9_real": 0.0, "collapse/train_cov": 0.4021384111561885, "collapse/train_cov_real": 0.42582148797056724, "collapse/compress": 0.3751655339299161, "collapse/compress_real": 0.4990086228096609, "collapse/swap_changed": 0.95, "collapse/swap_sim_to_own_output": 0.30863252803081515, "var/distinct_frac": 0.8197115384615384, "var/pairwise_sim": 0.5408321159734885, "var/sample_len_cv": 0.3877276391493269, "var/sample_sim_gt_mean": 0.5425799679734308, "var/sample_sim_gt_best": 0.6739332011787919, "var/sample_exact_any": 0.25, "var/sample_cut_frac": 0.12740384615384615, "calib/spearman_agreement_vs_greedy_sim_gt": 0.7818663023990438}, "tools_sft": {"posthog.execute-sql": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.5586685977125898, "first_line": 1.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.3399920194572947, "best_of_8_sim_gt": 0.8136642008539974, "cross_call_sim": 0.1001622961715614, "cross_call_sim_real": 0.13844196520140364}, "bash.search": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.2691053611447336, "first_line": 0.25, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.255552398925502, "best_of_8_sim_gt": 0.3420104486129942, "cross_call_sim": 0.0766678488374765, "cross_call_sim_real": 0.06995103398519342}, "ToolSearch": {"category": "state_ack", "n": 4, "greedy_sim_gt": 1.0, "first_line": 1.0, "exact": 1.0, "distinct_frac": 0.125, "pairwise_sim": 1.0, "best_of_8_sim_gt": 1.0, "cross_call_sim": 1.0, "cross_call_sim_real": 1.0}, "task_summary_update": {"category": "state_ack", "n": 4, "greedy_sim_gt": 1.0, "first_line": 1.0, "exact": 1.0, "distinct_frac": 0.125, "pairwise_sim": 1.0, "best_of_8_sim_gt": 1.0, "cross_call_sim": 1.0, "cross_call_sim_real": 1.0}, "posthog.scout-scratchpad-remember": {"category": "state_ack", "n": 4, "greedy_sim_gt": 0.9775660775601294, "first_line": 1.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.9257280134101917, "best_of_8_sim_gt": 0.9818598216503761, "cross_call_sim": 0.3533141698667699, "cross_call_sim_real": 0.3466699986329114}, "bash.git": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.38207943683299367, "first_line": 0.25, "exact": 0.25, "distinct_frac": 0.65625, "pairwise_sim": 0.49124478664577725, "best_of_8_sim_gt": 0.43809103129304877, "cross_call_sim": 0.041735065932422065, "cross_call_sim_real": 0.08828562129500639}, "bash.gh": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.4584128903523412, "first_line": 0.5, "exact": 0.25, "distinct_frac": 0.9375, "pairwise_sim": 0.3782745768428023, "best_of_8_sim_gt": 0.5892430712963551, "cross_call_sim": 0.07095514079418506, "cross_call_sim_real": 0.058290713398098416}, "bash.read": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.16233442204749182, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.15335679724582876, "best_of_8_sim_gt": 0.31009183768014353, "cross_call_sim": 0.13189056806002145, "cross_call_sim_real": 0.1533935595800184}, "bash.loop": {"category": "open_ended", "n": 4, "greedy_sim_gt": 0.3790202839206674, "first_line": 0.25, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.3101150453125596, "best_of_8_sim_gt": 0.44362828030602647, "cross_call_sim": 0.08243258406913595, "cross_call_sim_real": 0.08338940962000291}, "bash.other": {"category": "open_ended", "n": 4, "greedy_sim_gt": 0.38730064934756137, "first_line": 0.5, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.22493816333940547, "best_of_8_sim_gt": 0.562938476823202, "cross_call_sim": 0.05895941094866625, "cross_call_sim_real": 0.047925621116599426}, "posthog.scout-notes-list": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.971655643669721, "first_line": 1.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.9722668384584598, "best_of_8_sim_gt": 0.9780019833316433, "cross_call_sim": 0.9526702946236237, "cross_call_sim_real": 0.9458430890436477}, "posthog.info+scout-scratchpad-remember": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.7411, "first_line": 1.0, "exact": 0.25, "distinct_frac": 0.8125, "pairwise_sim": 0.8110928571428572, "best_of_8_sim_gt": 0.8986000000000001, "cross_call_sim": 0.8426, "cross_call_sim_real": 0.9696000000000001}, "posthog.scout-scratchpad-search": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.09946075982877216, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.168256010874671, "best_of_8_sim_gt": 0.4030024634765061, "cross_call_sim": 0.27103670967151616, "cross_call_sim_real": 0.2780071686263383}}, "tools_base": {"posthog.execute-sql": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.3267741665168471, "first_line": 0.25, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.3275774053369956, "best_of_8_sim_gt": 0.5234405006016168, "cross_call_sim": 0.19752900936758733, "cross_call_sim_real": 0.13844196520140364}, "bash.search": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.23275726049380513, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.14389283970449002, "best_of_8_sim_gt": 0.27831046799090164, "cross_call_sim": 0.1036013803064297, "cross_call_sim_real": 0.06995103398519342}, "ToolSearch": {"category": "state_ack", "n": 4, "greedy_sim_gt": 0.596412791920892, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.16254538454076478, "best_of_8_sim_gt": 0.5795111726062713, "cross_call_sim": 0.9936708860759493, "cross_call_sim_real": 1.0}, "task_summary_update": {"category": "state_ack", "n": 4, "greedy_sim_gt": 0.08222608795764913, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.48710139405285907, "best_of_8_sim_gt": 0.10063267608294085, "cross_call_sim": 0.27808353235746813, "cross_call_sim_real": 1.0}, "posthog.scout-scratchpad-remember": {"category": "state_ack", "n": 4, "greedy_sim_gt": 0.255635732388227, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.506020953975661, "best_of_8_sim_gt": 0.2869581137421822, "cross_call_sim": 0.34033793026543213, "cross_call_sim_real": 0.3466699986329114}, "bash.git": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.12564914404737537, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.13713294400501683, "best_of_8_sim_gt": 0.20583422652933556, "cross_call_sim": 0.07611808677131315, "cross_call_sim_real": 0.08828562129500639}, "bash.gh": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.07749409414895465, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.1945755164603897, "best_of_8_sim_gt": 0.21323559353180593, "cross_call_sim": 0.6287128712871287, "cross_call_sim_real": 0.058290713398098416}, "bash.read": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.1796905215581284, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.13672919727553814, "best_of_8_sim_gt": 0.1921571411218397, "cross_call_sim": 0.12314407276809057, "cross_call_sim_real": 0.1533935595800184}, "bash.loop": {"category": "open_ended", "n": 4, "greedy_sim_gt": 0.2295586003598597, "first_line": 0.25, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.20177295390639985, "best_of_8_sim_gt": 0.24307265418463994, "cross_call_sim": 0.10031578154498304, "cross_call_sim_real": 0.08338940962000291}, "bash.other": {"category": "open_ended", "n": 4, "greedy_sim_gt": 0.32417786870844, "first_line": 0.25, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.20324996777145318, "best_of_8_sim_gt": 0.26390246948593304, "cross_call_sim": 0.11224478285360773, "cross_call_sim_real": 0.047925621116599426}, "posthog.scout-notes-list": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.03161633052937401, "first_line": 0.0, "exact": 0.0, "distinct_frac": 0.71875, "pairwise_sim": 0.2634001939462891, "best_of_8_sim_gt": 0.15791910862822875, "cross_call_sim": 0.5, "cross_call_sim_real": 0.9458430890436477}, "posthog.info+scout-scratchpad-remember": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.028928850664581705, "first_line": 0.0, "exact": 0.0, "distinct_frac": 0.875, "pairwise_sim": 0.26840228992834825, "best_of_8_sim_gt": 0.1433556339097234, "cross_call_sim": 1.0, "cross_call_sim_real": 0.9696000000000001}, "posthog.scout-scratchpad-search": {"category": "lookup", "n": 4, "greedy_sim_gt": 0.2663865182580766, "first_line": 0.0, "exact": 0.0, "distinct_frac": 1.0, "pairwise_sim": 0.16851032832312687, "best_of_8_sim_gt": 0.47889718177304147, "cross_call_sim": 0.3590314913844326, "cross_call_sim_real": 0.2780071686263383}}}, "replay": [{"calls": 14, "sft": 0.53, "base": 0.2, "exact": 2, "scored": 14}, {"calls": 12, "sft": 0.35, "base": 0.22, "exact": 2, "scored": 12}, {"calls": 12, "sft": 0.44, "base": 0.15, "exact": 2, "scored": 12}], "archive": {"tokens_per_run_pctl": {"0.1": 21002, "0.25": 30190, "0.5": 42192, "0.75": 50815, "0.9": 56246, "0.99": 61975}, "tokens_per_run_mean": 40199.024133974766, "share_runs_over_32768": 0.7062994433050103}, "cost": {"total": 26.75, "sessions": [{"id": "trn_b876157c8b164c026cff087e", "purpose": "Dry run: render check, stopped by a <think> tag", "tokens": 0, "cost": 0.0}, {"id": "trn_c95ea83ee91191cd359b1041", "purpose": "Launch interrupted, closed unused", "tokens": 0, "cost": 0.0}, {"id": "trn_2f9031457c67a925ba5248ad", "purpose": "Training run: render, 336 steps, 11 evals, generation", "tokens": 65432027, "cost": 19.63}, {"id": "trn_4457b8705243b10de43ff1cc", "purpose": "Probe, first attempt: stopped at its $8 cap", "tokens": 8508034, "cost": 2.55}, {"id": "trn_06303b984de5c6d377e1a726", "purpose": "Probe: 52 calls, base vs LoRA", "tokens": 14498392, "cost": 4.35}, {"id": "trn_abb4c665bd204f5bc2dcd973", "purpose": "Trace replay: 3 traces, 38 calls", "tokens": 726673, "cost": 0.22}]}}</script>
+<script>
+(() => {
+const D = JSON.parse(document.getElementById('data').textContent);
+const tip = document.getElementById('tip');
+const fmt = (n, d = 0) => Number(n).toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d});
+const pct = (x, d = 0) => fmt(100 * x, d) + '%';
+const SVGNS = 'http://www.w3.org/2000/svg';
+function el(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else e.setAttribute(k, v); }
+  for (const k of kids.flat()) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+function sv(tag, attrs = {}) { const e = document.createElementNS(SVGNS, tag); for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v); return e; }
+function table(id, head, rows, numCols = []) {
+  const t = document.getElementById(id);
+  const thead = el('thead', {}, el('tr', {}, head.map((h, i) => el('th', numCols.includes(i) ? {class: 'num'} : {}, h))));
+  const tb = el('tbody');
+  rows.forEach(r => {
+    if (r.group) { tb.append(el('tr', {class: 'group'}, el('td', {colspan: head.length}, r.group))); return; }
+    tb.append(el('tr', {}, r.map((c, i) => el('td', numCols.includes(i) ? {class: 'num'} : (i === 0 ? {class: 'muted'} : {}), c))));
+  });
+  t.replaceChildren(thead, tb);
+}
+function showTip(lines, x, y) {
+  tip.replaceChildren();
+  lines.forEach((l, i) => tip.append(i === 0 ? el('b', {}, l) : el('div', {class: i > 1 ? 'm' : ''}, l)));
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight;
+  let left = x + 14; if (left + w > innerWidth - 8) left = Math.max(8, x - w - 14);
+  let top = y + 14; if (top + h > innerHeight - 8) top = Math.max(8, y - h - 14);
+  tip.style.left = left + 'px'; tip.style.top = top + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+// ---------- KPIs
+const g0 = D.gen.step0, gF = D.gen.final;
+const kpis = [
+  ['Held-out perplexity', fmt(D.best.ppl, 2), `from ${fmt(D.evals[0].ppl, 1)} at step 0`],
+  ['Exact match, greedy', pct(gF['eval_gen/exact_match_rate']), `from ${pct(g0['eval_gen/exact_match_rate'])}, 24 held-out calls`],
+  ['Top-level key Jaccard', fmt(gF['eval_gen/key_jaccard'], 2), `from ${fmt(g0['eval_gen/key_jaccard'], 2)}, JSON responses`],
+  ['Total spend', '$' + fmt(D.cost.total, 2), `${D.cost.sessions.length} trainer sessions`],
+];
+document.getElementById('kpis').replaceChildren(...kpis.map(([l, v, d]) => el('div', {class: 'kpi'}, el('div', {class: 'l'}, l), el('div', {class: 'v'}, v), el('div', {class: 'd'}, d))));
+
+// ---------- data tables
+const S = D.stats;
+const rd = S.render;
+const maskedTok = r => (r.masked_truncated_tokens || 0) + (r.masked_seqcut_tokens || 0);
+const maskedTurns = r => (r.masked_truncated_turns || 0) + (r.masked_seqcut_turns || 0);
+table('t-data', ['', 'Train', 'Eval'], [
+  ['Conversations', fmt(S.train.convs), fmt(S.eval.convs)],
+  ['Unique teams (accounts)', fmt(S.train.unique_users_teams), fmt(S.eval.unique_users_teams)],
+  ['Total tokens', fmt(S.train.total_tokens), fmt(S.eval.total_tokens)],
+  ['Supervised tokens (w 1)', `${fmt(S.train.supervised_tokens)} (${pct(S.train.supervised_frac, 1)})`, `${fmt(S.eval.supervised_tokens)} (${pct(S.eval.supervised_frac, 1)})`],
+  ['Trained tool responses', fmt(S.train.trained_turns), fmt(S.eval.trained_turns)],
+  ['Masked as truncated', `${maskedTurns(rd.train)} turns, ${pct(maskedTok(rd.train) / rd.train.supervisable_tokens, 2)} of response tokens`, `${maskedTurns(rd.eval)} turns, ${pct(maskedTok(rd.eval) / rd.eval.supervisable_tokens, 2)}`],
+], [1, 2]);
+table('t-top15', ['Tool', 'Category', 'Supervised tokens', 'Turns'],
+  S.train.top15_tools_by_supervised_tokens.map(t => [t.tool, t.category.replace('_', '/'), fmt(t.tokens), fmt(t.turns)]), [2, 3]);
+table('t-setup', ['Setting', 'Value'], [
+  ['Model and adapter', 'qwen/qwen3.5-4b, adapters.LoRA(rank=32, alpha=64)'],
+  ['Schedule', '2 epochs, cosine from lr 3e-4 with 5% linear warmup (17 steps)'],
+  ['Optimizer', 'optim.AdamW(weight_decay=0.01, grad_clip=1.0)'],
+  ['Batching', `${fmt(S.total_steps)} optimizer steps of ~128k tokens (${fmt(S.traces_per_step, 1)} traces on average), reshuffled each epoch; micro-batches ≤ 28k tokens`],
+  ['Loss', 'losses.CrossEntropy(scale = 1 / trained tokens in the step), exact gradient accumulation'],
+  ['Rendering', 'tr.render(train_on="all_assistant", thinking="off"); loss islands mapped to responses, truncated ones set to weight 0'],
+  ['Evaluation', 'Full held-out set at step 0 and every 0.2 epochs (11 passes); per-tool and per-category NLL; greedy generation at step 0 and final'],
+  ['Checkpoints and export', 'tr.save_state on every eval/nll improvement; tr.export of the final LoRA'],
+  ['Budget', `max_cost_usd $${fmt(S.max_cost, 2)}; spent $19.63 (65.4M tokens at $0.30/M)`],
+  ['Throughput', '7,216 tokens/s training, 27,111 tokens/s eval (forward only)'],
+]);
+table('t-eval', ['Step', 'Epoch', 'eval/nll', 'eval/ppl'], D.evals.map(e => [fmt(e.step), fmt(e.epoch, 2), fmt(e.nll, 4), fmt(e.ppl, 3)]), [0, 1, 2, 3]);
+const NAMES = {
+  'ToolSearch': 'ToolSearch', 'task_summary_update': 'task_summary_update', 'posthog.scout-scratchpad-remember': 'scratchpad remember',
+  'posthog.info+scout-scratchpad-remember': 'PostHog info (schema)', 'posthog.execute-sql': 'execute-sql', 'bash.git': 'Bash: git',
+  'bash.read': 'Bash: read (sed, cat, head)', 'bash.gh': 'Bash: gh', 'posthog.scout-scratchpad-search': 'scratchpad search',
+  'bash.search': 'Bash: search (grep, ls, find)', 'bash.loop': 'Bash: loops', 'bash.other': 'Bash: other',
+};
+const CATS = [['state_ack', 'Deterministic state / ack'], ['lookup', 'DB / catalog lookup'], ['open_ended', 'Open-ended (free-form shell)']];
+const toolRows = [];
+CATS.forEach(([c, name]) => {
+  toolRows.push({group: name});
+  D.pertool.filter(t => t.cat === c).sort((a, b) => a.best - b.best).forEach(t => toolRows.push(t));
+});
+table('t-tools', ['Tool', 'Step 0 PPL', 'Best PPL (303)', 'Final PPL'],
+  [...toolRows.map(t => t.group ? t : [NAMES[t.tool] || t.tool, fmt(t.s0, 2), fmt(t.best, 2), fmt(t.final, 2)]),
+   {group: 'All tools in category'}, ...CATS.map(([c, name]) => [name, fmt(D.cats[c].s0, 2), fmt(D.cats[c].best, 2), fmt(D.cats[c].final, 2)])], [1, 2, 3]);
+table('t-gen', ['Metric', 'Step 0', 'Final'], [
+  ['valid_json_rate (JSON-returning calls)', pct(g0['eval_gen/valid_json_rate']), pct(gF['eval_gen/valid_json_rate'])],
+  ['key_jaccard (top-level JSON keys)', fmt(g0['eval_gen/key_jaccard'], 2), fmt(gF['eval_gen/key_jaccard'], 2)],
+  ['exact_match_rate', pct(g0['eval_gen/exact_match_rate']), pct(gF['eval_gen/exact_match_rate'])],
+], [1, 2]);
+const cl = tag => { const by = {}; D.closed[tag].forEach(r => { (by[r.check] ||= []).push(r.pass); }); return by; };
+const c0 = cl('step0'), cF = cl('final');
+const sumP = a => `${a.filter(Boolean).length} / ${a.length}`;
+table('t-closed', ['Check', 'Step 0', 'Final'], [
+  ['scratchpad remember a new note → search for it', sumP(c0.scratchpad_remember_then_search), sumP(cF.scratchpad_remember_then_search)],
+  ['Bash write a file (heredoc) → cat it', sumP(c0.bash_write_then_cat), sumP(cF.bash_write_then_cat)],
+], [1, 2]);
+const B = D.probe.base, F = D.probe.sft;
+const f2 = (x) => fmt(x, 2), p0 = (x) => pct(x);
+table('t-probe', ['Metric', 'Base', 'Fine-tuned', 'Real responses'], [
+  ['Greedy similarity to the real response', f2(B['greedy/sim_gt']), f2(F['greedy/sim_gt']), '1'],
+  ['Greedy exact match', p0(B['greedy/exact']), p0(F['greedy/exact']), '100%'],
+  ['First line (header / format) matches', p0(B['greedy/first_line_match']), p0(F['greedy/first_line_match']), '100%'],
+  ['Output changes when the call is swapped', p0(B['collapse/swap_changed']), p0(F['collapse/swap_changed']), ''],
+  ['Cross-call similarity (same tool, different calls)', f2(B['collapse/cross_call_sim_outputs']), f2(F['collapse/cross_call_sim_outputs']), f2(F['collapse/cross_call_sim_real'])],
+  ['Copies an earlier context response (≥ 0.9 similar)', p0(B['collapse/copy_ctx_ge_0.9']), p0(F['collapse/copy_ctx_ge_0.9']), p0(F['collapse/copy_ctx_ge_0.9_real'])],
+  ['Text covered by training-response shingles', f2(B['collapse/train_cov']), f2(F['collapse/train_cov']), f2(F['collapse/train_cov_real'])],
+  ['Greedy outputs ending in a repetition loop', '2 / 52', '8 / 52', '0'],
+  ['Samples ending in a repetition loop', '0 / 416', '11 / 416', ''],
+  ['Distinct samples (of 8)', p0(B['var/distinct_frac']), p0(F['var/distinct_frac']), ''],
+  ['Mean pairwise similarity of samples', f2(B['var/pairwise_sim']), f2(F['var/pairwise_sim']), ''],
+  ['Sample similarity to real: mean / best of 8', `${f2(B['var/sample_sim_gt_mean'])} / ${f2(B['var/sample_sim_gt_best'])}`, `${f2(F['var/sample_sim_gt_mean'])} / ${f2(F['var/sample_sim_gt_best'])}`, ''],
+  ['ρ (sample agreement, greedy accuracy)', f2(B['calib/spearman_agreement_vs_greedy_sim_gt']), f2(F['calib/spearman_agreement_vs_greedy_sim_gt']), ''],
+], [1, 2, 3]);
+const PT = D.probe.tools_sft, PB = D.probe.tools_base;
+table('t-probe-tools', ['Tool', 'Base sim', 'Sim to real', 'First line', 'Distinct of 8', 'Pairwise sim', 'Best of 8'],
+  Object.keys(PT).sort((a, b) => PT[b].greedy_sim_gt - PT[a].greedy_sim_gt).map(t => [NAMES[t] || t.replace('posthog.', '').replace('scout-', ''), f2(PB[t].greedy_sim_gt), f2(PT[t].greedy_sim_gt), p0(PT[t].first_line), fmt(8 * PT[t].distinct_frac, 1), f2(PT[t].pairwise_sim), f2(PT[t].best_of_8_sim_gt)]),
+  [1, 2, 3, 4, 5, 6]);
+table('t-replay', ['Trace', 'Calls', 'Fine-tuned', 'Base', 'Exact (fine-tuned)'],
+  D.replay.map((r, i) => [`Trace ${i + 1}`, fmt(r.calls), f2(r.sft), f2(r.base), `${r.exact} / ${r.scored}`]), [1, 2, 3, 4]);
+table('t-cost', ['Session', 'Purpose', 'Tokens', 'Cost'],
+  [...D.cost.sessions.map(s => [s.id, s.purpose, fmt(s.tokens), '$' + fmt(s.cost, 2)]), ['Total', '', '', '$' + fmt(D.cost.total, 2)]], [2, 3]);
+
+// ---------- eval curve
+function evalChart() {
+  const host = document.getElementById('c-eval');
+  const W = Math.max(300, host.clientWidth), H = 270, m = {l: 40, r: 96, t: 12, b: 34};
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const yMin = 0.6, yMax = 3.1;
+  const x = e => m.l + (e / 2) * iw;
+  const y = v => m.t + (1 - (Math.min(yMax, Math.max(yMin, v)) - yMin) / (yMax - yMin)) * ih;
+  const s = sv('svg', {width: W, height: H, role: 'img', 'aria-label': `Eval NLL falls from ${fmt(D.evals[0].nll, 2)} at step 0 to ${fmt(D.best.nll, 3)} at step ${D.best.step}`});
+  [1, 1.5, 2, 2.5, 3].forEach(v => { s.append(sv('line', {x1: m.l, x2: m.l + iw, y1: y(v), y2: y(v), class: 'gridline'})); const t = sv('text', {x: m.l - 8, y: y(v) + 4, 'text-anchor': 'end', class: 'axis-t'}); t.textContent = fmt(v, 1); s.append(t); });
+  [0, 0.5, 1, 1.5, 2].forEach(e => { const t = sv('text', {x: x(e), y: H - 12, 'text-anchor': 'middle', class: 'axis-t'}); t.textContent = e === 2 ? '2 epochs' : String(e); s.append(t); });
+  s.append(sv('path', {d: D.train.map((p, i) => `${i ? 'L' : 'M'}${x(p.epoch).toFixed(1)},${y(p.loss).toFixed(1)}`).join(''), class: 'ln-train'}));
+  s.append(sv('path', {d: D.evals.map((p, i) => `${i ? 'L' : 'M'}${x(p.epoch).toFixed(1)},${y(p.nll).toFixed(1)}`).join(''), class: 'ln-eval'}));
+  const marks = D.evals.map(p => { const c = sv('circle', {cx: x(p.epoch), cy: y(p.nll), r: 4, class: 'mk-eval'}); s.append(c); return c; });
+  const last = D.evals[D.evals.length - 1], first = D.evals[0];
+  const t1 = sv('text', {x: x(2) + 10, y: y(last.nll) + 4, class: 'lbl'}); t1.textContent = `eval ${fmt(last.nll, 2)}`; s.append(t1);
+  const lt = D.train.slice(-10).reduce((a, p) => a + p.loss, 0) / 10;
+  const t2 = sv('text', {x: x(2) + 10, y: y(lt) + 4 + (Math.abs(y(lt) - y(last.nll)) < 14 ? 14 : 0), class: 'lbl-m'}); t2.textContent = 'train'; s.append(t2);
+  const t3 = sv('text', {x: x(first.epoch) + 10, y: y(first.nll) + 4, class: 'lbl'}); t3.textContent = `step 0: ${fmt(first.nll, 2)} (PPL ${fmt(first.ppl, 1)})`; s.append(t3);
+  const xh = sv('line', {y1: m.t, y2: m.t + ih, class: 'xhair', visibility: 'hidden'}); s.append(xh);
+  const hit = sv('rect', {x: m.l, y: m.t, width: iw, height: ih, class: 'hit', tabindex: 0}); s.append(hit);
+  let idx = -1;
+  const pick = (i, cx, cy) => {
+    idx = i; const p = D.evals[i];
+    xh.setAttribute('x1', x(p.epoch)); xh.setAttribute('x2', x(p.epoch)); xh.setAttribute('visibility', 'visible');
+    marks.forEach((c, j) => c.setAttribute('r', j === i ? 6 : 4));
+    const near = D.train.filter(t => t.epoch <= p.epoch + 1e-9).slice(-10);
+    const tl = near.length ? near.reduce((a, t) => a + t.loss, 0) / near.length : null;
+    showTip([`eval NLL ${fmt(p.nll, 3)} · PPL ${fmt(p.ppl, 2)}`, `step ${p.step} · epoch ${fmt(p.epoch, 2)}`, tl === null ? 'before training' : `train loss, last 10 steps: ${fmt(tl, 3)}`], cx, cy);
+  };
+  hit.addEventListener('pointermove', ev => {
+    const r = s.getBoundingClientRect(); const e = ((ev.clientX - r.left) - m.l) / iw * 2;
+    let best = 0; D.evals.forEach((p, i) => { if (Math.abs(p.epoch - e) < Math.abs(D.evals[best].epoch - e)) best = i; });
+    pick(best, ev.clientX, ev.clientY);
+  });
+  hit.addEventListener('pointerleave', () => { xh.setAttribute('visibility', 'hidden'); marks.forEach(c => c.setAttribute('r', 4)); hideTip(); });
+  hit.addEventListener('keydown', ev => {
+    if (ev.key !== 'ArrowRight' && ev.key !== 'ArrowLeft') return;
+    const i = Math.max(0, Math.min(D.evals.length - 1, idx + (ev.key === 'ArrowRight' ? 1 : -1)));
+    const r = s.getBoundingClientRect(); pick(i, r.left + x(D.evals[i].epoch), r.top + y(D.evals[i].nll)); ev.preventDefault();
+  });
+  hit.addEventListener('focus', () => { const r = s.getBoundingClientRect(); const i = idx < 0 ? 0 : idx; pick(i, r.left + x(D.evals[i].epoch), r.top + y(D.evals[i].nll)); });
+  hit.addEventListener('blur', () => { xh.setAttribute('visibility', 'hidden'); hideTip(); });
+  host.replaceChildren(s);
+}
+
+// ---------- per-tool dumbbell (log scale)
+function toolChart() {
+  const host = document.getElementById('c-tools');
+  const W = Math.max(300, host.clientWidth), narrow = W < 560;
+  const lab = narrow ? 132 : 210, right = 56, rowH = 26, top = 24;
+  const lines = [];
+  CATS.forEach(([c, name]) => { lines.push({group: name}); D.pertool.filter(t => t.cat === c).sort((a, b) => a.best - b.best).forEach(t => lines.push(t)); });
+  const H = top + lines.length * rowH + 8, iw = W - lab - right;
+  const lmax = Math.log(300), x = v => lab + Math.log(Math.max(1, v)) / lmax * iw;
+  const s = sv('svg', {width: W, height: H, role: 'img', 'aria-label': 'Per-tool held-out perplexity at step 0 and at the best checkpoint'});
+  [1, 2, 5, 10, 30, 100, 300].forEach(v => { s.append(sv('line', {x1: x(v), x2: x(v), y1: top - 6, y2: H - 6, class: 'gridline'})); const t = sv('text', {x: x(v), y: 12, 'text-anchor': 'middle', class: 'axis-t'}); t.textContent = v === 1 ? '1 (exact)' : String(v); s.append(t); });
+  lines.forEach((t, i) => {
+    const cy = top + i * rowH + rowH / 2;
+    if (t.group) { const g = sv('text', {x: 0, y: cy + 4, class: 'axis-t', 'font-weight': 600}); g.textContent = t.group.toUpperCase(); s.append(g); return; }
+    const bg = sv('rect', {x: 0, y: cy - rowH / 2, width: W, height: rowH, class: 'hit', tabindex: 0}); s.append(bg);
+    const name = sv('text', {x: narrow ? 4 : 12, y: cy + 4, class: 'lbl'}); name.textContent = NAMES[t.tool] || t.tool; s.append(name);
+    s.append(sv('line', {x1: x(t.s0), x2: x(t.best), y1: cy, y2: cy, class: 'db-line'}));
+    s.append(sv('circle', {cx: x(t.s0), cy, r: 4.5, class: 'mk-gray'}));
+    s.append(sv('circle', {cx: x(t.best), cy, r: 4.5, class: 'mk-eval'}));
+    const v = sv('text', {x: W - 4, y: cy + 4, 'text-anchor': 'end', class: 'lbl'}); v.textContent = fmt(t.best, 2); s.append(v);
+    const show = ev => { bg.setAttribute('class', 'row-hl'); const r = bg.getBoundingClientRect(); showTip([`PPL ${fmt(t.s0, 1)} → ${fmt(t.best, 2)}`, NAMES[t.tool] || t.tool, `${t.cat.replace('_', '/')} · final ${fmt(t.final, 2)}`], ev && ev.clientX ? ev.clientX : r.left + x(t.best), ev && ev.clientY ? ev.clientY : r.top + rowH / 2); };
+    const hide = () => { bg.setAttribute('class', 'hit'); hideTip(); };
+    bg.addEventListener('pointermove', show); bg.addEventListener('pointerleave', hide); bg.addEventListener('focus', () => show()); bg.addEventListener('blur', hide);
+  });
+  // the hit rects sit under the marks; move them on top so hover works over dots too
+  s.querySelectorAll('rect.hit').forEach(r => { r.style.fill = 'transparent'; s.append(r); });
+  host.replaceChildren(s);
+}
+
+// ---------- explainer strips
+function track(blocks, scale) {
+  const tr = el('div', {class: 'track'});
+  let pos = 0;
+  blocks.forEach((b, i) => {
+    const e = el('div', {class: 'blk ' + b.k, tabindex: 0, 'aria-label': `${fmt(b.t)} tokens: ${b.name}`});
+    e.style.left = (pos / scale * 100) + '%';
+    e.style.width = `max(3px, calc(${b.t / scale * 100}% - 2px))`;
+    b.from = pos; pos += b.t; b.el = e; b.i = i;
+    if (b.inner) e.append(el('span', {class: 'in'}, b.inner));
+    const show = ev => focusBlock(tr, blocks, b, ev);
+    e.addEventListener('pointerenter', show); e.addEventListener('pointermove', show); e.addEventListener('focus', show);
+    e.addEventListener('pointerleave', () => clearFocus(tr)); e.addEventListener('blur', () => clearFocus(tr));
+    tr.append(e);
+  });
+  return tr;
+}
+function focusBlock(tr, blocks, b, ev) {
+  const fig = tr.closest('.fig'); fig.classList.add('focus'); tr.classList.add('focus');
+  blocks.forEach(x => { x.el.classList.toggle('seen', x.i < b.i && x.k !== 'ghost'); x.el.classList.toggle('after', x.i > b.i); x.el.classList.toggle('cur', x === b); });
+  const hist = blocks.filter(x => x.i < b.i && x.k !== 'ghost').reduce((a, x) => a + x.t, 0);
+  const lines = [fmt(b.t) + ' tokens', b.name];
+  if (b.k === 'resp') lines.push(`Predicted from ${fmt(hist)} tokens of real history in this sequence.`);
+  if (b.k === 'masked') lines.push('In the context for later calls, but no loss.');
+  const r = b.el.getBoundingClientRect();
+  showTip(lines, ev && ev.clientX ? ev.clientX : r.left + r.width / 2, r.bottom - 6);
+}
+function clearFocus(tr) {
+  const fig = tr.closest('.fig'); fig.classList.remove('focus');
+  fig.querySelectorAll('.track').forEach(t => t.classList.remove('focus'));
+  fig.querySelectorAll('.blk').forEach(e => e.classList.remove('seen', 'after', 'cur'));
+  hideTip();
+}
+function row(label, side, tr) {
+  const r = el('div', {class: 'seqrow'});
+  const l = el('div', {class: 'seqlab'}); l.innerHTML = label;
+  r.append(l, tr);
+  if (side !== undefined) r.append(el('div', {class: 'side'}, side));
+  return r;
+}
+function axis(scale, ticks, withSide) {
+  const a = el('div', {class: 'axis' + (withSide ? ' ws' : '')});
+  ticks.forEach(t => { const s = el('span', {}, t === 0 ? '0' : (t / 1000) + 'k'); s.style.left = (t / scale * 100) + '%'; a.append(s); });
+  return a;
+}
+const short = [
+  {t:150,k:'ctx',name:'System: simulator prompt'},
+  {t:7200,k:'ctx',name:'User turn 1: [END_USER] task prompt + signal report, then call #1 (git log)',inner:'task prompt + call #1'},
+  {t:900,k:'resp',name:'Result #1 (git log)'},
+  {t:180,k:'ctx',name:'User turn 2: call #2 (execute-sql)'},
+  {t:1300,k:'resp',name:'Result #2 (execute-sql rows)'},
+  {t:160,k:'ctx',name:'User turn 3: call #3 (scratchpad-search), split from the parallel pair'},
+  {t:2600,k:'resp',name:'Result #3 (scratchpad-search)',inner:'#3'},
+  {t:450,k:'ctx',name:'User turn 4: [AGENT_MESSAGE] + call #4 (sed -n)'},
+  {t:3400,k:'masked',name:'Result #4: cut by the harness (…[truncated]), so masked',inner:'#4 masked'},
+  {t:300,k:'ctx',name:'User turn 5: call #5 (task_summary_update)'},
+  {t:60,k:'resp',name:'Result #5: “Summary saved.”, trained even though #4 was masked'},
+];
+const f1 = document.getElementById('fig1');
+const s1 = short.reduce((a, b) => a + b.t, 0);
+f1.append(row('<b>one sequence</b><br>16.7k tokens', undefined, track(short, s1)));
+f1.append(axis(s1, [0, 4000, 8000, 12000, 16000]));
+
+const pairs = [[7200,900],[250,2400],[300,600],[200,4800],[350,1500],[1200,3100],[300,700],[250,5200],[400,1800],[300,2900],[300,3800],[250,900],[900,400]];
+const L = 32768, SCALE = 42000, CARRY = 8000;
+function seqBlocks(list, startCall) {
+  const out = [];
+  list.forEach(([u, a], j) => {
+    const n = startCall + j;
+    out.push({t:u,k:'ctx',name: n === 1 ? 'User turn 1: task prompt + signal report, then call #1' : `User turn ${n}: call #${n}`, inner: n === 1 ? 'task prompt' : undefined});
+    out.push({t:a,k:'resp',name:`Result #${n}`});
+  });
+  return out;
+}
+const fig2 = document.getElementById('fig2');
+const total = 150 + pairs.reduce((s, [u, a]) => s + u + a, 0);
+fig2.append(row('<b>Spec</b> · run 1', 'whole trace excluded', track([{t: total, k: 'ghost', name: 'Not used: longer than the ~30k-token Filter #1 limit (80% of runs are)', inner: 'excluded: over the ~30k limit'}], SCALE)));
+const aBlocks = [{t:150,k:'ctx',name:'System: simulator prompt'}];
+let pos = 150, cutIdx = -1;
+for (let j = 0; j < pairs.length; j++) {
+  const [u, a] = pairs[j], n = j + 1;
+  if (pos + u + a <= L) { aBlocks.push(...seqBlocks([pairs[j]], n)); pos += u + a; continue; }
+  aBlocks.push({t:u,k:'ctx',name:`User turn ${n}: call #${n}`}); pos += u;
+  aBlocks.push({t:L - pos,k:'masked',name:`Result #${n}: crosses the 32,768 cut, so masked`});
+  aBlocks.push({t:total - L,k:'ghost',name:`Never seen: the rest of result #${n} and calls #${n+1}–#${pairs.length}`,inner:'never seen'});
+  cutIdx = n; break;
+}
+fig2.append(row('<b>A</b> · truncate', `#${cutIdx} masked, #${cutIdx+1}–${pairs.length} lost`, track(aBlocks, SCALE)));
+let w1 = [{t:150,k:'ctx',name:'System: simulator prompt'}], cur = 150, n2 = 0;
+for (let j = 0; j < pairs.length; j++) {
+  const [u, a] = pairs[j];
+  if (cur + u + a <= L) { w1.push(...seqBlocks([pairs[j]], j + 1)); cur += u + a; continue; }
+  n2 = j + 1; break;
+}
+let carried = 0, firstCarried = n2;
+for (let j = n2 - 2; j >= 1; j--) { const [u, a] = pairs[j]; if (carried + u + a > CARRY) break; carried += u + a; firstCarried = j + 1; }
+const w2 = [{t:150 + 7200,k:'head',name:'System + task prompt again: every later window restarts with it',inner:'task prompt'}];
+for (let n = firstCarried; n < n2; n++) {
+  const [u, a] = pairs[n - 1];
+  w2.push({t:u,k:'ctx',name:`Call #${n}, carried from window 1 (no loss)`});
+  w2.push({t:a,k:'masked',name:`Result #${n}, carried from window 1: context only, no loss`,inner: n === firstCarried ? 'carry' : undefined});
+}
+for (let n = n2; n <= pairs.length; n++) w2.push(...seqBlocks([pairs[n - 1]], n));
+fig2.append(row('<b>B</b> · window 1', `#1–${n2-1} trained`, track(w1, SCALE)));
+fig2.append(row('<b>B</b> · window 2', `#${n2}–${pairs.length} trained, seeing #${firstCarried}–${n2-1} carried`, track(w2, SCALE)));
+fig2.append(axis(SCALE, [0, 10000, 20000, 30000, 40000], true));
+const limit = el('div', {class: 'limit'}, el('span', {}, '32,768 max_seq_len'));
+fig2.append(limit);
+function placeLimit() {
+  const tracks = fig2.querySelectorAll('.track'); const a = tracks[0].getBoundingClientRect(), b = tracks[tracks.length - 1].getBoundingClientRect(), fr = fig2.getBoundingClientRect();
+  limit.style.left = (a.left - fr.left + a.width * (L / SCALE)) + 'px';
+  limit.style.top = (a.top - fr.top - 2) + 'px'; limit.style.height = (b.bottom - a.top + 4) + 'px';
+}
+const meters = [['Run 1 · 990 traces', 0.5], ['Spec · all ≤ 30k traces', 14], ['A · truncate', 77], ['B · windows + carry', 98]];
+document.getElementById('meters').replaceChildren(...meters.flatMap(([name, v]) => {
+  const bar = el('div', {class: 'bar', role: 'img', 'aria-label': `${name}: ${v}% of trainable responses`}); const f = el('i'); f.style.width = `max(4px, ${v}%)`; bar.append(f);
+  return [el('div', {class: 'n'}, name), bar, el('div', {class: 'v'}, v + '%')];
+}));
+function fitLabels() { document.querySelectorAll('.blk .in').forEach(s => { s.style.display = ''; if (s.scrollWidth > s.parentElement.clientWidth) s.style.display = 'none'; }); }
+
+function layout() { evalChart(); toolChart(); placeLimit(); fitLabels(); }
+requestAnimationFrame(layout);
+let rt; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 120); });
+addEventListener('scroll', hideTip, {passive: true});
+document.getElementById('theme').addEventListener('click', () => {
+  const r = document.documentElement;
+  const dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  r.dataset.theme = dark ? 'light' : 'dark';
+});
+})();
+</script>
+</body></html>

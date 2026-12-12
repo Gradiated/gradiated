@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import {
+  bootstrapPeer,
   managedInstance,
   prepareReplacement,
   removeBootstrapAccess,
@@ -155,6 +156,7 @@ export const createAwsProvider = ({
   const enrollWhenJoined = async (
     instanceId: string,
     payload: PreparedEnrollment,
+    previous: ReadonlySet<string>,
     timeoutMs: number,
     late: string,
   ) => {
@@ -176,11 +178,13 @@ export const createAwsProvider = ({
 
       if (
         (state === "running" || signal?.aborted) &&
-        (await enrollment.target(instanceId).catch(retryIfInterrupted))
+        (await enrollment
+          .target(instanceId, previous)
+          .catch(retryIfInterrupted))
       ) {
         signal?.throwIfAborted();
         try {
-          return await enrollment.install(instanceId, payload);
+          return await enrollment.install(instanceId, payload, previous);
         } catch {
           signal?.throwIfAborted();
         }
@@ -424,7 +428,8 @@ export const createAwsProvider = ({
           throw new Error(
             `Refusing to change EC2 instance ${instanceId} while it is ${current.state}`,
           );
-        if (await enrollment.target(instanceId))
+        const status = await tailnet.status();
+        if (bootstrapPeer(status, instanceId))
           return removeCredentials(
             instanceId,
             await enrollment.install(instanceId, payload),
@@ -435,6 +440,7 @@ export const createAwsProvider = ({
         if (!(await freshProfile(instanceId)))
           throw new ResetRefusedError(refusalMessage(instanceId, NOT_FRESH));
         await neverPromoted(instanceId, payload.instanceId);
+        const previous = new Set(Object.keys(status.Peer ?? {}));
         return withBootstrapKey(instanceId, image, async (deliver) => {
           await deliver();
           return removeCredentials(
@@ -442,6 +448,7 @@ export const createAwsProvider = ({
             await enrollWhenJoined(
               instanceId,
               payload,
+              previous,
               freshJoinTimeoutMs,
               `gpu-bootstrap-${instanceId} did not join the tailnet after its bootstrap secret was written, ` +
                 "and the instance was not changed. Its launcher runs only on a fresh root volume; " +
@@ -456,13 +463,22 @@ export const createAwsProvider = ({
           `Refusing to re-image EC2 instance ${instanceId} while it is ${current.state}`,
         );
       return withBootstrapKey(instanceId, image, async (deliver) => {
+        // EC2 keeps the bootstrap hostname across root changes. An old peer
+        // may vanish during the reset and later appear online again.
+        const previous = new Set(
+          Object.keys((await tailnet.status()).Peer ?? {}),
+        );
         const associationId = await reimage(current);
         let inventory: GpuInventory;
         try {
+          for (const id of Object.keys((await tailnet.status()).Peer ?? {}))
+            previous.add(id);
+
           await deliver();
           inventory = await enrollWhenJoined(
             instanceId,
             payload,
+            previous,
             reimageTimeoutMs,
             "GPU bootstrap did not become ready; the instance and its capacity were left intact",
           );

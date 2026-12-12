@@ -763,6 +763,75 @@ describe("EC2 GPU hosts", () => {
     },
   );
 
+  it.each(["id", "active", "stale id", "after request"])(
+    "verifies a disappearing detach observed via %s without resubmitting",
+    async (source) => {
+      const clock = fakeClock();
+      const clean = structuredClone(described);
+      Reflect.deleteProperty(
+        clean.Reservations[0]!.Instances[0]!,
+        "IamInstanceProfile",
+      );
+      const { client, sent } = setup(({ name, input }) => {
+        if (name === "DescribeInstancesCommand") return clean;
+        if (name === "DisassociateIamInstanceProfileCommand") return {};
+        if (source === "after request" && !clock.time)
+          return { IamInstanceProfileAssociations: [profile] };
+
+        if (clock.time > (source === "after request" ? 2000 : 0)) {
+          if (input.AssociationIds)
+            throw failure("InvalidAssociationID.NotFound");
+          return { IamInstanceProfileAssociations: [] };
+        }
+
+        if (source === "stale id" && input.AssociationIds)
+          return { IamInstanceProfileAssociations: [profile] };
+
+        const visible =
+          source === "active" || source === "stale id"
+            ? !input.AssociationIds
+            : input.AssociationIds;
+        return {
+          IamInstanceProfileAssociations: visible
+            ? [{ ...profile, State: "disassociating" }]
+            : [],
+        };
+      }, clock);
+
+      await expect(
+        client.disassociateBootstrapProfile(ID, undefined, "new"),
+      ).resolves.toEqual({ removed: 1, kept: [] });
+      expect(
+        sent.filter(({ name }) => name.startsWith("Disassociate")),
+      ).toHaveLength(source === "after request" ? 1 : 0);
+      expect(
+        sent.filter(({ name }) => name === "DescribeInstancesCommand"),
+      ).toHaveLength(3);
+    },
+  );
+
+  it("keeps a partial profile visible to cleanup without breaking instance discovery", async () => {
+    const clock = fakeClock();
+    const partial = structuredClone(described);
+    Reflect.deleteProperty(
+      partial.Reservations[0]!.Instances[0]!.IamInstanceProfile,
+      "Arn",
+    );
+    const { client } = setup(({ name }) => {
+      if (name === "DescribeInstancesCommand") return partial;
+      return {
+        IamInstanceProfileAssociations: clock.time
+          ? []
+          : [{ ...profile, State: "disassociating" }],
+      };
+    }, clock);
+
+    expect((await client.instance(ID)).id).toBe(ID);
+    await expect(
+      client.disassociateBootstrapProfile(ID, undefined, "new"),
+    ).rejects.toThrow(/unverified.*new/);
+  });
+
   it("rejects profile-free observations from another AWS account", async () => {
     const clock = fakeClock();
     const host = structuredClone(described);

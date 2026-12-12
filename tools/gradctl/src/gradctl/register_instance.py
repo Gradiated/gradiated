@@ -230,7 +230,7 @@ def run(ctx: Context) -> Result:
 
 def register(gpu, common) -> None:
     parser = leaf(gpu, 'register-instance', run, Meta(
-        'Preview a one-shot GPU registration Job or create its manifest for review',
+        'Preview a GPU registration Job or create its manifest once with --write (refuses existing files)',
         effects='write', network=False), common)
     parser.add_argument('--infra-root', action=Once, required=True, help='local infrastructure checkout')
     parser.add_argument('--provider', action=Once, choices=tuple(IDS), required=True, help='GPU provider')

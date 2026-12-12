@@ -206,6 +206,142 @@ describe("RunPod Kubernetes enrollment", () => {
     },
   );
 
+  it.each([running, rtxPod])(
+    "keeps the key when cancellation interrupts a status GET after replacing a $desiredStatus pod",
+    async (initial) => {
+      vi.useFakeTimers();
+      try {
+        const base = fakeRunPod(initial);
+        const stop = new AbortController();
+        const revoke = vi.fn(async () => {});
+        const run = vi.fn<RunSsh>();
+        const audit = vi.fn();
+        const provider = createRunPodProvider({
+          apiKey: "test",
+          audit,
+          signal: stop.signal,
+          bootstrapKey: async () => ({ key: "test", revoke }),
+          fetch: async (input, init) => {
+            if (
+              init?.method === "GET" &&
+              base.calls.some((c) => c.method === "PATCH")
+            ) {
+              stop.abort();
+              throw new Error("status request failed");
+            }
+            return base.fetch(input, init);
+          },
+          tailnet: {
+            run,
+            status: vi
+              .fn()
+              .mockResolvedValueOnce({ Peer: {} })
+              .mockResolvedValueOnce({ Peer: {} })
+              .mockImplementation(async () =>
+                newBoot(
+                  patchedId(base.calls.find((c) => c.method === "PATCH")!.body),
+                ),
+              ),
+          },
+        });
+        const result = provider
+          .bootstrap(await provider.describe("pod1"), image, payload, {
+            allowReset: true,
+          })
+          .catch((error: unknown) => error);
+
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(revoke).not.toHaveBeenCalled();
+        await vi.advanceTimersByTimeAsync(5000);
+        expect(await result).toMatchObject({ name: "AbortError" });
+        expect(revoke).toHaveBeenCalledOnce();
+        expect(run).not.toHaveBeenCalled();
+        expect(audit).toHaveBeenCalledExactlyOnceWith({
+          event: "runpod_bootstrap_status_unavailable",
+        });
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it("reports an ambiguous ERROR once while preserving the bounded join window", async () => {
+    vi.useFakeTimers();
+    try {
+      const revoke = vi.fn(async () => {});
+      const audit = vi.fn();
+      const provider = createRunPodProvider({
+        apiKey: "test",
+        fetch: fakeRunPod(failed).fetch,
+        audit,
+        bootstrapKey: async () => ({ key: "test", revoke }),
+        tailnet: { run: vi.fn(), status: async () => ({ Peer: {} }) },
+      });
+      const result = expect(
+        provider.bootstrap(await provider.describe("pod1"), image, payload, {
+          allowReset: true,
+        }),
+      ).rejects.toThrow("GPU bootstrap did not become ready");
+
+      await vi.advanceTimersByTimeAsync(30 * 60 * 1000 - 1000);
+      expect(audit).toHaveBeenCalledExactlyOnceWith({
+        event: "runpod_bootstrap_error_unconfirmed",
+      });
+      expect(revoke).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1000);
+      await result;
+      expect(revoke).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])(
+    "drops provider Tailscale overrides when resetting (mint key: %s)",
+    async (mint) => {
+      const base = fakeRunPod({
+        ...running,
+        env: {
+          GRADIATED_TAILSCALE_LOGIN_SERVER: "https://example.invalid",
+          GRADIATED_TAILSCALE_OTHER: "override",
+          GRADIATED_TAILSCALE_BOOTSTRAP_KEY: "configured",
+          GRADIATED_PROVIDER_INSTANCE_ID: "stale",
+          GRADIATED_GPU_BOOTSTRAP: "obsolete",
+          PUBLIC_KEY: "obsolete",
+          SUPPORTED: "kept",
+        },
+      });
+      const provider = createRunPodProvider({
+        apiKey: "test",
+        fetch: async (input, init) => {
+          const response = await base.fetch(input, init);
+          if (init?.method === "PATCH") throw new Error("synthetic stop");
+          return response;
+        },
+        ...(mint && {
+          bootstrapKey: async () => ({ key: "fresh", revoke: async () => {} }),
+        }),
+        tailnet: { run: vi.fn(), status: async () => ({ Peer: {} }) },
+      });
+
+      await expect(
+        provider.bootstrap(await provider.describe("pod1"), image, payload, {
+          allowReset: true,
+        }),
+      ).rejects.toThrow("synthetic stop");
+      expect(base.calls.find((c) => c.method === "PATCH")?.body).toEqual({
+        image,
+        ports: [],
+        env: {
+          GRADIATED_PROVIDER_INSTANCE_ID:
+            expect.stringMatching(/^[a-f0-9]{40}$/),
+          GRADIATED_TAILSCALE_BOOTSTRAP_KEY: mint ? "fresh" : "configured",
+          SUPPORTED: "kept",
+        },
+      });
+    },
+  );
+
   it("waits for the new bootstrap peer before sending credentials after a reset", async () => {
     vi.useFakeTimers();
     try {

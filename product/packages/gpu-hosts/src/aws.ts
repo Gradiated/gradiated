@@ -186,10 +186,7 @@ export const createAwsGpuClient = ({
   const id = (instanceId: string) => ec2InstanceId.parse(instanceId);
   const storage = new Map<string, boolean>();
 
-  const instance = async (
-    instanceId: string,
-    signal?: AbortSignal,
-  ): Promise<Ec2Instance> => {
+  const describeInstance = async (instanceId: string, signal?: AbortSignal) => {
     const result = await compute.send(
       new DescribeInstancesCommand({ InstanceIds: [id(instanceId)] }),
       signal ? { abortSignal: signal } : {},
@@ -202,6 +199,15 @@ export const createAwsGpuClient = ({
     );
     if (!reservation || !found)
       throw new Error(`EC2 instance ${instanceId} was not found`);
+
+    return { found, owner: reservation.OwnerId };
+  };
+
+  const instance = async (
+    instanceId: string,
+    signal?: AbortSignal,
+  ): Promise<Ec2Instance> => {
+    const { found, owner } = await describeInstance(instanceId, signal);
     const tags = Object.fromEntries(
       (found.Tags ?? []).flatMap((tag) =>
         tag.Key === undefined ? [] : [[tag.Key, tag.Value ?? ""]],
@@ -214,7 +220,7 @@ export const createAwsGpuClient = ({
       accountId: z
         .string()
         .regex(/^\d{12}$/)
-        .parse(reservation.OwnerId),
+        .parse(owner),
       state: found.State?.Name ?? "unknown",
       availabilityZone: z
         .string()
@@ -225,11 +231,8 @@ export const createAwsGpuClient = ({
       ...(template && version && { launchTemplate: { id: template, version } }),
       ...(found.LaunchTime && { launchedAt: found.LaunchTime.toISOString() }),
       tags,
-      ...(found.IamInstanceProfile && {
-        instanceProfileArn: z
-          .string()
-          .min(1)
-          .parse(found.IamInstanceProfile.Arn),
+      ...(found.IamInstanceProfile?.Arn && {
+        instanceProfileArn: found.IamInstanceProfile.Arn,
       }),
       ...(found.BlockDeviceMappings?.length && {
         blockDevices: found.BlockDeviceMappings.length,
@@ -558,16 +561,24 @@ export const createAwsGpuClient = ({
 
             if (state === "disassociated" && !current.some(isBootstrap)) break;
 
-            state ??= current.find((item) =>
+            const active = current.find((item) =>
               matchesBootstrap(item, target, expectedId),
             )?.State;
+            if (
+              !state ||
+              (state === "associated" && active === "disassociating")
+            )
+              state = active;
 
             // An acknowledged detach can disappear before its terminal state is
             // visible. Require independent, consecutive profile-free instance reads.
             if (acknowledged && !state && current.length === 0) {
-              const host = await instance(target, window.stop);
+              const { found, owner } = await describeInstance(
+                target,
+                window.stop,
+              );
               cleanReads =
-                host.accountId === accountId && !host.instanceProfileArn
+                owner === accountId && !found.IamInstanceProfile
                   ? cleanReads + 1
                   : 0;
               if (cleanReads >= PROFILE_FREE_CONFIRMATIONS) break;
@@ -591,15 +602,14 @@ export const createAwsGpuClient = ({
                   );
 
                 // A terminal response can outlive the ID's visibility on later reads.
-                if (result && matchesBootstrap(result, target, expectedId)) {
+                if (result && matchesBootstrap(result, target, expectedId))
                   state = result.State;
-                  acknowledged = state === "disassociating";
-                }
               }
 
               removed = 1;
             }
 
+            if (state === "disassociating") acknowledged = true;
             await window.pause();
           }
         } catch (error) {

@@ -232,8 +232,8 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    fleet operator before retrying. Never detach an unidentified replacement.
    If `aws_bootstrap_profile_removal_failed` appears during failure cleanup,
    verify the original association reached `disassociated` before retrying.
-   Empty results alone cannot confirm removal. If EC2 acknowledges the
-   specific detach and then drops its record, the Job requires three
+   Empty results alone cannot confirm removal. If EC2 reports the matching
+   association as `disassociating` and drops its record, the Job requires three
    consecutive checks with no active associations and a profile-free
    instance in the expected account.
    An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
@@ -243,10 +243,16 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    Cancellation during the AMI lookup or bootstrap profile check stops the pending
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
+   EC2 keeps the bootstrap hostname on reset. The Job excludes peer keys
+   observed before replacement or just before delivering the new key.
    A submitted RunPod reset or start gets up to 30 seconds to respond.
    After a RunPod reset or start, the Job requires a new device key and the
    unique bootstrap name assigned to that replacement. Verify the replacement
    identity before retrying in place. A reconnected old device cannot enroll.
+   On `runpod_bootstrap_status_unavailable` or `runpod_bootstrap_error_unconfirmed`,
+   inspect the provider status and image pull. An error may belong to the
+   previous container, so the Job retains the key through the join window
+   unless it confirms replacement failure or the pod is terminated.
    If interrupted after key delivery, the Job can wait for the bootstrap
    peer until the original join deadline before revoking its key. This is
    10 minutes for a fresh EC2 launch and 30 minutes for EC2 replacements

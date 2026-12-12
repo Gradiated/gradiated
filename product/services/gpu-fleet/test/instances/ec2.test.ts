@@ -255,6 +255,58 @@ describe("EC2 GPU hosts", () => {
     expect(s.run).not.toHaveBeenCalled();
   });
 
+  it.each([
+    { allowReset: true, cancel: false },
+    { allowReset: true, cancel: true },
+    { allowReset: false, cancel: false },
+  ])(
+    "ignores an old peer on a new join with %o",
+    async ({ allowReset, cancel }) => {
+      const stop = new AbortController();
+      const ec2 = fakeEc2();
+      const status = ec2.status;
+      const old = {
+        HostName: `gpu-bootstrap-${INSTANCE}`,
+        TailscaleIPs: ["100.64.0.8"],
+        Tags: ["tag:gpu-bootstrap"],
+        Online: true,
+        sshHostKeys: ["ssh-ed25519 c3RhbGU="],
+      };
+      let polls = 0;
+      ec2.status = async () => {
+        if (!ec2.host.secret)
+          return ec2.host.root === 0
+            ? { Peer: { old: { ...old, Online: allowReset } } }
+            : { Peer: {} };
+
+        if (++polls === 1) {
+          if (cancel) stop.abort();
+          return { Peer: { old } };
+        }
+
+        return { Peer: { old, ...(await status()).Peer } };
+      };
+      const s = setup(ec2, [], stop.signal);
+      const instance = await s.provider.describe(INSTANCE);
+      const result = s.provider.bootstrap(instance, image, payload, {
+        allowReset,
+      });
+
+      if (cancel) {
+        await expect(result).rejects.toMatchObject({ name: "AbortError" });
+        expect(s.run).not.toHaveBeenCalled();
+        expect(polls).toBe(2);
+      } else {
+        await expect(result).resolves.toEqual(inventory);
+        expect(s.run).toHaveBeenCalledOnce();
+        expect(s.run.mock.calls[0]![0].host).toBe("100.64.0.9");
+      }
+
+      expect(s.revoke).toHaveBeenCalledOnce();
+      expect(s.host.secret).toBeUndefined();
+    },
+  );
+
   it("lets a delivered key join on termination, then permits in-place enrollment", async () => {
     const stop = new AbortController();
     const ec2 = fakeEc2();

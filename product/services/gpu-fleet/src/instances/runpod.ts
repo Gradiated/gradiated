@@ -168,18 +168,24 @@ export const createRunPodProvider = ({
             Date.parse(observed.lastStartedAt ?? "") >
               Date.parse(current.lastStartedAt ?? ""));
 
+        const key =
+          joining?.key ?? current.env?.GRADIATED_TAILSCALE_BOOTSTRAP_KEY;
         await runpod.update(current.id, {
           imageName: image,
           ports: [],
           env: {
+            // A provider-supplied login server could receive the bootstrap key.
             ...Object.fromEntries(
               Object.entries(current.env ?? {}).filter(
                 ([name]) =>
-                  name !== "GRADIATED_GPU_BOOTSTRAP" && name !== "PUBLIC_KEY",
+                  !name.startsWith("GRADIATED_TAILSCALE_") &&
+                  name !== "GRADIATED_PROVIDER_INSTANCE_ID" &&
+                  name !== "GRADIATED_GPU_BOOTSTRAP" &&
+                  name !== "PUBLIC_KEY",
               ),
             ),
             GRADIATED_PROVIDER_INSTANCE_ID: replacement,
-            ...(joining && { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: joining.key }),
+            ...(key && { GRADIATED_TAILSCALE_BOOTSTRAP_KEY: key }),
           },
         });
         // Updating a stopped pod only changes its configuration; it stays stopped.
@@ -188,41 +194,52 @@ export const createRunPodProvider = ({
           await runpod.start(current.id);
         }
         const deadline = Date.now() + 30 * 60 * 1000;
+        let reportedError = false;
+        let reportedReadFailure = false;
         while (Date.now() < deadline) {
           // Keep the key available while a submitted reset or start can still
           // boot. A transient lookup failure does not establish a terminal state.
-          if (signal?.aborted) {
+          const cancelling = signal?.aborted;
+          if (cancelling) {
             if (!joining) signal.throwIfAborted();
 
             const peer = await tailnetTarget(replacement, previous).catch(
               () => null,
             );
             if (peer) signal.throwIfAborted();
-
-            const observed = await pod(current.id).catch(() => null);
-            if (observed && terminal(observed)) signal.throwIfAborted();
-
-            await retryDelay();
-            continue;
           }
 
-          const ready = await pod(current.id);
-          if (signal?.aborted) continue;
+          const ready = await pod(current.id).catch(() => {
+            if (!reportedReadFailure) {
+              reportedReadFailure = true;
+              audit?.({ event: "runpod_bootstrap_status_unavailable" });
+            }
+            return null;
+          });
+          if (!cancelling && signal?.aborted) continue;
 
-          if (terminal(ready))
+          if (ready && terminal(ready)) {
+            signal?.throwIfAborted();
             throw new Error(
               `GPU bootstrap failed: pod is ${ready.desiredStatus}`,
             );
+          }
 
-          if (ready.desiredStatus === "RUNNING") {
+          if (ready?.desiredStatus === "ERROR" && !reportedError) {
+            reportedError = true;
+            audit?.({ event: "runpod_bootstrap_error_unconfirmed" });
+          }
+
+          if (!signal?.aborted && ready?.desiredStatus === "RUNNING") {
             try {
               return await enrollment.install(replacement, payload, previous);
             } catch {
               /* The pod can still be joining the tailnet or preparing the host agent. */
             }
           }
-          if (!signal?.aborted) await retryDelay();
+          if (cancelling || !signal?.aborted) await retryDelay();
         }
+        signal?.throwIfAborted();
         throw new Error(
           "GPU bootstrap did not become ready; provider capacity was left intact",
         );

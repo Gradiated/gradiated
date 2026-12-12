@@ -3,13 +3,25 @@ import { Client } from "ssh2";
 
 import { ENROLL_COMMAND } from "./enrollment.js";
 
-export class EnrollmentRefusedError extends Error {}
+type RefusalReason = "active_workloads" | "identity_mismatch";
+
+export class EnrollmentRefusedError extends Error {
+  constructor(readonly reason?: RefusalReason) {
+    super("Host refused enrollment before promotion");
+  }
+}
 
 // These two check_identity refusals precede all changes to the host.
 // Keep unknown responses ambiguous, including errors from older host images.
-const identityRefusals = new Set([
-  "Enrollment failed: GPU workloads must drain before enrollment\n",
-  "Enrollment failed: This host is enrolled with a different identity; rotate credentials separately\n",
+const identityRefusals = new Map<string, RefusalReason>([
+  [
+    "Enrollment failed: GPU workloads must drain before enrollment\n",
+    "active_workloads",
+  ],
+  [
+    "Enrollment failed: This host is enrolled with a different identity; rotate credentials separately\n",
+    "identity_mismatch",
+  ],
 ]);
 
 export type SshTarget = {
@@ -100,8 +112,8 @@ export const sshRunner =
                 ),
               );
           });
-          // Remote output can contain credentials. Errors expose only the exit
-          // status and the class of a Python exception, never its message.
+          // Remote output can contain credentials. Expose only fixed refusal
+          // codes, the exit status and the class of a Python exception.
           let errors = "";
           stream.stderr.on("data", (data: Buffer) => {
             errors = (errors + data.toString()).slice(-4096);
@@ -110,17 +122,14 @@ export const sshRunner =
             finish(new Error("In-place enrollment SSH stream failed")),
           );
           stream.on("close", (code: number | null) => {
+            const refusal = identityRefusals.get(errors);
             if (
               command === ENROLL_COMMAND &&
               code === 1 &&
               output === "" &&
-              identityRefusals.has(errors)
+              refusal
             ) {
-              finish(
-                new EnrollmentRefusedError(
-                  "Host refused enrollment before promotion",
-                ),
-              );
+              finish(new EnrollmentRefusedError(refusal));
               return;
             }
             finish(

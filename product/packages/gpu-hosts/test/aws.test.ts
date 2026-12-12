@@ -3,6 +3,7 @@ import { SecretsManagerClient } from "@aws-sdk/client-secrets-manager";
 import { describe, expect, it, vi } from "vitest";
 
 import {
+  awsAccountOf,
   bootstrapSecretName,
   createAwsGpuClient,
   isManaged,
@@ -1246,19 +1247,33 @@ describe("EC2 GPU hosts", () => {
     }
   });
 
-  it("leaves a same-named profile from another account untouched", async () => {
-    const arn = BOOTSTRAP_PROFILE_ARN.replace("111122223333", "222233334444");
+  it.each(["aws-us-gov", "aws-cn"])(
+    "rejects operator roles in the unsupported %s partition",
+    (partition) => {
+      expect(() =>
+        awsAccountOf(access.roleArn.replace("arn:aws:", `arn:${partition}:`)),
+      ).toThrow();
+    },
+  );
+
+  it.each([
+    BOOTSTRAP_PROFILE_ARN.replace("111122223333", "222233334444"),
+    BOOTSTRAP_PROFILE_ARN.replace("arn:aws:", "arn:aws-us-gov:"),
+    BOOTSTRAP_PROFILE_ARN.replace("arn:aws:", "arn:aws-cn:"),
+  ])("leaves a same-named foreign profile untouched (%s)", async (arn) => {
     const { client, sent } = setup(() => ({
       IamInstanceProfileAssociations: [
         { ...profile, IamInstanceProfile: { Arn: arn } },
       ],
     }));
 
+    await expect(client.bootstrapProfileAssociated(ID)).resolves.toBe(false);
     await expect(client.disassociateBootstrapProfile(ID)).resolves.toEqual({
       removed: 0,
       kept: [arn],
     });
     expect(sent.map((call) => call.name)).toEqual([
+      "DescribeIamInstanceProfileAssociationsCommand",
       "DescribeIamInstanceProfileAssociationsCommand",
     ]);
   });

@@ -136,21 +136,19 @@ export const registerInstance = async (
   enter("tailnet_preflight");
   try {
     await provider.checkTailscaleEnrollment(providerInstanceId, options);
+
+    enter("reset_preflight");
+    if (
+      !(await provider.isStopped(providerInstanceId)) &&
+      !resetRunningPod &&
+      !(await provider.supportsInPlace?.(providerInstanceId, image))
+    )
+      throw new ResetRefusedError(
+        "Refusing to reset a running host. Enroll it in place over the tailnet.",
+      );
   } catch (error) {
     if (error instanceof ResetRefusedError) enter("reset_refused");
     throw error;
-  }
-
-  enter("reset_preflight");
-  if (
-    !(await provider.isStopped(providerInstanceId)) &&
-    !resetRunningPod &&
-    !(await provider.supportsInPlace?.(providerInstanceId, image))
-  ) {
-    enter("reset_refused");
-    throw new ResetRefusedError(
-      "Refusing to reset a running host. Enroll it in place over the tailnet.",
-    );
   }
 
   enter("inventory_registration");

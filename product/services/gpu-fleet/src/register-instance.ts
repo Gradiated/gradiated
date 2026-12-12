@@ -1,3 +1,4 @@
+import { EnrollmentRefusedError } from "@gradiated/gpu-hosts";
 import { parseRegistration } from "./instances/command.js";
 import { productionRegistration } from "./instances/production.js";
 import type { RegistrationStage } from "./instances/registration.js";
@@ -35,14 +36,17 @@ try {
       '{"event":"instance_registration_completed_after_interrupt"}\n',
     );
   process.stdout.write(JSON.stringify(result) + "\n");
-} catch {
-  // Only fixed stage names are safe. Provider errors can contain signed URLs.
+} catch (error) {
+  // Only fixed stages and host refusal codes are safe. Provider errors can
+  // contain signed URLs, and remote output can include credentials.
+  const reason =
+    error instanceof EnrollmentRefusedError ? error.reason : undefined;
   const event = stop.signal.aborted
     ? "instance_registration_interrupted"
     : stage === "arguments"
       ? "invalid_registration_arguments"
       : "instance_registration_failed";
-  process.stderr.write(JSON.stringify({ event, stage }) + "\n");
+  process.stderr.write(JSON.stringify({ event, stage, reason }) + "\n");
   process.exitCode = 1;
 } finally {
   process.off("SIGTERM", interrupt);

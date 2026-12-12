@@ -29,11 +29,14 @@ export const discoverManagedInstance = async (
   return instance;
 };
 
-export const ec2Refusal = (instance: Ec2Instance, accountId: string) =>
-  ownershipRefusal(instance, accountId) ??
-  (instance.instanceProfileArn === null
-    ? unidentifiedProfile(instance.id)
-    : undefined);
+// A returned refusal permanently stops the rollout. An incomplete EC2 read
+// must block the same actions, but can be retried until the step deadline.
+export const ec2Refusal = (instance: Ec2Instance, accountId: string) => {
+  const refusal = ownershipRefusal(instance, accountId);
+  if (refusal) return refusal;
+  if (instance.instanceProfileArn === null)
+    throw new Error(unidentifiedProfile(instance.id));
+};
 
 export const managedInstance = async (
   client: AwsGpuClient,

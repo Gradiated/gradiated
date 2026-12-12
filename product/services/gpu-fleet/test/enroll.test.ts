@@ -186,7 +186,7 @@ describe("reaching an AWS host", () => {
     const enrollment = using(client);
     const target = ec2Host(client.accountId);
 
-    expect(await enrollment.ec2Refusal(target)).toContain(
+    await expect(enrollment.ec2Refusal(target)).rejects.toThrow(
       "unidentified instance profile",
     );
     await expect(enrollment.startInstance(target)).rejects.toThrow(

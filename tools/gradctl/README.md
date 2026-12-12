@@ -281,16 +281,19 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    submitted command can finish within its 30-minute timeout. If SSH drops
    after submission and enrollment fails, the Job protects each submitted
    key for up to 33 minutes from its last send, including promotion time.
-   An explicit refusal for active workloads or a different host identity
-   ends retries immediately. Only earlier sends with an unknown outcome
-   still need their protection window.
+   The Job stops retrying on an explicit host refusal. Check the failure
+   event's `reason` field. For `active_workloads`, coordinate a drain with
+   the fleet operator. For `identity_mismatch`, verify the host and reconcile
+   its existing identity. These codes describe the last attempt only.
+   Earlier sends with an unknown outcome still need their protection window.
    The waits run concurrently. The Pod has a 60-minute termination grace
    period for the remaining join or install, promotion and cleanup.
-   If it reports
-   `instance_registration_completed_after_interrupt`, preserve the returned
-   inventory even if the Job failed. Do not retry enrollment. A forced stop or
-   stalled provider request can interrupt cleanup. Verify bootstrap access
-   and key revocation separately after any interruption.
+   On `instance_registration_completed_after_interrupt`, the Job exits
+   unsuccessfully but enrollment completed. Preserve the returned inventory,
+   verify cleanup and use it for the reviewed GpuHost change. Do not retry
+   enrollment. A forced stop or stalled provider request can interrupt
+   cleanup. Verify bootstrap access and key revocation separately after any
+   interruption.
 4. Keep the finished Job until a reviewed removal of the manifest has merged.
    Keep the directory README tracked so the idle Application retains its source.
    Sync that removal with prune before the next registration. Never force-sync,

@@ -2203,6 +2203,63 @@ describe("re-imaging AWS hosts", () => {
     expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(1);
   });
 
+  it.each(["Cordon", "Reimage"])(
+    "retries an unidentified instance profile in %s without resetting the deadline",
+    async (step) => {
+      const fleet = await awsFleet();
+      const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+      const current = () => rollout(fleet, AWS_SPARE);
+      await run(fleet, pinned, () => current()?.step === step);
+      const started = current()!.stepStartedAt;
+      const read = fleet.aws.instance;
+      fleet.aws.instance = async (id) => {
+        const instance = await read(id);
+        return id === EC2_SPARE
+          ? { ...instance, instanceProfileArn: null }
+          : instance;
+      };
+
+      await run(fleet, pinned, () => false, {}, 2);
+      expect(current()).toMatchObject({
+        step,
+        stepStartedAt: started,
+        result: "Running",
+        lastError: expect.stringContaining("unidentified instance profile"),
+      });
+      expect(current()?.reimageRequestedAt).toBeUndefined();
+      expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(0);
+      if (step === "Cordon")
+        expect(fleet.node(AWS_SPARE).spec?.unschedulable).toBeFalsy();
+
+      fleet.aws.instance = read;
+      await run(fleet, pinned, () => current()?.result === "Succeeded");
+      expect(current()?.result).toBe("Succeeded");
+      expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(1);
+      expect(fleet.violations).toEqual([]);
+    },
+  );
+
+  it("keeps a persistently unidentified profile blocked through the cordon deadline", async () => {
+    const fleet = await awsFleet();
+    const pinned = pins(NEW_IMAGE, NEW_BUNDLE);
+    const current = () => rollout(fleet, AWS_SPARE);
+    await run(fleet, pinned, () => current()?.step === "Cordon");
+    const read = fleet.aws.instance;
+    fleet.aws.instance = async (id) => ({
+      ...(await read(id)),
+      instanceProfileArn: null,
+    });
+
+    await run(fleet, pinned, () => current()?.result === "Failed", {
+      limits: { ...LIMITS, Cordon: 2 * 60_000 },
+    });
+    expect(current()?.lastError).toMatch(
+      /^Cordon did not finish within 2 minutes.*unidentified instance profile/,
+    );
+    expect(fleet.node(AWS_SPARE).spec?.unschedulable).toBeFalsy();
+    expect(fleet.sim(AWS_SPARE).replacements).toHaveLength(0);
+  });
+
   it("refuses an instance with another instance profile before draining it, and leaves the profile", async () => {
     const other = "arn:aws:iam::111122223333:instance-profile/other";
     const fleet = await awsFleet({ otherProfile: other });

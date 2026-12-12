@@ -200,13 +200,13 @@ describe("pinned Tailscale SSH", () => {
   const drain =
     "Enrollment failed: GPU workloads must drain before enrollment\n";
   it.each([
-    [ENROLL_COMMAND, 1, drain, "", true],
+    [ENROLL_COMMAND, 1, drain, "", "active_workloads"],
     [
       ENROLL_COMMAND,
       1,
       "Enrollment failed: This host is enrolled with a different identity; rotate credentials separately\n",
       "",
-      true,
+      "identity_mismatch",
     ],
     [ENROLL_COMMAND, 1, drain, "unexpected", false],
     [ENROLL_COMMAND, 1, "unexpected\n" + drain, "", false],
@@ -223,9 +223,10 @@ describe("pinned Tailscale SSH", () => {
             command,
             "synthetic",
           );
-          if (refused)
+          if (refused) {
             await expect(result).rejects.toBeInstanceOf(EnrollmentRefusedError);
-          else await expect(result).rejects.toThrow("exited with status");
+            await expect(result).rejects.toMatchObject({ reason: refused });
+          } else await expect(result).rejects.toThrow("exited with status");
           await expect(result).rejects.not.toThrow("Enrollment failed:");
         },
         code,

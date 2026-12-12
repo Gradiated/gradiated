@@ -33,9 +33,16 @@ beforeAll(async () => {
     { timeout: 180_000 },
   );
   db = await createTestDatabase();
+  // Before PostgreSQL 16, membership always permits SET ROLE. On newer
+  // servers a role creator can already have membership with SET disabled.
+  const { rows } = await db.pool.query<{ server_version_num: string }>(
+    "SHOW server_version_num",
+  );
+  const setOption =
+    Number(rows[0]!.server_version_num) >= 160000 ? " WITH SET TRUE" : "";
   await db.pool.query(`
     CREATE ROLE ${role} NOLOGIN;
-    GRANT ${role} TO CURRENT_USER WITH SET TRUE;
+    GRANT ${role} TO CURRENT_USER${setOption};
     ALTER TABLE tasks ADD COLUMN registered_by name DEFAULT current_user;
     GRANT USAGE ON SCHEMA public TO ${role};
     GRANT SELECT (id) ON workspaces, models TO ${role};

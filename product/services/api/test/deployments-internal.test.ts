@@ -285,74 +285,79 @@ describe("internal deployment routes on delegated tokens", () => {
     ).toBe(403);
   });
 
-  it.each([
-    ["no bearer", null],
-    ["the static training token", staticToken],
-    ["an API key", `grad_${"k".repeat(43)}`],
-    ["a refresh token", `gradr_${"r".repeat(43)}`],
-    ["a user's own token", vector("user_training")],
-    ["a service token", vector("service_internal")],
-    ["an organization action service token", "grada_actions"],
-    ["a token for another audience", vector("wrong_aud")],
-    ["another actor", "grada_other_actor"],
-    ["nested delegation", vector("act_nested")],
-    ["an expired token", vector("expired")],
-    ["a tampered token", vector("tampered_payload")],
-  ])("refuses %s on every route with 401", async (_name, bearer) => {
-    const {
-      app,
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    } = testApp();
+  describe.each([false, true])(
+    "delegated route refusals (service tokens: %s)",
+    (enabled) => {
+      it.each([
+        ["no bearer", null],
+        ["the static training token", staticToken],
+        ["an API key", `grad_${"k".repeat(43)}`],
+        ["a refresh token", `gradr_${"r".repeat(43)}`],
+        ["a user's own token", vector("user_training")],
+        ["a service token", vector("service_internal")],
+        ["an organization action service token", "grada_actions"],
+        ["a token for another audience", vector("wrong_aud")],
+        ["another actor", "grada_other_actor"],
+        ["nested delegation", vector("act_nested")],
+        ["an expired token", vector("expired")],
+        ["a tampered token", vector("tampered_payload")],
+      ])("refuses %s on every route with 401", async (_name, bearer) => {
+        const {
+          app,
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        } = testApp(undefined, enabled);
 
-    for (const [method, path, body] of routes) {
-      const response = await send(app, method, path, bearer, body);
+        for (const [method, path, body] of routes) {
+          const response = await send(app, method, path, bearer, body);
 
-      expect(response.status, `${method} ${path}`).toBe(401);
-    }
-    for (const fn of [
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    ])
-      expect(fn).not.toHaveBeenCalled();
-  });
+          expect(response.status, `${method} ${path}`).toBe(401);
+        }
+        for (const fn of [
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        ])
+          expect(fn).not.toHaveBeenCalled();
+      });
 
-  it("refuses a token for another workspace on every delegated route", async () => {
-    const {
-      app,
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    } = testApp();
+      it("refuses a token for another workspace on every delegated route", async () => {
+        const {
+          app,
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        } = testApp(undefined, enabled);
 
-    for (const [method, path, body] of routes) {
-      const response = await send(
-        app,
-        method,
-        path,
-        "grada_other_workspace",
-        body,
-      );
+        for (const [method, path, body] of routes) {
+          const response = await send(
+            app,
+            method,
+            path,
+            "grada_other_workspace",
+            body,
+          );
 
-      expect(response.status, `${method} ${path}`).toBe(403);
-    }
-    for (const fn of [
-      publish,
-      promote,
-      getTask,
-      getVersion,
-      describeMemberWorkspace,
-    ])
-      expect(fn).not.toHaveBeenCalled();
-  });
+          expect(response.status, `${method} ${path}`).toBe(403);
+        }
+        for (const fn of [
+          publish,
+          promote,
+          getTask,
+          getVersion,
+          describeMemberWorkspace,
+        ])
+          expect(fn).not.toHaveBeenCalled();
+      });
+    },
+  );
 
   it("answers 503 while the signing keys are unavailable", async () => {
     const { app } = testApp(async () => {

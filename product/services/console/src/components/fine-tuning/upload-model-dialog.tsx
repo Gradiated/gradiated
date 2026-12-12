@@ -423,7 +423,11 @@ export const UploadModelDialog = ({
         toast.success(notice.title, { description: notice.description });
       }
       onClose();
-      void navigate({ to: "/tasks/$taskId", params: { taskId: version.task } });
+      void navigate({
+        to: "/tasks/$taskId",
+        params: { taskId: version.task },
+        search: version.id ? { version: version.id } : {},
+      });
     },
     onError: (error) => {
       if (isAbortError(error)) return;

@@ -10,6 +10,7 @@ import {
   findResourceWorkspace,
   isMissingGradResourceError,
   isMissingResourceError,
+  retryWorkspaceResolution,
 } from "@/lib/resource-workspace";
 
 const workspace = (
@@ -393,5 +394,37 @@ describe("findResourceWorkspace", () => {
 
     expect(await pending).toBeNull();
     expect(probeAborted).toBe(true);
+  });
+});
+
+describe("retryWorkspaceResolution", () => {
+  const settled = {
+    attemptKey: "run:x",
+    initialWorkspaceId: "a",
+    settled: true,
+  };
+
+  it("restarts a settled search from the current workspace", () => {
+    expect(retryWorkspaceResolution(settled, "run:x", "b")).toEqual({
+      attemptKey: "run:x",
+      initialWorkspaceId: "b",
+      settled: false,
+    });
+  });
+
+  it("restarts a search cut short by a switch to another workspace", () => {
+    const cut = { ...settled, settled: false };
+    expect(retryWorkspaceResolution(cut, "run:x", "c")).toEqual({
+      attemptKey: "run:x",
+      initialWorkspaceId: "c",
+      settled: false,
+    });
+  });
+
+  it("leaves a running search, another attempt or no workspace alone", () => {
+    const running = { ...settled, settled: false };
+    expect(retryWorkspaceResolution(running, "run:x", "a")).toBe(running);
+    expect(retryWorkspaceResolution(settled, "run:y", "b")).toBe(settled);
+    expect(retryWorkspaceResolution(settled, "run:x", "")).toBe(settled);
   });
 });

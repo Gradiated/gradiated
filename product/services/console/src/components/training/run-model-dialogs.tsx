@@ -334,11 +334,9 @@ export const DeployRunDialog = ({
           {deployment ? (
             <Step n={1} title="Deployed">
               <Link
-                to="/tasks/$taskId/versions/$versionId"
-                params={{
-                  taskId: deployment.task,
-                  versionId: deployment.version.id,
-                }}
+                to="/tasks/$taskId"
+                params={{ taskId: deployment.task }}
+                search={{ version: deployment.version.id }}
                 className="flex items-center justify-between gap-3 rounded-lg border px-3 py-2.5 text-sm transition-colors hover:bg-muted"
               >
                 <span>

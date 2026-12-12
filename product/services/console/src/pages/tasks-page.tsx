@@ -4,7 +4,7 @@ import {
 } from "@/components/fine-tuning/workload-benchmark";
 import { UploadModelDialog } from "@/components/fine-tuning/upload-model-dialog";
 import { useTaskActions } from "@/hooks/use-tasks";
-import { FlaskRound, Plus } from "@/components/pixel-icons";
+import { Plus } from "@/components/pixel-icons";
 import { ModelLabel } from "@/components/model-label";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { components } from "@/api/schema";
@@ -48,18 +48,10 @@ const TasksPageBody = () => {
       actions={
         <div className="flex flex-wrap items-center gap-2">
           {TRAINING_AVAILABLE ? (
-            <>
-              <Button variant="outline" asChild>
-                <Link to="/training/runs/new">
-                  <FlaskRound className="size-4" />
-                  Train a model
-                </Link>
-              </Button>
-              <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
-                <Plus className="size-4" />
-                Add model
-              </Button>
-            </>
+            <Button disabled={!canEdit} onClick={() => setUploadOpen(true)}>
+              <Plus className="size-4" />
+              Add model
+            </Button>
           ) : null}
         </div>
       }

@@ -149,37 +149,26 @@ const taskRoute = createRoute({
     ...(typeof search.traceId === "string" && search.traceId
       ? { traceId: search.traceId }
       : {}),
+    // The version tab; the production version when absent.
+    ...(typeof search.version === "string" && search.version
+      ? { version: search.version }
+      : {}),
   }),
   component: lazyRouteComponent(() => import("@/pages/task-page"), "TaskPage"),
 });
 
-const reportSearch = (search: Record<string, unknown>) => ({
-  ...(typeof search.eval === "string" && search.eval
-    ? { eval: search.eval }
-    : {}),
-  ...(typeof search.case === "string" && search.case
-    ? { case: search.case }
-    : {}),
-});
-
+// The version report page became a tab of the model page; old links open it.
 const versionRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/tasks/$taskId/versions/$versionId",
-  validateSearch: reportSearch,
-  component: lazyRouteComponent(
-    () => import("@/pages/version-page"),
-    "VersionPage",
-  ),
-});
-
-const sharedReportRoute = createRoute({
-  getParentRoute: () => rootRoute,
-  path: "/share/$versionId/$signature",
-  validateSearch: reportSearch,
-  component: lazyRouteComponent(
-    () => import("@/pages/shared-report-page"),
-    "SharedReportPage",
-  ),
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/tasks/$taskId",
+      params: { taskId: params.taskId },
+      search: { version: params.versionId },
+      replace: true,
+    });
+  },
 });
 
 // Pathless parent of the training pages: with the flag off they never mount.
@@ -415,7 +404,6 @@ const routeTree = rootRoute.addChildren([
   tasksRoute,
   taskRoute,
   versionRoute,
-  sharedReportRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,
     trainingDatasetsRoute,

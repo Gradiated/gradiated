@@ -7,6 +7,7 @@ import {
   EMPTY_WORKSPACE_RESOLUTION_SCOPE,
   deriveWorkspaceResolution,
   findResourceWorkspace,
+  retryWorkspaceResolution,
   type WorkspaceResolutionScope,
 } from "@/lib/resource-workspace";
 
@@ -60,11 +61,9 @@ export const useSwitchToResourceWorkspace = <T>({
 
   const retry = useCallback(() => {
     setScope((current) =>
-      current.attemptKey === attemptKey && current.settled
-        ? { ...current, settled: false }
-        : current,
+      retryWorkspaceResolution(current, attemptKey, workspaceId ?? ""),
     );
-  }, [attemptKey]);
+  }, [attemptKey, workspaceId]);
 
   useEffect(() => {
     if (!attemptKey || !workspaceId) return;

@@ -32,7 +32,7 @@ export const RailSection = ({
   </section>
 );
 
-const Detail = ({
+export const Detail = ({
   label,
   children,
 }: {

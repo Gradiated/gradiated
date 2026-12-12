@@ -78,27 +78,27 @@ export const TaskPage = () => {
   const queryClient = useQueryClient();
   const { version: versionId } = useSearch({ from: "/tasks/$taskId" });
   const query = useTask(taskId);
-  // A link to a version looks for the workspace that holds that version, not
-  // just a model of that name: two workspaces can share a model's name.
-  // Without the model here, any workspace that has it will do first; there,
-  // without the version, the search goes on for one that has both.
+  // A link to a version moves only to a workspace that holds that version:
+  // two workspaces can share a model's name. One key covers the whole visit,
+  // so a settled search stays settled through refetches and a workspace
+  // picked by hand.
   const history = useTaskVersions(versionId ? (query.data?.name ?? "") : "");
   const taskMissing = isMissingResourceError(query.error);
+  const hasVersion = history.data?.some(
+    (candidate) => candidate.id === versionId,
+  );
   const versionMissing = Boolean(
-    versionId &&
-    query.data &&
-    history.isSuccess &&
-    !history.data.some((candidate) => candidate.id === versionId),
+    versionId && query.data && history.data && !hasVersion,
   );
   const { resolving, retry } = useSwitchToResourceWorkspace({
-    resourceKey: versionMissing
+    resourceKey: versionId
       ? `version:${taskId}:${versionId}`
       : `task:${taskId}`,
     missing: taskMissing || versionMissing,
-    found: Boolean(query.data) && !versionMissing,
+    found: Boolean(query.data) && (!versionId || Boolean(hasVersion)),
     probe: async (candidateId, signal) => {
       const task = await getTask(candidateId, taskId, signal);
-      if (!versionMissing) return { task, versions: null };
+      if (!versionId) return { task, versions: null };
       const versions = (await listTaskVersions(candidateId, task.name, signal))
         .data;
       return versions.some((candidate) => candidate.id === versionId)
@@ -127,6 +127,24 @@ export const TaskPage = () => {
     (versionId && query.data && history.isPending)
   )
     return <TaskLoadingState name={taskId} />;
+
+  // A linked version that no workspace holds, for a model not here either.
+  if (taskMissing && versionId) {
+    return (
+      <ConsolePage page="tasks" title="Version not found">
+        <p className="text-sm text-muted-foreground">
+          No workspace you can open has this version of {taskId}. It may have
+          been removed.
+        </p>
+        <Link
+          to="/tasks"
+          className="mt-3 inline-block text-sm text-muted-foreground underline"
+        >
+          Back to models
+        </Link>
+      </ConsolePage>
+    );
+  }
 
   if (query.error) {
     return (

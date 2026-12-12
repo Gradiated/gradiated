@@ -81,17 +81,34 @@ const TabsList = React.forwardRef<
       ? [child.props.value]
       : [],
   );
-  // Tabs nested deeper than the list's children are not seen here; then
-  // they fall back to the selected one holding the stop.
   const stop = !values.length
     ? undefined
     : values.includes(ctx.value)
       ? ctx.value
       : values[0]!;
+  // Tabs nested deeper than the list's children are not seen above; for
+  // them the stop is set on the rendered tabs after each render instead.
+  const list = React.useRef<HTMLDivElement | null>(null);
+  React.useLayoutEffect(() => {
+    if (values.length || !list.current) return;
+    const tabs = Array.from(
+      list.current.querySelectorAll<HTMLElement>('[role="tab"]'),
+    );
+    const selected = tabs.find(
+      (tab) => tab.getAttribute("aria-selected") === "true",
+    );
+    tabs.forEach((tab) => {
+      tab.tabIndex = tab === (selected ?? tabs[0]) ? 0 : -1;
+    });
+  });
 
   return (
     <div
-      ref={ref}
+      ref={(node) => {
+        list.current = node;
+        if (typeof ref === "function") ref(node);
+        else if (ref) ref.current = node;
+      }}
       role="tablist"
       aria-orientation="horizontal"
       className={cn("flex h-10 items-center gap-1 border-b", className)}

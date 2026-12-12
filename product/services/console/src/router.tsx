@@ -157,6 +157,20 @@ const taskRoute = createRoute({
   component: lazyRouteComponent(() => import("@/pages/task-page"), "TaskPage"),
 });
 
+// The version report page became a tab of the model page; old links open it.
+const versionRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: "/tasks/$taskId/versions/$versionId",
+  beforeLoad: ({ params }) => {
+    throw redirect({
+      to: "/tasks/$taskId",
+      params: { taskId: params.taskId },
+      search: { version: params.versionId },
+      replace: true,
+    });
+  },
+});
+
 // Pathless parent of the training pages: with the flag off they never mount.
 const trainingRoute = createRoute({
   getParentRoute: () => rootRoute,
@@ -389,6 +403,7 @@ const routeTree = rootRoute.addChildren([
   playgroundRoute,
   tasksRoute,
   taskRoute,
+  versionRoute,
   trainingRoute.addChildren([
     trainingIndexRoute,
     trainingDatasetsRoute,

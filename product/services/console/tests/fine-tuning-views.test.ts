@@ -3,6 +3,7 @@ import type { components } from "@/api/schema";
 import {
   currentVersion,
   versionLabel,
+  versionLabels,
   versionTabs,
 } from "@/store/fine-tuning-views";
 
@@ -62,5 +63,16 @@ describe("versionTabs", () => {
         (version) => version.id,
       ),
     ).toEqual(["v1", "v3", "v2"]);
+  });
+});
+
+describe("versionLabels", () => {
+  it("keeps full names where shortened ones would collide", () => {
+    const labels = versionLabels("support", [
+      { id: "a", name: "support-v2" },
+      { id: "b", name: "v2" },
+      { id: "c", name: "support-v3" },
+    ]);
+    expect([...labels.values()]).toEqual(["support-v2", "v2", "v3"]);
   });
 });

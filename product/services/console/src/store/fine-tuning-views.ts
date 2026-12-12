@@ -13,6 +13,23 @@ export const versionLabel = (task: string, version: string) => {
   return label && label !== rest ? label : version;
 };
 
+/* Each version's tab label: shortened where that leaves every label
+   distinct, the full name where two would read the same. */
+export const versionLabels = (
+  task: string,
+  versions: readonly Pick<VersionView, "id" | "name">[],
+): Map<string, string> => {
+  const short = versions.map((version) => versionLabel(task, version.name));
+  return new Map(
+    versions.map((version, index) => [
+      version.id,
+      short.filter((label) => label === short[index]).length > 1
+        ? version.name
+        : short[index]!,
+    ]),
+  );
+};
+
 /* The version tabs: the live version first, then the rest in their order. */
 export const versionTabs = (
   versions: readonly VersionView[],

@@ -48,13 +48,13 @@ import { useSwitchToResourceWorkspace } from "@/hooks/use-resource-workspace";
 import { TRAINING_AVAILABLE } from "@/lib/grad/config";
 import { isMissingResourceError } from "@/lib/resource-workspace";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { QueryState } from "@/components/fine-tuning/query-state";
 import { useProductContext } from "@/hooks/use-product-context";
 import type { TaskRow, VersionView } from "@/store/fine-tuning-types";
 import {
   currentVersion,
-  versionLabel,
+  versionLabels,
   versionTabs,
 } from "@/store/fine-tuning-views";
 
@@ -267,9 +267,18 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
   const navigate = useNavigate({ from: "/tasks/$taskId" });
   const history = useTaskVersions(task.name);
   const versions = history.data ?? [];
-  const version =
-    versions.find((candidate) => candidate.id === search.version) ??
-    currentVersion(versions);
+  // A link to a version that is not here says so rather than showing another
+  // version, whose actions would then act on weights nobody asked for.
+  const version = search.version
+    ? versions.find((candidate) => candidate.id === search.version)
+    : currentVersion(versions);
+  const labels = versionLabels(task.name, versions);
+  const selectVersion = (next: string | undefined) =>
+    void navigate({
+      search: ({ version: _previous, ...rest }) =>
+        next ? { ...rest, version: next } : rest,
+      replace: true,
+    });
 
   return (
     <ConsolePage
@@ -287,61 +296,75 @@ const TaskPageBody = ({ task }: { task: TaskRow }) => {
     >
       {history.isPending || history.error ? (
         <QueryState query={history} />
-      ) : version ? (
-        <div className="flex flex-col gap-6">
-          <Tabs
-            value={version.id}
-            onValueChange={(next) =>
-              void navigate({
-                search: (previous) => ({ ...previous, version: next }),
-                replace: true,
-              })
-            }
+      ) : versions.length ? (
+        <Tabs value={version?.id ?? ""} onValueChange={selectVersion}>
+          <TabsList
+            aria-label="Versions"
+            className="overflow-x-auto overflow-y-hidden"
           >
-            <TabsList
-              aria-label="Versions"
-              className="overflow-x-auto overflow-y-hidden"
-            >
-              {versionTabs(versions).map((candidate) => (
-                <TabsTrigger
-                  key={candidate.id}
-                  value={candidate.id}
-                  className="shrink-0 gap-2"
-                >
-                  {candidate.is_production ? (
-                    <span
-                      title="Live: the version your model name points at"
-                      className="size-2 rounded-full bg-success ring-[3px] ring-success/25"
-                    >
-                      <span className="sr-only">Live:</span>
-                    </span>
-                  ) : null}
-                  {versionLabel(task.name, candidate.name)}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
+            {versionTabs(versions).map((candidate) => (
+              <TabsTrigger
+                key={candidate.id}
+                value={candidate.id}
+                className="shrink-0 gap-2"
+              >
+                {candidate.is_production ? (
+                  <span
+                    title="Live: the version your model name points at"
+                    className="size-2 rounded-full bg-success ring-[3px] ring-success/25"
+                  >
+                    <span className="sr-only">Live:</span>
+                  </span>
+                ) : null}
+                {labels.get(candidate.id)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
 
-          <div className="flex flex-wrap items-start gap-10">
-            <div className="flex min-w-0 flex-[999_1_32rem] flex-col gap-6">
-              <TrafficChart />
-              <UseModelCard
-                task={task}
-                version={version}
-                production={versions.find(
-                  (candidate) => candidate.is_production,
-                )}
-              />
+          {version ? (
+            <TabsContent value={version.id}>
+              <div className="flex flex-wrap items-start gap-10">
+                <div className="flex min-w-0 flex-[999_1_32rem] flex-col gap-6">
+                  <TrafficChart />
+                  <UseModelCard
+                    key={version.id}
+                    task={task}
+                    version={version}
+                    production={versions.find(
+                      (candidate) => candidate.is_production,
+                    )}
+                  />
+                </div>
+                <VersionRail
+                  key={version.id}
+                  task={task}
+                  version={version}
+                  onAction={setVersionAction}
+                  onUpload={() => setUploadOpen(true)}
+                />
+              </div>
+            </TabsContent>
+          ) : (
+            <div
+              role="alert"
+              className="mt-6 rounded-xl border bg-card px-6 py-10 text-center shadow-sm"
+            >
+              <p className="text-sm font-medium">Version not found</p>
+              <p className="mt-1 text-sm text-muted-foreground">
+                {task.name} has no version with this link’s id. It may have been
+                removed, or belong to another workspace.
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="mt-4"
+                onClick={() => selectVersion(undefined)}
+              >
+                Show the current version
+              </Button>
             </div>
-            <VersionRail
-              key={version.id}
-              task={task}
-              version={version}
-              onAction={setVersionAction}
-              onUpload={() => setUploadOpen(true)}
-            />
-          </div>
-        </div>
+          )}
+        </Tabs>
       ) : (
         <div className="flex flex-col gap-5">
           <UntrainedTaskState

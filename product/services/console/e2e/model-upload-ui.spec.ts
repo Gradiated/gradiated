@@ -745,6 +745,64 @@ test("model page shows the selected version's actions and files", async ({
   ).toHaveCount(0);
 });
 
+test("an old version link opens that version's tab", async ({ page }) => {
+  await setup(page);
+  await versionFiles(page, {});
+  await page.goto(`/tasks/${task.name}/versions/${version.id}`);
+
+  await expect(page).toHaveURL(
+    new RegExp(`/tasks/${task.name}\\?version=${version.id}$`),
+  );
+  await expect(page.getByRole("tab", { name: "Live: v1" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("a link to a missing version says so", async ({ page }) => {
+  await setup(page);
+  await versionFiles(page, {});
+  await page.goto(`/tasks/${task.name}?version=missing`);
+
+  await expect(page.getByText("Version not found")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Get weights" })).toHaveCount(
+    0,
+  );
+  await page.getByRole("tab", { name: "Live: v1" }).focus();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("tab", { name: "Live: v1" })).toHaveAttribute(
+    "aria-selected",
+    "true",
+  );
+});
+
+test("staff can retry a files list that failed to load", async ({ page }) => {
+  await setup(page);
+  await versionFiles(
+    page,
+    { "metrics.csv": "step,loss\n1,0.5" },
+    { staff: true },
+  );
+  let broken = true;
+  await page.route(/\/versions\/[^/]+\/files$/, (route) =>
+    broken
+      ? route.fulfill({ status: 500, json: { detail: "Temporary failure" } })
+      : route.fallback(),
+  );
+  await page.goto(`/tasks/${task.name}?version=${version.id}`);
+
+  const failure = page.getByRole("alert").filter({ hasText: "files" });
+  await expect(failure).toContainText("Could not load files.", {
+    timeout: 30_000,
+  });
+  await expect(page.getByText("No files yet.")).toHaveCount(0);
+  broken = false;
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    page.getByRole("button", { name: "Download metrics.csv" }),
+  ).toBeVisible();
+});
+
 test("staff download a version's files", async ({ page }) => {
   await setup(page);
   const calls = await versionFiles(

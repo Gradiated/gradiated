@@ -12,6 +12,8 @@ import {
 } from "@/api/tasks";
 import { RailSection } from "@/components/report/version-rail";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { LoadFailed } from "@/pages/console-page";
 import { useProductContext } from "@/hooks/use-product-context";
 import { tasksKey, useTaskActions } from "@/hooks/use-tasks";
 import { errorMessage } from "@/lib/errors";
@@ -20,14 +22,14 @@ import type { VersionView } from "@/store/fine-tuning-types";
 
 type VersionFile = { id: string; name: string; size_bytes: number };
 
-export const versionFilesKey = (workspaceId: string, versionId: string) => [
+const versionFilesKey = (workspaceId: string, versionId: string) => [
   ...tasksKey(workspaceId),
   "files",
   versionId,
 ];
 
-/* Staff (or someone acting as a member) who can edit the model may add and
-   remove a version's files; everyone else can only download them. */
+/* Only staff (or someone acting as a member) who can edit the model see a
+   version's files; members do not. */
 export const useCanManageVersionFiles = (task: string) => {
   const { user } = useProductContext();
   const { canEdit } = useTaskActions(task);
@@ -59,6 +61,11 @@ export const VersionFiles = ({
     queryFn: ({ signal }) => listVersionFiles(path, signal),
     enabled: Boolean(workspaceId && canManageFiles),
   });
+
+  // A file can be the version's benchmark, which the Models list shows, so
+  // the list refreshes with the files.
+  const refresh = () =>
+    client.invalidateQueries({ queryKey: tasksKey(workspaceId) });
 
   const download = useMutation({
     mutationFn: (file: VersionFile) =>
@@ -101,7 +108,7 @@ export const VersionFiles = ({
       ),
     onError: (error) =>
       toast.error(errorMessage(error, "The files could not be uploaded.")),
-    onSettled: () => client.invalidateQueries({ queryKey: filesKey }),
+    onSettled: refresh,
   });
   const remove = useMutation({
     mutationFn: (file: VersionFile) =>
@@ -109,7 +116,7 @@ export const VersionFiles = ({
     onSuccess: (_, file) => toast.success(`${file.name} removed.`),
     onError: (error) =>
       toast.error(errorMessage(error, "The file could not be removed.")),
-    onSettled: () => client.invalidateQueries({ queryKey: filesKey }),
+    onSettled: refresh,
   });
 
   if (!canManageFiles) return null;
@@ -145,41 +152,55 @@ export const VersionFiles = ({
         ) : null
       }
     >
-      <ul className="flex flex-col gap-1.5">
-        {files.data?.data.map((file) => (
-          <li key={file.id} className="flex items-center gap-2">
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate font-mono text-xs">{file.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {formatFileSize(file.size_bytes)}
+      {files.isPending ? (
+        <div role="status" aria-label="Loading files" className="space-y-2">
+          <Skeleton className="h-8 w-full" />
+          <Skeleton className="h-8 w-full" />
+        </div>
+      ) : files.isError ? (
+        <LoadFailed
+          subject="files"
+          retrying={files.isFetching}
+          onRetry={() => void files.refetch()}
+          className="min-h-0 py-4"
+        />
+      ) : (
+        <ul className="flex flex-col gap-1.5">
+          {files.data.data.map((file) => (
+            <li key={file.id} className="flex items-center gap-2">
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="truncate font-mono text-xs">{file.name}</span>
+                <span className="text-xs text-muted-foreground">
+                  {formatFileSize(file.size_bytes)}
+                </span>
               </span>
-            </span>
-            {canManageFiles ? (
+              {canManageFiles ? (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Remove ${file.name}`}
+                  disabled={remove.isPending}
+                  onClick={() => remove.mutate(file)}
+                >
+                  <Trash2 />
+                </Button>
+              ) : null}
               <Button
-                variant="ghost"
+                variant="outline"
                 size="icon-sm"
-                aria-label={`Remove ${file.name}`}
-                disabled={remove.isPending}
-                onClick={() => remove.mutate(file)}
+                aria-label={`Download ${file.name}`}
+                disabled={download.isPending}
+                onClick={() => download.mutate(file)}
               >
-                <Trash2 />
+                <Download />
               </Button>
-            ) : null}
-            <Button
-              variant="outline"
-              size="icon-sm"
-              aria-label={`Download ${file.name}`}
-              disabled={download.isPending}
-              onClick={() => download.mutate(file)}
-            >
-              <Download />
-            </Button>
-          </li>
-        ))}
-        {!files.data?.data.length ? (
-          <li className="text-sm text-muted-foreground">No files yet.</li>
-        ) : null}
-      </ul>
+            </li>
+          ))}
+          {!files.data.data.length ? (
+            <li className="text-sm text-muted-foreground">No files yet.</li>
+          ) : null}
+        </ul>
+      )}
     </RailSection>
   );
 };

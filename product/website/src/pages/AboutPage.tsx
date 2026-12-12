@@ -68,12 +68,12 @@ const PRINCIPLES = [
     title: "One company",
   },
   {
-    body: "Gradiated exists so one team can concentrate on models, serving systems, and hardware without diluting that work.",
+    body: "Gradiated exists so one team can concentrate on training, serving, and optimizing open models without diluting that work.",
     icon: <PixelIcon name="crosshair" />,
     title: "A distinct focus",
   },
   {
-    body: "Make open models more affordable by improving the whole stack, from the API developers use to the systems and silicon that run it.",
+    body: "Make open models a practical choice for real work: measure what good looks like, train models that beat the frontier at it, and serve them reliably.",
     icon: <PixelIcon name="flag" />,
     title: "A practical goal",
   },
@@ -102,9 +102,10 @@ export const AboutPage = (): ReactElement => {
           </h1>
           <p className="gr-body gr-muted">
             Gradiated began inside PostHog, from a question about what AI
-            builders would need next: better access to efficient, dependable
-            inference. PostHog created Gradiated as a focused brand for
-            answering that question across software, systems, and hardware.
+            builders would need next: open models good enough to replace
+            frontier models on their own work. PostHog created Gradiated as a
+            focused brand for answering that question, from post-training down
+            to the systems that serve the models.
           </p>
           <div className="gr-page-hero-actions">
             <a className="gr-button gr-button--main" href={BOOKING_URL}>
@@ -138,14 +139,18 @@ export const AboutPage = (): ReactElement => {
 
           <div className="gr-about-silicon">
             <h2 className="gr-section-title">
-              Going down to silicon
+              Better than frontier.
               <br />
-              is the imperative.
+              Owned by you.
             </h2>
             <p className="gr-body gr-muted">
-              Driving down tokens per joule we believe is the greatest impact we
-              can have on mankind as it is the best way to empower every person
-              and every system to research, build, understand and do more.
+              Most of the work AI does is specific, and on specific work a model
+              trained on the job beats a model built for everything. We help
+              teams turn their production traces into open models that
+              outperform frontier models on their own tasks. Those models run
+              faster, cost a fraction as much, and belong to the people who rely
+              on them. We think the future is millions of models like this, not
+              one.
             </p>
           </div>
         </Module>

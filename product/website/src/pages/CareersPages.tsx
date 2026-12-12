@@ -40,7 +40,7 @@ const locationOf = (job: Job): string =>
     ? `Remote, ${job.location}`
     : job.location;
 
-const TITLE = ["Come make AI", "use less energy"];
+const TITLE = ["Come beat", "the frontier"];
 
 const COLLAGE: CollageLayer[] = [
   {
@@ -101,7 +101,7 @@ const COLLAGE: CollageLayer[] = [
 
 const reasons = [
   {
-    body: "We put the latest open-weight models into production, develop new inference techniques, and follow performance all the way down to silicon. Nobody arrives knowing every layer, so we run internal lectures, work through problems together, and expect everyone to teach what they know.",
+    body: "We train open-weight models on real customer work, put them into production, and follow performance all the way down to silicon. Nobody arrives knowing every layer, so we run internal lectures, work through problems together, and expect everyone to teach what they know.",
     icon: "stack" as const,
     title: "One problem. Every layer.",
   },
@@ -151,7 +151,7 @@ const expectations = [
     ),
   },
   {
-    body: "We want to redesign inference all the way down to silicon. Today that means hustling for customers, shipping constantly, and learning as we go. This is not an academic lab: the pressure to perform, grow, and win is real.",
+    body: "We want most of the world’s AI work to run on open models that beat the frontier and belong to the people who use them. Today that means hustling for customers, shipping constantly, and learning as we go. This is not an academic lab: the pressure to perform, grow, and win is real.",
     ground: "#1f3b50",
     ink: "#8ed3f2",
     title: "The mission is long term. The cadence is not.",
@@ -502,9 +502,9 @@ export const CareersIndexPage = (): ReactElement => (
           ))}
         </h1>
         <p className="gr-body gr-muted">
-          Gradiated is a small research and engineering team focused on making
-          open-model inference radically more efficient at every layer—from the
-          models to inference, chips, and the data center.
+          Gradiated is a small research and engineering team turning production
+          traces into open models that beat frontier models on real work, from
+          post-training down to silicon.
         </p>
         <div className="gr-page-hero-actions">
           <a className="gr-button gr-button--main" href="#open-roles">

@@ -7,35 +7,35 @@ bundles. Bare-metal hosts can use a normal kubelet instead.
 
 ## Enroll a host
 
-Use the private administrative ops MCP connection described in the
-[operations README](../product/services/ops-mcp/README.md#private-administrative-tools):
+Follow the [registration guide](../tools/gradctl/README.md#gpu-instance-registration).
+Preview the Job from the gradiated checkout, then use `--write` to prepare a
+reviewed infrastructure change. Only a separate manual Argo CD sync starts it.
 
-```text
-register_instance(provider: "runpod", instance_id: "<provider pod ID>")
-instance_registration_status(registration_id: "<returned ID>")
+```sh
+gradctl gpu register-instance --infra-root ../infrastructure --provider runpod --instance-id "$POD_ID"
 ```
 
-Registration records the provider identity and stable instance UUID, prepares
-the GPU host agent, and joins Tailscale. Status moves through `recording`,
-`updating_provider`, and `prepared`, or `failed`. The result contains public
-configuration and secret references, never credential values.
+Check the Job status with an authorized AWS session. Inspect the final JSON
+result from the `register-instance` container for the stable UUID, measured
+inventory and secret references. Verify the provider and host state before
+retrying any interrupted operation. Clean up the Job through reviewed Git
+and a manual sync with prune.
 
 GPU hosts have no public SSH. A new pod uses the v5 RunPod template: the GPU base
 image, no exposed TCP 22, and a single-use `tag:gpu-bootstrap` Tailscale key from
 the RunPod secret `gradiated_tailscale_bootstrap` (minted with
 `tools/gpu/mint-bootstrap-key.py` immediately before creating the pod). On first
 start the pod joins the tailnet as `gpu-bootstrap-<pod ID>` with Tailscale SSH and
-no network grants. ops-mcp reaches it through its own `tag:ops-mcp` Tailscale
-sidecar, which may open Tailscale SSH only to bootstrap pods. Registration installs
-the host agent over that session and then re-authenticates the pod as
-`tag:gpu-inference`, which ops-mcp cannot reach. A running provider pod keeps its
+no network grants. The Job's `tag:gpu-fleet` sidecar can open Tailscale SSH
+only to bootstrap pods. Registration installs the host agent over that session
+and then re-authenticates the pod as `tag:gpu-inference`. A running provider pod keeps its
 image, environment, ports, and GPU reservation. An already enrolled host is
 checked without replacing its workloads. A new host must have the verified GPU
 base implementation and idle GPUs. Enrollment never uses public SSH. Changing any
 running pod's provider settings requires explicit reset authorization.
 
-To move an existing pod onto v5, register it with `reset_running_pod: true` and
-its ID in `confirm_instance_id` (a stopped pod needs neither). ops-mcp mints the
+Only with explicit authorization and a completed drain, request a reset with
+`--reset-running-pod --confirm-instance-id "$POD_ID"`. The Job mints the
 pod's own single-use bootstrap key, re-images the pod with the approved GPU base
 image, no exposed ports and that key in its environment, waits for it to join,
 and enrolls it as above; nobody handles the key. The reset stops the pod's
@@ -43,8 +43,8 @@ workloads, so drain a serving host first.
 
 AWS GPU hosts are EC2 instances in the GPU account, launched from its launch
 template, which runs the GPU base image with no published ports. Register one
-with `register_instance(provider: "aws", instance_id: "<EC2 instance ID>")`.
-ops-mcp delivers the single-use bootstrap key through the instance's
+with `--provider aws --instance-id "$INSTANCE_ID"` in the same procedure.
+The Job delivers the single-use bootstrap key through the instance's
 `gradiated/gpu-bootstrap/<instance ID>` secret instead of a provider environment
 variable; the host joins as `gpu-bootstrap-<instance ID>` and enrolls as above,
 and its secret and instance profile are removed once it is enrolled. On AWS a
@@ -159,7 +159,7 @@ The candidate launch settings and their unmeasured limits are in the
 [runtime README](../product/inference/runtimes/glm-sglang/README.md#h200-tp2-profile).
 
 1. Merge the preparation changes and let the product deployment install the
-   expanded ops-MCP enrollment contract and the GPU platform's H200 CRD enum.
+   expanded GPU fleet enrollment contract and the GPU platform's H200 CRD enum.
    Model deployment publishes a new `glm-5-3-flash-sglang` archive whose release
    record lists `h200-tp2` in `runtimeProfiles`. Publishing it does not select it
    for any existing B300 Rollout. Retain the current fleet image pin: a new base
@@ -192,7 +192,7 @@ The candidate launch settings and their unmeasured limits are in the
    these files. To undo preparation before enrollment, restore those two backups
    over the same administrator SSH path. After enrollment, leave the host's
    software intact and roll back model placement instead.
-4. Use the private `register_instance` path above with `reset_running_pod: false`.
+4. Follow the registration procedure above without a reset.
    Commit each returned measured `GpuHost`, render its permissions and secret
    projection, and verify the Node is Ready. Do not invent instance UUIDs,
    memory budgets or management-secret references from the provider pod ID.

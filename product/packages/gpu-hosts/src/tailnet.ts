@@ -109,16 +109,14 @@ export const localStatus = (socketPath: string) =>
               throw new Error(`status ${response.statusCode}`);
             resolve(statusSchema.parse(JSON.parse(body)));
           } catch {
-            reject(
-              new Error("The ops-mcp Tailscale sidecar status is unavailable"),
-            );
+            reject(new Error("The Tailscale sidecar status is unavailable"));
           }
         });
       },
     );
     call.on("timeout", () => call.destroy());
     call.on("error", () =>
-      reject(new Error("The ops-mcp Tailscale sidecar is unavailable")),
+      reject(new Error("The Tailscale sidecar is unavailable")),
     );
     call.end();
   });
@@ -188,7 +186,7 @@ export const socksConnector =
     return socket;
   };
 
-// ops-mcp may only see tag:gpu-bootstrap peers, so a promoted pod leaves its
+// A bootstrap client may only see tag:gpu-bootstrap peers, so a promoted pod leaves its
 // netmap. A failed re-authentication keeps the address and the bootstrap tag
 // (possibly under the new hostname), so the address is what is tracked.
 // Re-authentication registers a new device and leaves the bootstrap device

@@ -28,7 +28,6 @@ on:
       - "product/services/collector/**"
       - "product/services/rust-service.Dockerfile"
       - "product/services/worker/**"
-      - "product/services/ops-mcp/**"
       - "product/services/mcp/**"
       - "product/services/gpu-fleet/**"
       - "product/services/training-autoscaler/**"

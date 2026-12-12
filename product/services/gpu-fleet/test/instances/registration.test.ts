@@ -1,6 +1,9 @@
 import type { InstanceService } from "@gradiated/control";
 import { describe, expect, it, vi } from "vitest";
-import { createRegistrations } from "../../src/instances/registration.js";
+import {
+  registerInstance,
+  type RegistrationDependencies,
+} from "../../src/instances/registration.js";
 import type { InstanceProvider } from "../../src/instances/provider.js";
 const id = "019d5a4a-0000-7000-8000-000000000001";
 const instance = {
@@ -40,8 +43,7 @@ const setup = (stopped = false, ssh = true) => {
     })),
   };
   const revoke = vi.fn(async () => {});
-  const audit = vi.fn();
-  const registrations = createRegistrations({
+  const dependencies: RegistrationDependencies = {
     providers: { runpod: async () => provider },
     instances: async () =>
       ({
@@ -54,30 +56,19 @@ const setup = (stopped = false, ssh = true) => {
     }),
     tailscaleAuthKey: async () => ({ key: "tskey-auth-scoped", revoke }),
     enrollmentPayload: async () => payload,
-    audit,
-  });
-  return { provider, revoke, audit, registrations };
+    accounts: ["runpod/account", "aws/account"],
+  };
+  return { provider, revoke, dependencies };
 };
 const request = {
   provider: "runpod",
   providerInstanceId: "pod",
-  requestedBy: "operator@example.com",
   resetRunningPod: false,
-};
-const wait = async (s: ReturnType<typeof setup>, registrationId: string) => {
-  await vi.waitFor(() =>
-    expect(["prepared", "failed"]).toContain(
-      s.registrations.get(registrationId)?.phase,
-    ),
-  );
-  return s.registrations.get(registrationId)!;
-};
+} as const;
 describe("Kubernetes GPU enrollment", () => {
   it("prepares a running host without provider reset and returns credential-free Git inputs", async () => {
     const s = setup();
-    const r = await s.registrations.start(request);
-    const ready = await wait(s, r.id);
-    expect(ready.phase).toBe("prepared");
+    const ready = await registerInstance(s.dependencies, request);
     expect(ready.nodeName).toBe(`gpu-${id}`);
     expect(s.provider.bootstrap).toHaveBeenCalledWith(
       instance,
@@ -102,9 +93,6 @@ describe("Kubernetes GPU enrollment", () => {
     expect(JSON.stringify(ready)).not.toMatch(
       /private-management|private-encoded|tskey-auth/,
     );
-    expect(JSON.stringify(s.audit.mock.calls)).not.toMatch(
-      /private-management|private-encoded|tskey-auth/,
-    );
     expect(s.revoke).toHaveBeenCalledOnce();
   });
   it("revokes the one-time key when bootstrap fails", async () => {
@@ -112,31 +100,33 @@ describe("Kubernetes GPU enrollment", () => {
     vi.mocked(s.provider.bootstrap).mockRejectedValueOnce(
       new Error("GPU host refused active workloads"),
     );
-    const r = await s.registrations.start(request);
-    expect((await wait(s, r.id)).phase).toBe("failed");
+    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
+      "GPU host refused",
+    );
     expect(s.revoke).toHaveBeenCalledOnce();
   });
   it("refuses an unpinned host before creating registration state or credentials", async () => {
     const s = setup(false, false);
-    await expect(s.registrations.start(request)).rejects.toThrow("Pinned SSH");
-    expect(s.registrations.list()).toEqual([]);
+    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
+      "Pinned SSH",
+    );
+    expect(s.revoke).not.toHaveBeenCalled();
     expect(s.provider.bootstrap).not.toHaveBeenCalled();
   });
   it("requires explicit reset authorization when in-place enrollment is unavailable", async () => {
     const s = setup();
     s.provider.supportsInPlace = async () => false;
-    await expect(s.registrations.start(request)).rejects.toThrow(
+    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
       "Enroll it in place over the tailnet",
     );
     expect(s.provider.bootstrap).not.toHaveBeenCalled();
   });
   it("passes an explicitly authorized reset through without changing the default", async () => {
     const s = setup();
-    const r = await s.registrations.start({
+    await registerInstance(s.dependencies, {
       ...request,
       resetRunningPod: true,
     });
-    await wait(s, r.id);
     expect(s.provider.bootstrap).toHaveBeenCalledWith(
       instance,
       expect.any(String),
@@ -172,7 +162,7 @@ describe("Kubernetes GPU enrollment", () => {
     };
     const runpod = providerFor("runpod");
     const aws = providerFor("aws");
-    const registrations = createRegistrations({
+    const dependencies: RegistrationDependencies = {
       providers: {
         runpod: async () => runpod.provider,
         aws: async () => aws.provider,
@@ -192,16 +182,13 @@ describe("Kubernetes GPU enrollment", () => {
         revoke: async () => {},
       }),
       enrollmentPayload: async () => payload,
-      audit: () => {},
-    });
+      accounts: ["runpod/account", "aws/account", "aws/111122223333"],
+    };
     for (const [name, host, image] of [
       ["runpod", runpod, "registry/gpu-base:pinned"],
       ["aws", aws, "registry/gpu-base:aws"],
     ] as const) {
-      const started = await registrations.start({ ...request, provider: name });
-      await vi.waitFor(() =>
-        expect(registrations.get(started.id)?.phase).toBe("prepared"),
-      );
+      await registerInstance(dependencies, { ...request, provider: name });
       expect(host.inPlace).toHaveBeenCalledWith("pod", image);
       expect(host.provider.bootstrap).toHaveBeenCalledWith(
         host.described,
@@ -225,7 +212,7 @@ describe("Kubernetes GPU enrollment", () => {
       ...s.provider,
       describe: async () => described,
     };
-    const registrations = createRegistrations({
+    const dependencies: RegistrationDependencies = {
       providers: { aws: async () => aws },
       instances: async () =>
         ({
@@ -241,17 +228,14 @@ describe("Kubernetes GPU enrollment", () => {
         revoke: async () => {},
       }),
       enrollmentPayload: async () => payload,
-      audit: () => {},
-    });
-    const started = await registrations.start({
+      accounts: ["runpod/account", "aws/account", "aws/111122223333"],
+    };
+    const ready = await registerInstance(dependencies, {
       ...request,
       provider: "aws",
       providerInstanceId: "i-0123456789abcdef0",
     });
-    await vi.waitFor(() =>
-      expect(registrations.get(started.id)?.phase).toBe("prepared"),
-    );
-    expect(registrations.get(started.id)?.kubernetes?.provider).toEqual({
+    expect(ready.kubernetes.provider).toEqual({
       name: "aws",
       accountId: "111122223333",
       region: "us-east-1",
@@ -265,26 +249,39 @@ describe("Kubernetes GPU enrollment", () => {
       ...s.provider,
       describe: async () => ({ ...instance, provider: "aws" }),
     };
-    const registrations = createRegistrations({
+    const dependencies: RegistrationDependencies = {
       providers: { aws: async () => aws },
       instances: async () => ({}) as unknown as InstanceService,
       hostImage: "registry/gpu-base:pinned",
       managementKey: async () => ({ key: "k", secretId: "s" }),
       tailscaleAuthKey: async () => ({ key: "k", revoke: async () => {} }),
       enrollmentPayload: async () => payload,
-      audit: () => {},
-    });
+      accounts: ["runpod/account", "aws/account", "aws/111122223333"],
+    };
     await expect(
-      registrations.start({ ...request, provider: "aws" }),
+      registerInstance(dependencies, { ...request, provider: "aws" }),
     ).rejects.toThrow("has no region or availability zone");
     expect(aws.bootstrap).not.toHaveBeenCalled();
   });
-  it("rejects concurrent enrollment of the same provider host", async () => {
+  it("refuses other providers, accounts and instance IDs before enrollment", async () => {
+    for (const mismatch of [
+      { provider: "aws" },
+      { providerAccountId: "other" },
+      { providerInstanceId: "other" },
+    ]) {
+      const s = setup();
+      s.provider.describe = async () => ({ ...instance, ...mismatch });
+      await expect(
+        registerInstance(s.dependencies, { ...request, resetRunningPod: true }),
+      ).rejects.toThrow("unexpected host");
+      expect(s.provider.bootstrap).not.toHaveBeenCalled();
+    }
+  });
+  it("does not report success until key cleanup succeeds", async () => {
     const s = setup();
-    vi.mocked(s.provider.bootstrap).mockImplementationOnce(
-      () => new Promise(() => {}),
+    s.revoke.mockRejectedValueOnce(new Error("revocation failed"));
+    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
+      "revocation failed",
     );
-    await s.registrations.start(request);
-    await expect(s.registrations.start(request)).rejects.toThrow("still");
   });
 });

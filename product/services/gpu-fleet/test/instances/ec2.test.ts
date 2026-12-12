@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ENROLL_COMMAND, type RunSsh } from "@gradiated/gpu-hosts";
 
 import { createAwsProvider } from "../../src/instances/ec2.js";
-import { createRegistrations } from "../../src/instances/registration.js";
+import { registerInstance } from "../../src/instances/registration.js";
 import { fakeEc2, INSTANCE } from "../support/aws.js";
 
 const image =
@@ -165,7 +165,7 @@ describe("EC2 GPU hosts", () => {
   });
 
   it("waits out a root replacement an earlier attempt left in flight before writing the key", async () => {
-    // ops-mcp exited after starting the replacement: the instance still runs
+    // the registration job exited after starting the replacement: the instance still runs
     // on its old root, with the bootstrap profile attached and its launcher
     // waiting for a secret.
     const ec2 = fakeEc2();
@@ -375,7 +375,7 @@ describe("EC2 GPU hosts", () => {
   );
 
   it("refuses a running instance that lost its bootstrap profile instead of waiting on a launcher that will not run", async () => {
-    // As after enrollment removed the profile and ops-mcp restarted.
+    // As after enrollment removed the profile and the registration job restarted.
     const s = setup(fakeEc2({ launched: true, profile: false }));
     await expect(s.provider.checkTailscaleEnrollment(INSTANCE)).rejects.toThrow(
       `requires gpu-bootstrap-${INSTANCE} online in the tailnet, a stopped instance, or an authorized reset`,
@@ -393,7 +393,7 @@ describe("EC2 GPU hosts", () => {
   });
 
   it("refuses a running instance already promoted to gpu-<UUID> instead of writing a secret it will never read", async () => {
-    // Promoted, but ops-mcp restarted before its credentials were removed.
+    // Promoted, but the registration job restarted before its credentials were removed.
     const s = setup(fakeEc2({ launched: true }), [payload.instance_id]);
     await expect(
       s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
@@ -471,29 +471,27 @@ describe("EC2 GPU hosts", () => {
       updatedAt: new Date(),
       retiredAt: null,
     }));
-    const registrations = createRegistrations({
-      providers: { aws: async () => s.provider },
-      instances: async () => ({ register, retire: vi.fn() }),
-      hostImage: image,
-      enrollmentPayload: async () => payload,
-      managementKey: async () => ({
-        key: payload.management_token,
-        secretId: `gradiated/prod/platform/gpu-host/${payload.instance_id}`,
-      }),
-      tailscaleAuthKey: async () => ({
-        key: "tskey-auth-inference",
-        revoke: async () => undefined,
-      }),
-      audit: () => undefined,
-    });
-    const started = await registrations.start({
-      provider: "aws",
-      providerInstanceId: INSTANCE,
-      resetRunningPod: false,
-      requestedBy: "tester@gradiated.com",
-    });
-    await vi.waitFor(() =>
-      expect(registrations.get(started.id)?.phase).toBe("prepared"),
+    const ready = await registerInstance(
+      {
+        providers: { aws: async () => s.provider },
+        instances: async () => ({ register, retire: vi.fn() }),
+        hostImage: image,
+        enrollmentPayload: async () => payload,
+        managementKey: async () => ({
+          key: payload.management_token,
+          secretId: `gradiated/prod/platform/gpu-host/${payload.instance_id}`,
+        }),
+        tailscaleAuthKey: async () => ({
+          key: "tskey-auth-inference",
+          revoke: async () => undefined,
+        }),
+        accounts: ["aws/111122223333"],
+      },
+      {
+        provider: "aws",
+        providerInstanceId: INSTANCE,
+        resetRunningPod: false,
+      },
     );
     expect(register).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -501,9 +499,10 @@ describe("EC2 GPU hosts", () => {
         faultDomain: "aws:us-east-1b",
       }),
     );
-    expect(
-      registrations.get(started.id)?.kubernetes?.inventoryEntry,
-    ).toMatchObject({ gpu_product: "L4", gpu_count: 1 });
+    expect(ready.kubernetes.inventoryEntry).toMatchObject({
+      gpu_product: "L4",
+      gpu_count: 1,
+    });
     expect(s.host.tasks).toBe(0);
   });
 });

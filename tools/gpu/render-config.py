@@ -23,7 +23,7 @@ APPLICATIONS = KUBE / 'platform/gpu-models.yaml'
 
 
 def set_infra_root(infra_root):
-    global INFRA_ROOT, KUBE, GPU, MODELS, APPLICATIONS, REPLICA_RULES, TEMPLATES, OPS_MCP
+    global INFRA_ROOT, KUBE, GPU, MODELS, APPLICATIONS, REPLICA_RULES, TEMPLATES
     INFRA_ROOT = Path(infra_root).resolve()
     env_base = INFRA_ROOT / 'environments' if (INFRA_ROOT / 'environments').is_dir() else INFRA_ROOT / 'infra/environments'
     KUBE = env_base / 'prod/us-east-1/kubernetes'
@@ -32,7 +32,6 @@ def set_infra_root(infra_root):
     APPLICATIONS = KUBE / 'platform/gpu-models.yaml'
     REPLICA_RULES = KUBE / 'workloads/observability/model-replica-rules.yaml'
     TEMPLATES = env_base / 'prod/runpod/templates.json'
-    OPS_MCP = KUBE / 'operations/ops-mcp/workload.yaml'
 
 
 # The Virtual Kubelet node label gradiated.com/provider of each GpuHost
@@ -555,7 +554,6 @@ AWS_IMAGE = re.compile(r'(?P<repository>\d{12}\.dkr\.ecr\.[a-z0-9-]+\.amazonaws\
                        r'(:gpu-base-inputs-[0-9a-f]{64}|@sha256:[0-9a-f]{64})')
 TEMPLATES = ROOT / 'infra/environments/prod/runpod/templates.json'
 RUNTIMES = ROOT / 'product/inference/gpu/runtimes.json'
-OPS_MCP = KUBE / 'operations/ops-mcp/workload.yaml'
 
 
 def validate_pins(pins):
@@ -589,19 +587,9 @@ def validate_bundles(runtimes, base_id):
 
 
 def pinned_copies(pins):
-    """The RunPod template and ops-mcp's enrollment settings, derived from the pins."""
     templates = json.loads(TEMPLATES.read_text())
     templates['image'] = pins['image']
-    workload = OPS_MCP.read_text()
-    for name, value in (('GPU_BASE_IMAGE', pins['image']),
-                        ('AWS_GPU_BASE_IMAGE', pins.get('awsImage', pins['image'])),
-                        ('GPU_HOST_BOOTSTRAP_SHA256', pins['hostBundle']['sha256']),
-                        ('GPU_HOST_BOOTSTRAP_BASE_ID', pins['hostBundle']['baseId'])):
-        pattern = re.compile(rf'(- name: {name}\n\s+value: )\S+')
-        if len(pattern.findall(workload)) != 1:
-            raise ValueError(f'{OPS_MCP} must set {name} exactly once')
-        workload = pattern.sub(lambda match: match.group(1) + value, workload)
-    return {TEMPLATES: json.dumps(templates, indent=2) + '\n', OPS_MCP: workload}
+    return {TEMPLATES: json.dumps(templates, indent=2) + '\n'}
 
 
 def management_key_volume(credentials):

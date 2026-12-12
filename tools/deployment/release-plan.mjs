@@ -10,7 +10,6 @@ const backendManifests = [
   "infra/environments/prod/us-east-1/kubernetes/workloads",
   "infra/environments/prod/us-east-1/kubernetes/gpu-inference/controller.yaml",
   "infra/environments/prod/us-east-1/kubernetes/gpu-inference/gpu-fleet.yaml",
-  "infra/environments/prod/us-east-1/kubernetes/operations/ops-mcp",
 ];
 export const backendManifestChanges = (before, after) => {
   // Generated release commits rewrite image pins. Counting those as source

@@ -171,7 +171,7 @@ export const fakeEc2 = (
     },
     bootstrapSecretReadable: async () => host.secret !== undefined,
   };
-  // What the ops-mcp sidecar's netmap shows while the host is a bootstrap device.
+  // What the registration sidecar's netmap shows while the host is a bootstrap device.
   const status = async (): Promise<TailnetStatus> => ({
     Peer: host.joined
       ? {

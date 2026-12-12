@@ -29,9 +29,13 @@ export const createRunPodProvider = ({
   const runpod = createRunPodClient({
     apiKey,
     fetch: request,
-    userAgent: "gradiated-ops-mcp",
+    userAgent: "gradiated-gpu-fleet",
   });
-  const pod = runpod.pod;
+  const pod = async (id: string) => {
+    const current = await runpod.pod(id);
+    if (current.id !== id) throw new Error("RunPod returned another pod");
+    return current;
+  };
   const enrollment = tailnetEnrollment(tailnet, audit);
   const tailnetTarget = enrollment.target;
 

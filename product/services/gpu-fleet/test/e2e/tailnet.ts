@@ -68,7 +68,7 @@ type Node = {
 
 /**
  * A private tailnet run by headscale, the artifact store, and a Tailscale
- * sidecar like the one ops-mcp and the operator use: the test reaches GPU pods
+ * sidecar like the one the operator uses: the test reaches GPU pods
  * through its SOCKS proxy and reads its LocalAPI status.
  */
 export const startTailnet = async (files: Assets) => {

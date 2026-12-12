@@ -49,6 +49,19 @@ const setup = (pod = running) => {
   return { runpod, run, provider };
 };
 describe("RunPod Kubernetes enrollment", () => {
+  it("refuses a different pod ID even when a reset was confirmed", async () => {
+    const s = setup();
+    const instance = await s.provider.describe("pod1");
+    await expect(
+      s.provider.bootstrap(
+        { ...instance, providerInstanceId: "pod2" },
+        image,
+        payload,
+        { allowReset: true },
+      ),
+    ).rejects.toThrow("another pod");
+    expect(s.runpod.calls.some((call) => call.method === "PATCH")).toBe(false);
+  });
   it.each(["RUNNING", "CREATED", "UNKNOWN"])(
     "refuses %s provider reset without explicit authorization",
     async (status) => {

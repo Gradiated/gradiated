@@ -36,7 +36,7 @@ the [wizard](product/services/wizard/README.md).
 
 | Path                                               | Contents                                                                                                                       |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| [`product/services/`](product/services/)           | Management API, workers, console, Rust gateway/proxy/collector, setup CLI, and operations MCP.                                 |
+| [`product/services/`](product/services/)           | Management API, workers, console, Rust gateway/proxy/collector, setup CLI, and GPU fleet operator.                                 |
 | [`product/packages/`](product/packages/)           | Shared contracts, configuration, control-plane logic, and datastore integrations.                                              |
 | [`product/website/`](product/website/)             | Public website, developer documentation, and articles.                                                                         |
 | [`product/inference/`](product/inference/)         | Native C++/CUDA engine, serving and training runtimes, runtime bundles, and benchmarks.                                        |

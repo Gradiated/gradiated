@@ -32,12 +32,6 @@ async function fixture() {
       3,
     ),
   );
-  const ops = path.join(workloads, "../operations/ops-mcp");
-  await mkdir(ops, { recursive: true });
-  await writeFile(
-    path.join(ops, "workload.yaml"),
-    "image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product:ops-mcp-release-required\n",
-  );
   const gpu = path.join(workloads, "../gpu-inference");
   await mkdir(gpu, { recursive: true });
   await writeFile(
@@ -140,11 +134,6 @@ test("updates one complete production release", async () => {
     await readFile(path.join(workloads, "mcp.yaml"), "utf8"),
     new RegExp(`product@${PRODUCT_DIGEST}`),
   );
-  const ops = await readFile(
-    path.join(workloads, "../operations/ops-mcp/workload.yaml"),
-    "utf8",
-  );
-  assert.match(ops, new RegExp(`product@${PRODUCT_DIGEST}`));
   const fleet = await readFile(
     path.join(workloads, "../gpu-inference/gpu-fleet.yaml"),
     "utf8",

@@ -101,22 +101,13 @@ class RenderTests(unittest.TestCase):
             with self.subTest(products=products), self.assertRaisesRegex(ValueError, 'must list GPU products'):
                 renderer.validate_bundles({**runtimes, release: {**runtimes[release], 'gpu_products': products}}, base)
 
-    def test_template_and_ops_mcp_take_the_pinned_image_and_bundle(self):
+    def test_runpod_template_takes_the_pinned_image(self):
         pins = {'image': '873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/inference:gpu-base-inputs-' + 'c' * 64,
                 'imageDigest': 'sha256:' + 'd' * 64,
                 'hostBundle': {'sha256': 'a' * 64, 'baseId': 'test-base'}}
         copies = renderer.pinned_copies(pins)
         self.assertEqual(json.loads(copies[renderer.TEMPLATES])['image'], pins['image'])
-        workload = copies[renderer.OPS_MCP]
-        for name, value in (('GPU_BASE_IMAGE', pins['image']), ('AWS_GPU_BASE_IMAGE', pins['image']),
-                            ('GPU_HOST_BOOTSTRAP_SHA256', 'a' * 64), ('GPU_HOST_BOOTSTRAP_BASE_ID', 'test-base')):
-            self.assertRegex(workload, rf'- name: {name}\n\s+value: {re.escape(value)}\n')
-        aws = pins['image'].split(':')[0] + '@sha256:' + 'b' * 64
-        self.assertRegex(renderer.pinned_copies({**pins, 'awsImage': aws})[renderer.OPS_MCP],
-                         rf'- name: AWS_GPU_BASE_IMAGE\n\s+value: {re.escape(aws)}\n')
-        # Everything else in the workload is left as written.
-        current = renderer.OPS_MCP.read_text().splitlines()
-        self.assertEqual(len(workload.splitlines()), len(current))
+        self.assertEqual(set(copies), {renderer.TEMPLATES})
 
     def test_each_model_fleet_and_platform_sync_as_separate_argo_applications(self):
         platform = renderer.KUBE / 'platform'

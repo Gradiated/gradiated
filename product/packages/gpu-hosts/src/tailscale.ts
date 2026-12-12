@@ -256,7 +256,7 @@ export const releaseInstanceName = async (
 };
 
 // Re-authentication registers the promoted pod as a new device, which
-// ops-mcp's own netmap cannot see. Its MagicDNS name must be exactly gpu-<id>.
+// the registration client's netmap cannot see. Its MagicDNS name must be exactly gpu-<id>.
 export const claimInstanceName = async (
   instanceId: string,
   since: Date,

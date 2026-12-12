@@ -1,0 +1,137 @@
+"""Offline registration previews and the manual GitOps write boundary."""
+
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+import _path  # noqa: F401
+from gradctl import cli, register_instance as registration
+from gradctl.core import CliError, Context, UsageError
+
+try:
+    import yaml
+except ImportError:
+    yaml = None
+
+
+class RegistrationFixture(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.target = self.root / registration.OUTPUT
+        self.parser = cli.build_parser()
+
+    def render(self, *flags, provider='runpod', instance='sample123'):
+        args = self.parser.parse_args(['gpu', 'register-instance', '--infra-root', str(self.root),
+                                       '--provider', provider, '--instance-id', instance, *flags])
+        self.assertFalse(args.meta.network)
+        return args.run(Context(args, args.command_path, False))
+
+
+class CommandTests(RegistrationFixture):
+    def test_rejects_bad_ids_and_ambiguous_resets(self):
+        for provider, instance in [('aws', 'sample123'), ('aws', 'i-123'), ('runpod', 'a;b'), ('runpod', 'A')]:
+            with self.assertRaises(UsageError):
+                self.render(provider=provider, instance=instance)
+        for flags in [['--reset-running-pod'], ['--confirm-instance-id', 'sample123'],
+                      ['--reset-running-pod', '--confirm-instance-id', 'other'],
+                      ['--reset-running-pod', '--confirm-instance-id', 'other', '--confirm-instance-id', 'sample123'],
+                      ['--reset-running-pod', '--instance-id', 'other', '--confirm-instance-id', 'other']]:
+            with self.assertRaises(UsageError):
+                self.render(*flags)
+        self.assertFalse(self.target.exists())
+
+
+@unittest.skipUnless(yaml, 'manifest generation needs PyYAML')
+class RegistrationTests(RegistrationFixture):
+    def setUp(self):
+        super().setUp()
+        self.source = self.root / registration.SOURCE
+        self.application = self.root / registration.APPLICATION
+        self.source.parent.mkdir(parents=True)
+        self.application.parent.mkdir(parents=True)
+        self.target.parent.mkdir(parents=True)
+        self.settings = {key: 'fixture' for key in registration.FLEET_ENV}
+        self.settings.update(DATABASE_URL_FILE='/var/run/gpu-fleet/database-url',
+                             PINS_FILE='/etc/gpu-fleet/pins.json', TAILSCALE_SOCKS5_PORT='1055',
+                             TAILSCALE_LOCALAPI_SOCKET='/var/run/tailscale/tailscaled.sock',
+                             AWS_REGION='us-east-1', FLEET_ACCOUNTS='aws/000000000000,runpod/test')
+        self.image = 'test/product@sha256:' + 'a' * 64
+        self.tailscale = 'test/tailscale@sha256:' + 'b' * 64
+        pod = {'containers': [{'name': 'gpu-fleet', 'image': self.image,
+                               'env': [{'name': k, 'value': v} for k, v in
+                                       dict(self.settings, HOST_KEYS_DIRECTORY='/keys', MODE='act').items()]}],
+               'initContainers': [{'name': 'tailscale', 'image': self.tailscale,
+                                   'resources': {'limits': {'memory': '128Mi', 'cpu': '200m'}}}]}
+        deployment = {'kind': 'Deployment', 'metadata': {'name': 'gpu-fleet', 'namespace': 'gpu-inference'},
+                      'spec': {'template': {'spec': pod}}}
+        self.source.write_text(yaml.safe_dump_all([{'kind': 'ServiceAccount'}, deployment]))
+        self.app = {'kind': 'Application', 'metadata': {'name': 'gpu-registration'},
+                    'spec': {'source': {'path': registration.OUTPUT.parent.as_posix()},
+                             'destination': {'namespace': 'gpu-inference'}}}
+
+    def test_preview_is_an_inert_file_with_no_retries_or_reconciliation_triggers(self):
+        result = self.render(provider='aws', instance='i-1234abcd')
+        self.assertFalse(self.target.exists())
+        job = yaml.safe_load(result.text)
+        self.assertEqual(job, result.data['manifest'])
+        self.assertEqual(job['metadata'], {'name': 'register-instance', 'namespace': 'gpu-inference'})
+        spec = job['spec']
+        self.assertEqual(spec['backoffLimit'], 0)
+        self.assertEqual(spec['podReplacementPolicy'], 'Failed')
+        self.assertEqual(spec['activeDeadlineSeconds'], 10800)
+        self.assertNotIn('ttlSecondsAfterFinished', spec)
+        pod = spec['template']['spec']
+        self.assertEqual(pod['restartPolicy'], 'Never')
+        self.assertFalse(pod['automountServiceAccountToken'])
+        self.assertEqual(pod['serviceAccountName'], 'gpu-fleet')
+        main, = pod['containers']
+        sidecar, = pod['initContainers']
+        self.assertEqual((main['image'], sidecar['image']), (self.image, self.tailscale))
+        self.assertEqual(main['command'], ['node', 'services/gpu-fleet/dist/register-instance.js'])
+        self.assertEqual(main['args'], ['--provider', 'aws', '--instance-id', 'i-1234abcd'])
+        self.assertEqual({e['name']: e['value'] for e in main['env']}, self.settings)
+        self.assertEqual(sidecar['restartPolicy'], 'Always')
+        self.assertIn('TS_SOCKET', str(sidecar['startupProbe']))
+        side_env = {e['name']: e.get('value') for e in sidecar['env']}
+        self.assertEqual(side_env['TS_HOSTNAME'], '$(POD_NAME)')
+        self.assertEqual(side_env['TS_KUBE_SECRET'], '')
+        self.assertEqual(side_env['TS_SOCKET'], self.settings['TAILSCALE_LOCALAPI_SOCKET'])
+        self.assertEqual({v['name'] for v in main['volumeMounts']}, {'pins', 'credentials', 'tailscale-socket'})
+        self.assertTrue(all(v['readOnly'] for v in main['volumeMounts']))
+        self.assertNotIn('credentials', {v['name'] for v in sidecar['volumeMounts']})
+        self.assertEqual({v['secret']['secretName']: [i['key'] for i in v['secret']['items']]
+                          for v in pod['volumes'] if 'secret' in v},
+                         {'gpu-fleet': ['database-url'], 'gpu-fleet-tailscale': ['auth-key']})
+        for container in [main, sidecar]:
+            self.assertEqual(container['securityContext']['capabilities']['drop'], ['ALL'])
+            self.assertFalse(container['securityContext']['allowPrivilegeEscalation'])
+
+    def test_requires_manual_application_and_exclusive_write(self):
+        with self.assertRaises(CliError):
+            self.render('--write')
+        for change in [{'syncPolicy': {'automated': {}}}, {'source': {'path': 'gpu-inference'}}]:
+            app = {**self.app, 'spec': {**self.app['spec'], **change}}
+            self.application.write_text(json.dumps(app))
+            with self.assertRaises(CliError):
+                self.render('--write')
+        self.assertFalse(self.target.exists())
+        self.application.write_text(yaml.safe_dump(self.app))
+        flags = ['--reset-running-pod', '--confirm-instance-id', 'sample123']
+        result = self.render('--write', *flags)
+        self.assertTrue(result.data['written'])
+        original = self.target.read_text()
+        job = yaml.safe_load(original)
+        self.assertEqual(job['spec']['template']['spec']['containers'][0]['args'][-3:], flags)
+        with self.assertRaises(CliError):
+            self.render('--write')
+        self.assertEqual(self.target.read_text(), original)
+
+    def test_unpinned_or_incomplete_fleet_cannot_generate_a_job(self):
+        original = self.source.read_text()
+        for old in [self.image, self.tailscale, 'FLEET_ACCOUNTS']:
+            self.source.write_text(original.replace(old, 'missing'))
+            with self.assertRaises(CliError):
+                self.render()

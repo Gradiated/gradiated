@@ -1,0 +1,68 @@
+import { describe, expect, it, vi } from "vitest";
+import type { ControlDatabaseClient } from "@gradiated/control";
+import { parseRegistration } from "../../src/instances/command.js";
+import { withRegistrationLock } from "../../src/instances/production.js";
+
+const args = ["--provider", "runpod", "--instance-id", "pod1"];
+const reset = ["--reset-running-pod", "--confirm-instance-id", "pod1"];
+const request = parseRegistration(args);
+
+describe("register-instance", () => {
+  it.each([
+    ["aws", "i-0123456789abcdef0"],
+    ["runpod", "pod1"],
+  ])("requires exact reset confirmation for %s", (provider, id) => {
+    const base = ["--provider", provider, "--instance-id", id];
+    expect(parseRegistration(base)).toEqual({
+      provider,
+      providerInstanceId: id,
+      resetRunningPod: false,
+    });
+    expect(
+      parseRegistration([...base, ...reset.slice(0, 2), id]).resetRunningPod,
+    ).toBe(true);
+    for (const flags of [
+      ["--reset-running-pod"],
+      ["--confirm-instance-id", id],
+      [...reset.slice(0, 2), "other"],
+    ])
+      expect(() => parseRegistration([...base, ...flags])).toThrow();
+  });
+
+  it("rejects wrong provider IDs, ambiguous options, unknown flags and positional arguments", () => {
+    for (const input of [
+      [],
+      ["--provider", "aws", "--instance-id", "pod1"],
+      ["--provider", "other", "--instance-id", "pod1"],
+      [...args.slice(0, -1), "i-01234567"],
+      [...args, "--provider", "runpod"],
+      [...args, ...reset, "--confirm-instance-id", "pod1"],
+      [...args, "--unknown"],
+      [...args, "extra"],
+    ])
+      expect(() => parseRegistration(input)).toThrow();
+  });
+
+  it.each([true, false])(
+    "ends its lock session even on failure (acquired=%s)",
+    async (acquired) => {
+      const release = vi.fn();
+      const query = vi.fn(async () => ({ rows: [{ acquired }] }));
+      const pool = {
+        connect: async () => ({ release, query }),
+      } as unknown as ControlDatabaseClient["pool"];
+      const work = vi.fn(async () => {
+        throw new Error("failed");
+      });
+      await expect(withRegistrationLock(pool, request, work)).rejects.toThrow(
+        acquired ? "failed" : "already running",
+      );
+      expect(work).toHaveBeenCalledTimes(acquired ? 1 : 0);
+      expect(query).toHaveBeenCalledWith(
+        expect.stringContaining("pg_try_advisory_lock"),
+        ["register-instance/runpod/pod1"],
+      );
+      expect(release).toHaveBeenCalledWith(true);
+    },
+  );
+});

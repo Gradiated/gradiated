@@ -69,7 +69,6 @@ JOB_PATHS = {
     "playwright": (
         "product/services/api/*",
         "product/services/console/*",
-        "product/services/ops-mcp/*",
         "product/packages/*",
         "product/docker-compose.yml",
     ),

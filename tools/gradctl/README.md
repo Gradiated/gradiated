@@ -184,6 +184,38 @@ The REST contracts are documented in SF Compute's
 [order API](https://docs.sfcompute.com/api-reference/orders/create-order), and
 [market quote API](https://docs.sfcompute.com/api-reference/orderbook/get-market-quote).
 
+## GPU instance registration
+
+Preview a single registration using the pinned images and settings in the
+infrastructure checkout's `gpu-inference/gpu-fleet.yaml`. This local command
+needs PyYAML. It never contacts a provider or submits a Kubernetes Job.
+
+```sh
+gradctl gpu register-instance --infra-root ../infrastructure --provider aws --instance-id i-0123456789abcdef0
+gradctl gpu register-instance --infra-root ../infrastructure --provider runpod --instance-id example123
+```
+
+Only request a reset with explicit authorization to wipe that instance and
+risk losing its GPU reservation. Append both `--reset-running-pod` and
+`--confirm-instance-id ID`, repeating the exact instance ID.
+
+1. Preview first. Check the provider and account, ID, reset intent and fleet
+   image. Confirm that the pinned product image contains
+   `services/gpu-fleet/dist/register-instance.js`.
+2. Repeat with `--write` to create
+   `environments/prod/us-east-1/kubernetes/operations/gpu-registration/register-instance.yaml`
+   in the infrastructure checkout. This requires the manual `gpu-registration`
+   Argo CD Application and refuses to overwrite a pending Job. Review and merge
+   that file through the normal infrastructure PR process.
+3. Separately sync only `gpu-registration` to the reviewed revision. Inspect
+   `Job/register-instance` in `gpu-inference` and verify the provider and
+   database outcome. The Job has a three-hour deadline and no retries.
+4. Keep the finished Job until a reviewed removal of the manifest has merged.
+   Sync that removal with prune before the next registration. Never force-sync,
+   delete or recreate a Job while its manifest is desired. After failure or
+   interruption, reconcile actual host state before considering a new request.
+   A new Job can repeat a destructive operation.
+
 ## Commands
 
 Run `gradctl commands` for the current list.
@@ -195,7 +227,7 @@ Run `gradctl commands` for the current list.
 | `env` / `aws` | `env build` writes `.env` from `gradiated/dev/env`; `aws login [--profile]` |
 | `compute` | `search`, `platforms`, `up`, `ls`, `ssh`, `s3`, `start`, `stop`, `down`, `setup`; see `$dev-training` |
 | `gpu lease` | `acquire`, `wait`, `extend`, `release`, `status`; see `$gpu-host-lease` |
-| `gpu` | `render-config`, `stage-glm-pool`, `stage-kimi-pool`, `pin-host`, `prepare-enrollment`, `mint-bootstrap-key`, `create-runpod-template`, `qualification-slot` |
+| `gpu` | [`register-instance`](#gpu-instance-registration), `render-config`, `stage-glm-pool`, `stage-kimi-pool`, `pin-host`, `prepare-enrollment`, `mint-bootstrap-key`, `create-runpod-template`, `qualification-slot` |
 | `security` | `argocd-auth`, `audit-controls`, `unauthorized-calls`, `ci-boundaries` |
 | `observability` | `check`, `platform`, `controller-requests` |
 | `models` | `monitoring-billing`, `probe-readiness` |

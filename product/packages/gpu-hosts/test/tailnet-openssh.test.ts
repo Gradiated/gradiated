@@ -29,7 +29,7 @@ const available =
   spawnSync("docker", ["info"], { stdio: "ignore" }).status === 0;
 
 describe.skipIf(!available)("enrollment SSH over SOCKS5 to OpenSSH", () => {
-  const container = `ops-mcp-tailnet-${randomUUID()}`;
+  const container = `gpu-hosts-tailnet-${randomUUID()}`;
   let socksPort = 0;
   let hostKeys: readonly string[] = [];
 

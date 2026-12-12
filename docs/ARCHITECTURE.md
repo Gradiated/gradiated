@@ -89,35 +89,19 @@ at consent in the console. The service has no database access of its own and
 only caches credential lookups in Valkey; the API authorizes every call. See its
 [README](../product/services/mcp/README.md).
 
-## Agent access to production
+## Operations access
 
-`product/services/ops-mcp` is the managed MCP interface for agents accessing
-Gradiated operations. Its HTTPS endpoint, `https://ops.gradiated.com/mcp`,
-requires Gradiated Google login through Dex and scoped MCP OAuth tokens. The
-public HTTPS ingress removes Tailscale as a requirement for MCP read tools. Host
-registration requires the separate localhost administrative listener, reached
-through an authorized port-forward to the private Kubernetes API over Tailscale,
-as well as MCP OAuth. The application trusts listener provenance, not caller
-headers; Kubernetes administrators retain privileged access. Claude Tag,
-Cursor and OpenAI clients share the same Streamable HTTP transport and OAuth
-boundary, with exact hosted callback allowlists and loopback support for local agents.
+Use individual sign-in to Grafana for alerts, dashboards and aggregate metrics,
+Argo CD for deployments and an authorized AWS session for read-only EKS health
+checks. Limit diagnostics to the relevant environment and workload. Keep
+customer data, credentials and raw payloads out of local output.
 
-Current tools read alerts, metrics, bounded service logs, dashboard links and EKS
-status across tenants. The sole mutation, `register_instance`, enrolls a GPU host
-and requires private administrative ingress. Tools expose no general shell, exec,
-arbitrary HTTP or database access. Kubernetes permissions remain limited to pod/node listing.
-OAuth registration is stateless; hashed token families persist on a single-writer
-PVC with refresh rotation, revocation and a fixed 30-day authorization lifetime.
-Argo reconciles the service under `operations/` through `platform/ops-mcp.yaml`.
-
-Future infrastructure administrative operations belong here as individually scoped
-tools, rather than a generic admin UI or command executor. Customer organization
-support uses the staff console described below. Reads require no server-side action
-confirmation. Writes must enforce authorization and, when required by the action,
-a human approval bound to the exact proposed operation before execution. MCP
-annotations and agent instructions describe this policy but cannot enforce it.
-The [service README](../product/services/ops-mcp/README.md) defines the approval
-contract, client installation and public rollout sequence.
+[GPU registration](../tools/gradctl/README.md#gpu-instance-registration) runs
+as a one-shot Job with the fleet's existing AWS identity. A reviewed
+infrastructure change describes one host. A separate manual Argo CD sync
+starts the Job. The local command only prepares that request. It opens no
+HTTP listener and needs no production secrets. See the
+[host guide](INSTANCE_SETUP_PLAN.md) for drain and recovery requirements.
 
 ## Dependency and authority rules
 

@@ -88,7 +88,7 @@ describe("instances follow the GPU fleet in Git", () => {
     expect((await row(removed.instanceId))?.retiredAt).toBeNull();
   });
 
-  it("adopts a row ops-mcp registered under the same ID", async () => {
+  it("adopts a row registered by the enrollment job under the same ID", async () => {
     const service = createInstanceService(database.database);
     const registered = await service.register({
       provider: "runpod",

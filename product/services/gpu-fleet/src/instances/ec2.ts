@@ -179,7 +179,7 @@ export const createAwsProvider = ({
     });
 
   // Run before any key is written. A replace-root-volume task left in flight
-  // (ops-mcp exited or a poll failed after starting it) still swaps the root
+  // (the registration job exited or a poll failed after starting it) still swaps the root
   // volume: a secret written now could reach the old root's launcher, which
   // consumes the single-use key just before it is wiped. So the key waits
   // until every task has ended and the instance runs again on its new root;
@@ -345,7 +345,7 @@ export const createAwsProvider = ({
     },
 
     // The container image is not visible through EC2: it is the image named
-    // in the bootstrap secret ops-mcp writes, and enrollment checks the host
+    // in the bootstrap secret the registration job writes, and enrollment checks the host
     // bundle against the image's base ID.
     async supportsInPlace(instanceId) {
       const { state } = await client.instance(instanceId);

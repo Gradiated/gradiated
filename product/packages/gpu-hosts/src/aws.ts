@@ -24,7 +24,7 @@ import { z } from "zod";
 import { EC2_INSTANCE_ID } from "./ids.js";
 
 // AWS GPU hosts are EC2 instances in the GPU member account. The prod
-// gpu-fleet and ops-mcp roles reach them only through the account's
+// gpu-fleet role reaches them only through the account's
 // gradiated-gpu-fleet-operator role, which may start an instance, replace its
 // root volume and change its instance profile, and only on instances tagged
 // gradiated:managed=gpu-fleet. It cannot terminate, stop, run or modify one.

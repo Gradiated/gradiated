@@ -213,20 +213,6 @@ spec:
 `,
   );
   writeFixture(
-    "infra/environments/prod/us-east-1/kubernetes/operations/ops-mcp/workload.yaml",
-    `image: 873716897517.dkr.ecr.us-east-1.amazonaws.com/gradiated/prod/product@sha256:${"4".repeat(64)}
-env:
-  - name: GPU_BASE_IMAGE
-    value: ${baseImageTag}
-  - name: AWS_GPU_BASE_IMAGE
-    value: ${baseImageTag}
-  - name: GPU_HOST_BOOTSTRAP_SHA256
-    value: ${"0".repeat(64)}
-  - name: GPU_HOST_BOOTSTRAP_BASE_ID
-    value: ${baseId}
-`,
-  );
-  writeFixture(
     "infra/environments/prod/us-east-1/kubernetes/workloads/gateway.yaml",
     `apiVersion: v1
 kind: ConfigMap

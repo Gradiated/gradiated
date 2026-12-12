@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import CommunicationContent from "./handbook/communication.mdx";
 import CompensationContent from "./handbook/compensation.mdx";
+import ContentMarketingGoalsContent from "./handbook/content-marketing-goals.mdx";
 import FeedbackContent from "./handbook/feedback.mdx";
 import GoToMarketContent from "./handbook/getting-out-the-gate.mdx";
 import HiringContent from "./handbook/hiring.mdx";
@@ -37,6 +38,7 @@ export type HandbookSlug =
   | "time-off"
   | "getting-out-the-gate"
   | "values"
+  | "content-marketing-goals"
   | "model-announcements"
   | "working-with-posthog";
 
@@ -196,6 +198,15 @@ export const handbookPages: HandbookPageDefinition[] = [
     Content: ValuesContent,
   },
   {
+    slug: "content-marketing-goals",
+    section: "Content",
+    title: "Why content",
+    pageTitle: "Goals",
+    description:
+      "Who Gradiated's content marketing is for, and what it aims to be.",
+    Content: ContentMarketingGoalsContent,
+  },
+  {
     slug: "model-announcements",
     section: "Content",
     title: "Model announcements",
@@ -252,7 +263,7 @@ const handbookSectionOrder: Array<{
   {
     artSlug: "model-announcements",
     label: "Content",
-    slugs: ["model-announcements"],
+    slugs: ["content-marketing-goals", "model-announcements"],
   },
 ];
 

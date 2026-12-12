@@ -38,5 +38,6 @@ export const handbookCovers: Record<HandbookSlug, StoryCover> = {
   "time-off": artworkPresets.people,
   "getting-out-the-gate": artworkPresets.gate,
   values: artworkPresets.values,
+  "content-marketing-goals": artworkPresets.thesis,
   "model-announcements": artworkPresets.thesis,
 };

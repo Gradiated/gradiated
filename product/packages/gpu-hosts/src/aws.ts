@@ -271,9 +271,23 @@ export const createAwsGpuClient = ({
     item.InstanceId === instanceId &&
     isBootstrapProfile(item.IamInstanceProfile?.Arn);
 
+  const conflictsWithBootstrap = (
+    item: IamInstanceProfileAssociation,
+    instanceId: string,
+    associationId: string,
+  ) => {
+    const arn = item.IamInstanceProfile?.Arn;
+    return (
+      (item.AssociationId !== undefined &&
+        item.AssociationId !== associationId) ||
+      (item.InstanceId !== undefined && item.InstanceId !== instanceId) ||
+      (arn !== undefined && !isBootstrapProfile(arn))
+    );
+  };
+
   // The active instance filter excludes disassociated records. Empty reads
   // from either view can predate an attach.
-  const bootstrapAssociationState = async (
+  const bootstrapAssociationById = async (
     instanceId: string,
     associationId: string,
     signal: AbortSignal,
@@ -290,18 +304,18 @@ export const createAwsGpuClient = ({
         throw error;
       });
 
-    const records = result?.IamInstanceProfileAssociations ?? [];
-    if (!records.length) return undefined;
+    const [record, ...extra] = result?.IamInstanceProfileAssociations ?? [];
+    if (!record) return undefined;
 
-    const match = records.find((item) =>
-      matchesBootstrap(item, instanceId, associationId),
-    );
-    if (!match?.State)
+    if (
+      extra.length ||
+      conflictsWithBootstrap(record, instanceId, associationId)
+    )
       throw new Error(
         `EC2 bootstrap profile cleanup unverified for association ${associationId}`,
       );
 
-    return match.State;
+    return record;
   };
 
   return {
@@ -541,14 +555,30 @@ export const createAwsGpuClient = ({
           let cleanReads = 0;
 
           while (true) {
-            if (state !== "disassociated")
-              state = await bootstrapAssociationState(
+            let byId: IamInstanceProfileAssociation | undefined;
+            if (state !== "disassociated") {
+              byId = await bootstrapAssociationById(
                 target,
                 expectedId,
                 window.stop,
               );
+              // An incomplete ID lookup can be corroborated by a complete
+              // active record. It is never proof of absence or a detach.
+              state =
+                byId && matchesBootstrap(byId, target, expectedId)
+                  ? byId.State
+                  : undefined;
+            }
 
             current = await associations(instanceId, window.stop);
+            if (
+              current.some(
+                (item) =>
+                  item.AssociationId === expectedId &&
+                  conflictsWithBootstrap(item, target, expectedId),
+              )
+            )
+              throw cleanupFailure();
             if (
               current.some(
                 (item) =>
@@ -572,7 +602,7 @@ export const createAwsGpuClient = ({
 
             // An acknowledged detach can disappear before its terminal state is
             // visible. Require independent, consecutive profile-free instance reads.
-            if (acknowledged && !state && current.length === 0) {
+            if (acknowledged && !byId && current.length === 0) {
               const { found, owner } = await describeInstance(
                 target,
                 window.stop,
@@ -604,13 +634,9 @@ export const createAwsGpuClient = ({
 
                 // EC2 can omit the association on success. A partial reply
                 // still needs independent confirmation that the profile is gone.
-                const arn = result?.IamInstanceProfile?.Arn;
                 if (
-                  (result?.AssociationId !== undefined &&
-                    result.AssociationId !== expectedId) ||
-                  (result?.InstanceId !== undefined &&
-                    result.InstanceId !== target) ||
-                  (arn !== undefined && !isBootstrapProfile(arn)) ||
+                  (result &&
+                    conflictsWithBootstrap(result, target, expectedId)) ||
                   (result?.State !== undefined &&
                     result.State !== "disassociating" &&
                     result.State !== "disassociated")

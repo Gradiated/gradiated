@@ -128,12 +128,20 @@ class RegistrationTests(RegistrationFixture):
         self.assertEqual([e['value'] for e in env if e['name'] == 'AWS_GPU_OPERATOR_ROLE_ARNS'], [second])
         self.assertNotIn('AWS_GPU_REGION', str(env))
 
+    def test_rejects_indirect_aws_settings(self):
+        _, deployment = yaml.safe_load_all(self.source.read_text())
+        env = deployment['spec']['template']['spec']['containers'][0]['env']
+        env.append({'name': 'AWS_GPU_REGION', 'valueFrom': {'fieldRef': {'fieldPath': 'metadata.name'}}})
+        self.source.write_text(yaml.safe_dump(deployment))
+        with self.assertRaisesRegex(CliError, 'literal AWS_GPU_REGION'):
+            self.render(provider='aws', instance='i-1234abcd')
+
     def test_runpod_requires_no_aws_overrides(self):
         self.source.write_text(self.source.read_text().replace('AWS_GPU_OPERATOR_ROLE_ARNS', 'UNRELATED')
                                .replace('aws/000000000000,runpod/test', 'runpod/test'))
         pod = self.render().data['manifest']['spec']['template']['spec']
         self.assertNotIn('AWS_GPU_', str(pod))
-        self.assertEqual(pod['terminationGracePeriodSeconds'], 180)
+        self.assertEqual(pod['terminationGracePeriodSeconds'], 720)
         with self.assertRaises(CliError):
             self.render(provider='aws', instance='i-1234abcd')
 

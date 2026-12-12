@@ -117,10 +117,14 @@ export const createAwsProvider = ({
         signal?.throwIfAborted();
         joining ??= await mint(instanceId);
         signal?.throwIfAborted();
-        await client.writeBootstrapSecret(instanceId, {
-          image,
-          tailscaleAuthKey: joining.key,
-        });
+        await client.writeBootstrapSecret(
+          instanceId,
+          {
+            image,
+            tailscaleAuthKey: joining.key,
+          },
+          signal,
+        );
       });
     } finally {
       // An unused key stays valid until it expires, so a failed revocation
@@ -229,13 +233,10 @@ export const createAwsProvider = ({
   // volume. A stopped instance's old root can still hold a launcher waiting
   // for its secret, and anything on a running one could copy the profile's
   // credentials, so neither is there until that root is gone.
-  const reimage = async (
-    current: Ec2Instance,
-    deliver: () => Promise<void>,
-  ) => {
+  const reimage = async (current: Ec2Instance) => {
     const { id: instanceId, state } = current;
     signal?.throwIfAborted();
-    if (await prepareReplacement(client, current))
+    if (await prepareReplacement(client, current, signal))
       audit?.({
         event: "aws_bootstrap_profile_removed",
         provider_instance_id: instanceId,
@@ -284,12 +285,13 @@ export const createAwsProvider = ({
       10 * MINUTE,
     );
     signal?.throwIfAborted();
-    if (await client.associateBootstrapProfile(instanceId, signal))
+    const attached = await client.associateBootstrapProfile(instanceId, signal);
+    if (attached)
       audit?.({
         event: "aws_bootstrap_profile_associated",
         provider_instance_id: instanceId,
       });
-    await deliver();
+    return attached;
   };
 
   const refusal = (instanceId: string, reason: string) =>
@@ -417,16 +419,31 @@ export const createAwsProvider = ({
           `Refusing to re-image EC2 instance ${instanceId} while it is ${current.state}`,
         );
       return withBootstrapKey(instanceId, image, async (deliver) => {
-        await reimage(current, deliver);
-        return removeCredentials(
-          instanceId,
-          await enrollWhenJoined(
+        const attached = await reimage(current);
+        let inventory: GpuInventory;
+        try {
+          await deliver();
+          inventory = await enrollWhenJoined(
             instanceId,
             payload,
             reimageTimeoutMs,
             "GPU bootstrap did not become ready; the instance and its capacity were left intact",
-          ),
-        );
+          );
+        } catch (error) {
+          // Undo only the profile that this attempt attached. Cleanup must
+          // run even if a cancellation interrupted the join.
+          if (attached)
+            await client
+              .disassociateBootstrapProfile(instanceId)
+              .catch(() =>
+                audit?.({
+                  event: "aws_bootstrap_profile_removal_failed",
+                  provider_instance_id: instanceId,
+                }),
+              );
+          throw error;
+        }
+        return removeCredentials(instanceId, inventory);
       });
     },
   };

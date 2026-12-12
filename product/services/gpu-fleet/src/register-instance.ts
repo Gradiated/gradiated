@@ -16,6 +16,10 @@ try {
   stage = "configuration";
   const result = await productionRegistration(request, {
     signal: stop.signal,
+    lockLost: () => {
+      interrupt();
+      process.stderr.write('{"event":"instance_registration_lock_lost"}\n');
+    },
     progress: (next) => {
       stage = next;
     },

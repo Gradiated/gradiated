@@ -34,6 +34,7 @@ export const managedInstance = async (
 export const prepareReplacement = async (
   client: AwsGpuClient,
   instance: Ec2Instance,
+  signal?: AbortSignal,
 ) => {
   const { id } = instance;
   await client.deleteBootstrapSecret(id);
@@ -42,7 +43,11 @@ export const prepareReplacement = async (
       `The bootstrap secret of ${id} is still readable after its deletion; the root volume was not replaced`,
     );
 
-  const { removed, kept } = await client.disassociateBootstrapProfile(id);
+  signal?.throwIfAborted();
+  const { removed, kept } = await client.disassociateBootstrapProfile(
+    id,
+    signal,
+  );
   const otherProfile =
     kept[0] ?? (removed === 0 ? instance.instanceProfileArn : undefined);
   if (otherProfile)

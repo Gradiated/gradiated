@@ -61,11 +61,18 @@ describe("one-shot enrollment configuration", () => {
       hostBundle: { baseId: "wrong-base", sha256: "a".repeat(64) },
     });
     await expect(
-      productionRegistration({
-        provider: "runpod",
-        providerInstanceId: "pod1",
-        resetRunningPod: false,
-      }),
+      productionRegistration(
+        {
+          provider: "runpod",
+          providerInstanceId: "pod1",
+          resetRunningPod: false,
+        },
+        {
+          signal: new AbortController().signal,
+          lockLost: vi.fn(),
+          revocationFailed: vi.fn(),
+        },
+      ),
     ).rejects.toThrow("Host bundle base mismatch");
     expect(readSecret).not.toHaveBeenCalled();
   });

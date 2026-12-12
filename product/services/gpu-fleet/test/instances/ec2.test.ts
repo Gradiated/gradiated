@@ -48,6 +48,7 @@ const setup = (
     bootstrapKey,
     audit,
     tailnet: {
+      ...(signal && { signal }),
       run,
       status: ec2.status,
       releaseName: async () => 0,
@@ -132,6 +133,28 @@ describe("EC2 GPU hosts", () => {
       "disassociateBootstrapProfile",
     ]);
     expect(s.host.profile).toBe(false);
+  });
+
+  it("removes a newly attached profile if interrupted before delivering a key", async () => {
+    const stop = new AbortController();
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    const attach = ec2.client.associateBootstrapProfile;
+    vi.spyOn(ec2.client, "associateBootstrapProfile").mockImplementation(
+      async (id) => {
+        const attached = await attach(id);
+        stop.abort();
+        return attached;
+      },
+    );
+    const s = setup(ec2, [], stop.signal);
+    const instance = await s.provider.describe(INSTANCE);
+    await expect(
+      s.provider.bootstrap(instance, image, payload, { allowReset: true }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(s.host.profile).toBe(false);
+    expect(s.host.secret).toBeUndefined();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
   });
 
   it("does not submit a reset when cancelled during the AMI lookup", async () => {

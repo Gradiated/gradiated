@@ -207,7 +207,9 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
 `--confirm-instance-id ID`, repeating the exact instance ID.
 
 1. Preview first. Check the provider and account, ID, reset intent and fleet
-   image. Confirm that the pinned product image contains
+   image. Coordinate with fleet operators to exclude concurrent leases, rollouts
+   and other provider actions. The database lock covers registration Jobs only.
+   Confirm that the pinned product image contains
    `services/gpu-fleet/dist/register-instance.js`.
 2. Repeat with `--write` to create
    `environments/prod/us-east-1/kubernetes/operations/gpu-registration/register-instance.yaml`
@@ -225,10 +227,14 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    Cancellation during the AMI lookup or bootstrap profile check stops the pending
    action. It cannot undo a request already submitted to AWS. Check the root
    volume task and any attached bootstrap profile before retrying.
-   Termination requests allow three minutes for cleanup. A forced stop or
+   Termination interrupts pending SSH and provider requests. It cannot undo
+   a command already sent to a host. After a successful SSH response the Job
+   finishes promotion and reports inventory if possible. It allows up to
+   twelve minutes for promotion and cleanup. A forced stop or
    stalled provider request can interrupt cleanup. Verify bootstrap access
    and key revocation separately after any interruption.
 4. Keep the finished Job until a reviewed removal of the manifest has merged.
+   Keep the directory README tracked so the idle Application retains its source.
    Sync that removal with prune before the next registration. Never force-sync,
    delete or recreate a Job while its manifest is desired. After failure or
    interruption, reconcile actual host state before considering a new request.

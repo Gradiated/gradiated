@@ -69,11 +69,10 @@ export const tailnetEnrollment = (
     } = await enroll(tailnet.run, found, payload);
     if (!promotion) return inventory;
 
+    // The host accepted enrollment. Finish bounded promotion and return
+    // inventory even if termination was requested during the handoff.
     await waitForPromotion(
-      () => {
-        tailnet.signal?.throwIfAborted();
-        return tailnet.status();
-      },
+      () => tailnet.status(),
       found.host,
       tailnet.promotionTimeoutMs,
       tailnet.promotionPollMs,
@@ -82,7 +81,6 @@ export const tailnetEnrollment = (
     // re-authenticated device appears in the device list.
     const deadline = Date.now() + (tailnet.promotionTimeoutMs ?? 180_000);
     for (;;) {
-      tailnet.signal?.throwIfAborted();
       try {
         return {
           ...inventory,

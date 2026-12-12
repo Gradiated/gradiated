@@ -1,6 +1,6 @@
 import { createHash, generateKeyPairSync } from "node:crypto";
 import { connect, type AddressInfo } from "node:net";
-import type { Duplex } from "node:stream";
+import { PassThrough, type Duplex } from "node:stream";
 import { Server, utils } from "ssh2";
 import { describe, expect, it } from "vitest";
 
@@ -31,6 +31,7 @@ const withServer = async (
   ) => Promise<void>,
   code = 0,
   stderr = "sensitive-remote-error-private-key",
+  onInput?: () => void,
 ) => {
   const calls: { command: string; input: string }[] = [];
   const server = new Server({ hostKeys: [hostKey] }, (client) => {
@@ -46,6 +47,7 @@ const withServer = async (
           });
           stream.on("end", () => {
             calls.push({ command: info.command, input });
+            if (onInput) return onInput();
             if (code) stream.stderr.write(stderr);
             stream.write(code ? "sensitive-output" : "{}\n");
             stream.exit(code);
@@ -64,6 +66,40 @@ const withServer = async (
 };
 
 describe("pinned Tailscale SSH", () => {
+  it("closes a late socket without starting SSH after cancellation", async () => {
+    const stop = new AbortController();
+    const socket = new PassThrough();
+    const result = sshRunner(async () => socket, stop.signal)(
+      { host: "localhost", port: 22, hostKeySha256: fingerprint },
+      "enroll",
+      "synthetic",
+    );
+    stop.abort();
+    await expect(result).rejects.toThrow("interrupted");
+    expect(socket.destroyed).toBe(true);
+    expect(socket.readableLength).toBe(0);
+  });
+
+  it("interrupts a stalled command without waiting for its enrollment timeout", async () => {
+    const stop = new AbortController();
+    await withServer(
+      async (port, calls) => {
+        await expect(
+          sshRunner(direct, stop.signal)(
+            { host: "127.0.0.1", port, hostKeySha256: fingerprint },
+            "enroll",
+            "synthetic",
+            30 * 60_000,
+          ),
+        ).rejects.toThrow("interrupted");
+        expect(calls).toHaveLength(1);
+      },
+      0,
+      undefined,
+      () => stop.abort(),
+    );
+  });
+
   it("verifies the host and sends bootstrap material on stdin", async () => {
     await withServer(async (port, calls) => {
       const result = await sshRunner(direct)(

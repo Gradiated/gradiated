@@ -57,7 +57,10 @@ def job(fleet, arguments, provider, aws_account_id):
     # supplies the region when the Deployment has no explicit override.
     for key in ('AWS_REGION', *(AWS_ENV if provider == 'aws' else ())):
         if any(e['name'] == key for e in settings):
-            value = named(settings, key)['value']
+            setting = named(settings, key)
+            if 'valueFrom' in setting or 'value' not in setting:
+                raise CliError(f'expected literal {key} in {SOURCE}')
+            value = setting['value']
             if value != '':
                 env[key] = value
     if not all(isinstance(value, str) and value for value in env.values()):
@@ -125,7 +128,8 @@ def job(fleet, arguments, provider, aws_account_id):
     }
     pod = {
         'serviceAccountName': 'gpu-fleet', 'automountServiceAccountToken': False,
-        'enableServiceLinks': False, 'restartPolicy': 'Never', 'terminationGracePeriodSeconds': 180,
+        # Two three-minute promotion waits plus credential cleanup and sidecar shutdown.
+        'enableServiceLinks': False, 'restartPolicy': 'Never', 'terminationGracePeriodSeconds': 720,
         'securityContext': {'runAsNonRoot': True, 'runAsUser': 1000, 'runAsGroup': 1000,
                             'fsGroup': 1000, 'seccompProfile': {'type': 'RuntimeDefault'}},
         'initContainers': [tailscale], 'containers': [command],

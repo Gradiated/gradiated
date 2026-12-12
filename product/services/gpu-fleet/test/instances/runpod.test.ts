@@ -245,7 +245,7 @@ const bootstrapStatus = (hostName = "gpu-bootstrap-pod1") => ({
 
 describe("RunPod tailnet enrollment", () => {
   const v5 = running;
-  const tailnetSetup = (statuses: unknown[]) => {
+  const tailnetSetup = (statuses: unknown[], signal?: AbortSignal) => {
     const runpod = fakeRunPod(v5);
     const status = vi.fn(
       async () =>
@@ -257,7 +257,9 @@ describe("RunPod tailnet enrollment", () => {
     const provider = createRunPodProvider({
       apiKey: "private-api-key",
       fetch: runpod.fetch,
+      ...(signal && { signal }),
       tailnet: {
+        ...(signal && { signal }),
         run,
         status,
         releaseName,
@@ -268,6 +270,22 @@ describe("RunPod tailnet enrollment", () => {
     });
     return { runpod, run, status, releaseName, claimName, provider };
   };
+
+  it("finishes promotion if interrupted as enrollment succeeds", async () => {
+    const stop = new AbortController();
+    const s = tailnetSetup(
+      [bootstrapStatus(), bootstrapStatus(), { Peer: {} }],
+      stop.signal,
+    );
+    s.run.mockImplementationOnce(async () => {
+      stop.abort();
+      return enrolled(true, "100.64.0.9");
+    });
+    await expect(
+      s.provider.bootstrap(await s.provider.describe("pod1"), image, payload),
+    ).resolves.toEqual({ ...inventory, tailscale_ip: "100.64.1.2" });
+    expect(s.claimName).toHaveBeenCalledOnce();
+  });
 
   it("enrolls a bootstrap pod over Tailscale SSH without public SSH or provider changes", async () => {
     const s = tailnetSetup([

@@ -28,9 +28,10 @@ const exceptionClass = (stderr: string) => {
 };
 
 export const sshRunner =
-  (connect: ConnectSocket): RunSsh =>
+  (connect: ConnectSocket, signal?: AbortSignal): RunSsh =>
   (target, command, input, timeoutMs = 60_000) =>
     new Promise((resolve, reject) => {
+      signal?.throwIfAborted();
       const client = new Client();
       const pinned = [target.hostKeySha256].flat();
       let settled = false;
@@ -38,11 +39,17 @@ export const sshRunner =
         if (settled) return;
 
         settled = true;
+        signal?.removeEventListener("abort", cancel);
         clearTimeout(timeout);
-        client.end();
+        if (error) client.destroy();
+        else client.end();
         if (error) reject(error);
         else resolve(output);
       };
+      const cancel = () => {
+        finish(new Error("Enrollment SSH interrupted"));
+      };
+      signal?.addEventListener("abort", cancel, { once: true });
       const timeout = setTimeout(
         () => finish(new Error("In-place enrollment SSH timed out")),
         timeoutMs,
@@ -59,7 +66,12 @@ export const sshRunner =
         finish(new Error("In-place enrollment SSH closed before completing")),
       );
       client.on("ready", () => {
+        if (settled) return;
         client.exec(command, (error, stream) => {
+          if (settled) {
+            stream?.destroy();
+            return;
+          }
           if (error) {
             finish(new Error("In-place enrollment SSH command failed"));
             return;
@@ -99,14 +111,19 @@ export const sshRunner =
       });
 
       connect(target.host, target.port).then(
-        (sock) =>
+        (sock) => {
+          if (settled) {
+            sock.destroy();
+            return;
+          }
           client.connect({
             sock,
             username: "root",
             hostHash: "sha256",
             hostVerifier: (hash: string) => pinned.includes(hash),
             readyTimeout: 15_000,
-          }),
+          });
+        },
         () => finish(new Error("Tailnet connection to the GPU pod failed")),
       );
     });

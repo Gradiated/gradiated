@@ -434,7 +434,10 @@ export const createAwsGpuClient = ({
     // Removes only the bootstrap profile, leaving the enrolled host with none
     // of its credentials; any other profile is not the fleet's to remove, and
     // is returned as kept.
-    disassociateBootstrapProfile: async (instanceId: string) => {
+    disassociateBootstrapProfile: async (
+      instanceId: string,
+      signal?: AbortSignal,
+    ) => {
       let current = await associations(instanceId);
       const isBootstrap = (association: (typeof current)[number]) =>
         isBootstrapProfile(association.IamInstanceProfile?.Arn);
@@ -442,6 +445,7 @@ export const createAwsGpuClient = ({
 
       for (const association of bootstrap) {
         if (association.State === "disassociating") continue;
+        signal?.throwIfAborted();
         await compute.send(
           new DisassociateIamInstanceProfileCommand({
             AssociationId: association.AssociationId,
@@ -476,6 +480,7 @@ export const createAwsGpuClient = ({
     writeBootstrapSecret: async (
       instanceId: string,
       value: { image: string; tailscaleAuthKey: string },
+      signal?: AbortSignal,
     ) => {
       const name = bootstrapSecretName(instanceId);
       const secret = JSON.stringify({
@@ -507,6 +512,7 @@ export const createAwsGpuClient = ({
       const deadline = now() + SECRET_DELETION_WAIT_MS;
       for (let attempt = 0; ; attempt++) {
         try {
+          signal?.throwIfAborted();
           await create();
           return;
         } catch (error) {
@@ -524,6 +530,7 @@ export const createAwsGpuClient = ({
           throw error;
         }
         if (!pendingDeletion) {
+          signal?.throwIfAborted();
           await store.send(
             new PutSecretValueCommand({ SecretId: name, SecretString: secret }),
           );

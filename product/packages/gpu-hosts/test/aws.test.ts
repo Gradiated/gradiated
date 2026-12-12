@@ -549,6 +549,28 @@ describe("EC2 GPU hosts", () => {
     });
   });
 
+  it("leaves the old profile in place when cancelled during lookup", async () => {
+    const stop = new AbortController();
+    const { sent, client } = setup(() => {
+      stop.abort();
+      return {
+        IamInstanceProfileAssociations: [
+          {
+            State: "associated",
+            AssociationId: "test",
+            IamInstanceProfile: { Arn: BOOTSTRAP_PROFILE_ARN },
+          },
+        ],
+      };
+    });
+    await expect(
+      client.disassociateBootstrapProfile(ID, stop.signal),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    expect(sent.map((call) => call.name)).toEqual([
+      "DescribeIamInstanceProfileAssociationsCommand",
+    ]);
+  });
+
   it("does not grant bootstrap access when cancelled during profile lookup", async () => {
     const stop = new AbortController();
     const { sent, client } = setup(() => {

@@ -287,10 +287,17 @@ export const createAwsProvider = ({
       10 * MINUTE,
     );
     signal?.throwIfAborted();
-    const associationId = await client.associateBootstrapProfile(
-      instanceId,
-      signal,
-    );
+    const associationId = await client
+      .associateBootstrapProfile(instanceId, signal)
+      .catch((error: unknown) => {
+        // A lost response can hide a successful attach. Without its ID
+        // a blind detach could remove another operation's association.
+        audit?.({
+          event: "aws_bootstrap_profile_unverified",
+          provider_instance_id: instanceId,
+        });
+        throw error;
+      });
     if (associationId)
       audit?.({
         event: "aws_bootstrap_profile_associated",

@@ -220,10 +220,16 @@ risk losing its GPU reservation. Append both `--reset-running-pod` and
    `Job/register-instance` in `gpu-inference` and verify the provider and
    database outcome. The Job has a three-hour deadline and no retries.
    The failure event records the stage without printing provider errors.
-   A preflight refusal precedes enrollment. At `host_bootstrap`, treat the
-   host as potentially changed. If key revocation fails after enrollment,
-   the Job exits unsuccessfully and still prints the inventory. Keep it,
-   verify revocation and host identity, and avoid replaying the reset.
+   A preflight refusal precedes enrollment. For `reset_refused`, check whether
+   in-place enrollment is possible. Any reset needs explicit authorization.
+   At `host_bootstrap`, treat the host as potentially changed. If key
+   revocation fails after enrollment, the Job exits unsuccessfully and
+   still prints the inventory. Keep it, verify revocation and host identity,
+   and avoid replaying the reset.
+   If `aws_bootstrap_profile_unverified` appears, EC2 may have attached a
+   profile without confirming its identity. The Job stops before delivering
+   a bootstrap key. Check the association and coordinate cleanup with the
+   fleet operator before retrying. Never detach an unidentified replacement.
    An `aws_bootstrap_credentials_left` or `aws_instance_profile_left` event
    means the host enrolled with access still outstanding or unverified.
    Check the bootstrap secret and profile association before committing the

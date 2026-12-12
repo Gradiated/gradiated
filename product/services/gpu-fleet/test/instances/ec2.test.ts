@@ -141,6 +141,35 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
   });
 
+  it("flags an unconfirmed attach without minting credentials or detaching an unknown association", async () => {
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    const attach = ec2.client.associateBootstrapProfile;
+    vi.spyOn(ec2.client, "associateBootstrapProfile").mockImplementation(
+      async (id) => {
+        await attach(id);
+        throw new Error("Missing EC2 profile association ID");
+      },
+    );
+    const s = setup(ec2);
+
+    await expect(
+      s.provider.bootstrap(
+        await s.provider.describe(INSTANCE),
+        image,
+        payload,
+        { allowReset: true },
+      ),
+    ).rejects.toThrow("Missing EC2 profile association ID");
+    expect(s.audit).toHaveBeenCalledWith({
+      event: "aws_bootstrap_profile_unverified",
+      provider_instance_id: INSTANCE,
+    });
+    expect(s.host.profile).toBe(true);
+    expect(s.host.secret).toBeUndefined();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
   it("removes a newly attached profile if interrupted before delivering a key", async () => {
     const stop = new AbortController();
     const ec2 = fakeEc2({ launched: true, profile: false });

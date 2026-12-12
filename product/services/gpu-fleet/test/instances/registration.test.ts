@@ -256,9 +256,14 @@ describe("Kubernetes GPU enrollment", () => {
   it("requires explicit reset authorization when in-place enrollment is unavailable", async () => {
     const s = setup();
     s.provider.supportsInPlace = async () => false;
-    await expect(registerInstance(s.dependencies, request)).rejects.toThrow(
-      "Enroll it in place over the tailnet",
-    );
+    const progress = vi.fn();
+    await expect(
+      registerInstance(s.dependencies, request, {
+        progress,
+        revocationFailed: vi.fn(),
+      }),
+    ).rejects.toThrow("Enroll it in place over the tailnet");
+    expect(progress).toHaveBeenLastCalledWith("reset_refused");
     expect(s.provider.bootstrap).not.toHaveBeenCalled();
   });
   it("passes an explicitly authorized reset through without changing the default", async () => {

@@ -80,7 +80,10 @@ export const TaskPage = () => {
   const query = useTask(taskId);
   // A link to a version looks for the workspace that holds that version, not
   // just a model of that name: two workspaces can share a model's name.
+  // Without the model here, any workspace that has it will do first; there,
+  // without the version, the search goes on for one that has both.
   const history = useTaskVersions(versionId ? (query.data?.name ?? "") : "");
+  const taskMissing = isMissingResourceError(query.error);
   const versionMissing = Boolean(
     versionId &&
     query.data &&
@@ -88,18 +91,14 @@ export const TaskPage = () => {
     !history.data.some((candidate) => candidate.id === versionId),
   );
   const { resolving, retry } = useSwitchToResourceWorkspace({
-    resourceKey: versionId
+    resourceKey: versionMissing
       ? `version:${taskId}:${versionId}`
       : `task:${taskId}`,
-    missing: isMissingResourceError(query.error) || versionMissing,
-    found: Boolean(
-      query.data &&
-      (!versionId ||
-        history.data?.some((candidate) => candidate.id === versionId)),
-    ),
+    missing: taskMissing || versionMissing,
+    found: Boolean(query.data) && !versionMissing,
     probe: async (candidateId, signal) => {
       const task = await getTask(candidateId, taskId, signal);
-      if (!versionId) return { task, versions: null };
+      if (!versionMissing) return { task, versions: null };
       const versions = (await listTaskVersions(candidateId, task.name, signal))
         .data;
       return versions.some((candidate) => candidate.id === versionId)
@@ -119,7 +118,15 @@ export const TaskPage = () => {
     },
   });
 
-  if (query.isPending || resolving) return <TaskLoadingState name={taskId} />;
+  // A linked version is checked before the page mounts, so a missing one
+  // does not swap a loaded page for the loading state while others are
+  // searched.
+  if (
+    query.isPending ||
+    resolving ||
+    (versionId && query.data && history.isPending)
+  )
+    return <TaskLoadingState name={taskId} />;
 
   if (query.error) {
     return (

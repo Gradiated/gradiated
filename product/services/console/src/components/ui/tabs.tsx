@@ -68,7 +68,7 @@ const moveFocus = (event: React.KeyboardEvent<HTMLDivElement>) => {
 
 /* The tab that holds the list's place in the page's tab order: the selected
    one, or the first when none is selected. */
-const TabStopContext = React.createContext<string | null>(null);
+const TabStopContext = React.createContext<string | undefined>(undefined);
 
 const TabsList = React.forwardRef<
   HTMLDivElement,
@@ -81,10 +81,13 @@ const TabsList = React.forwardRef<
       ? [child.props.value]
       : [],
   );
-  // Tabs nested deeper than the list's children are not seen here; then the
-  // selected one alone holds the stop.
-  const stop =
-    values.includes(ctx.value) || !values.length ? ctx.value : values[0]!;
+  // Tabs nested deeper than the list's children are not seen here; then
+  // they fall back to the selected one holding the stop.
+  const stop = !values.length
+    ? undefined
+    : values.includes(ctx.value)
+      ? ctx.value
+      : values[0]!;
 
   return (
     <div
@@ -123,7 +126,7 @@ const TabsTrigger = ({
       id={tabId(ctx.id, value)}
       aria-selected={active}
       aria-controls={active ? panelId(ctx.id, value) : undefined}
-      tabIndex={stop === value ? 0 : -1}
+      tabIndex={(stop ?? ctx.value) === value ? 0 : -1}
       onClick={() => ctx.onValueChange(value)}
       className={cn(
         "relative -mb-px inline-flex h-10 items-center border-b-2 px-3 text-sm font-medium transition-colors",

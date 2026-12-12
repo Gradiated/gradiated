@@ -62,14 +62,16 @@ export const VersionFiles = ({
     enabled: Boolean(workspaceId && canManageFiles),
   });
 
-  // A file can be the version's benchmark, which the Models list shows, so
-  // the list refreshes with the files.
+  // A file can be the version's benchmark, which the model and the Models
+  // list carry, so they refresh with the files.
   const refresh = () =>
     Promise.all([
       client.invalidateQueries({ queryKey: filesKey }),
-      client.invalidateQueries({
-        queryKey: [...tasksKey(workspaceId), "list"],
-      }),
+      ...[["list"], ["task", task], ["versions", task]].map((key) =>
+        client.invalidateQueries({
+          queryKey: [...tasksKey(workspaceId), ...key],
+        }),
+      ),
     ]);
 
   const download = useMutation({

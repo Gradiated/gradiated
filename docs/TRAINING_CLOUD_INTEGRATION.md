@@ -413,7 +413,7 @@ The old stack: Temporal workflows in `product/services/temporal-worker/src/train
 | P6  | 1   | Console training pages on the TS SDK with JWTs, including deploy                                                                                           | #89        |
 | P7  | 1   | Workspace suspend, reinstate and delete hooks to grad (removed; handled by auth view and billing check)                                                    | #97, #114  |
 | P8  | 1   | Model uploads on grad artifacts: upload page, `410`, backfill                                                                                              | #93        |
-| P9  | 2   | Serving for `encoder_safetensors`, `router_bundle`, `decision_bundle`, `reward_bundle`                                                                     |            |
+| P9  | 2   | Serving for `encoder_safetensors`, `router_bundle`, `decision_bundle`, `reward_bundle` (routers and decisions: [ROUTER_SERVING.md](ROUTER_SERVING.md))      |            |
 | P10 | 2   | Gateway feedback → ClickHouse with traces; `training/traces:pull` with the late-score watermark                                                            |            |
 | P11 | 2   | `usage_events` for inference; hidden-key retirement                                                                                                        | #88 (plan) |
 | P12 | 2   | Retire the old training stack                                                                                                                              | #94 (plan) |

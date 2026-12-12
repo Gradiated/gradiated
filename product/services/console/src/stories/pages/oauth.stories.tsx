@@ -95,22 +95,29 @@ export const DeviceApproved: PageStory = {
   },
 };
 
-export const DeviceSingleWorkspaceAutoApproved: PageStory = {
+export const DeviceSingleWorkspaceWaitsForAllow: PageStory = {
   args: { path: "/oauth/device?user_code=BCDF-GHJK" },
   parameters: {
     msw: oauthDeviceHandlers(undefined, oauthSingleWorkspaceWorkspaces),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole(
-      "heading",
-      { name: "grad CLI is connected" },
+    const allow = await canvas.findByRole(
+      "button",
+      { name: "Allow" },
       { timeout: 10000 },
     );
+    // Opening the link must not approve on its own.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    await expect(
+      canvas.queryByRole("heading", { name: "grad CLI is connected" }),
+    ).toBeNull();
+    await userEvent.click(allow);
+    await canvas.findByRole("heading", { name: "grad CLI is connected" });
   },
 };
 
-export const DeviceAutoApprovedToQuickstart: PageStory = {
+export const DeviceApprovedToQuickstart: PageStory = {
   args: { path: "/oauth/device?user_code=BCDF-GHJK" },
   parameters: {
     msw: [
@@ -123,6 +130,9 @@ export const DeviceAutoApprovedToQuickstart: PageStory = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(
+      await canvas.findByRole("button", { name: "Allow" }, { timeout: 10000 }),
+    );
     await canvas.findByRole(
       "heading",
       { name: "Quickstart guide" },

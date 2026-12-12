@@ -6,13 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import { Check, LoaderCircle } from "@/components/pixel-icons";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type FormEvent,
-  type ReactNode,
-} from "react";
+import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 
 import {
   decideOAuthDevice,
@@ -303,7 +297,6 @@ export const OAuthDevicePage = () => {
     clientName: string;
     destination: "/quickstart" | "/training/runs" | "/";
   } | null>(null);
-  const autoApprovedCode = useRef<string | null>(null);
   const selectOrganization = useWorkspaceSelection(
     (state) => state.selectOrganization,
   );
@@ -325,7 +318,6 @@ export const OAuthDevicePage = () => {
     workspaceId,
     setChosen,
     isPending: loadingWorkspaces,
-    isError: workspaceLoadError,
   } = useWorkspaceOptions(signedIn && Boolean(device.data));
 
   const allow = useMutation({
@@ -411,24 +403,6 @@ export const OAuthDevicePage = () => {
       });
     },
   });
-
-  const usableOptions = options.filter((option) => !option.disabled);
-  const autoApproveWorkspaceId =
-    device.data?.client_id === GRAD_CLI_CLIENT_ID &&
-    !loadingWorkspaces &&
-    !workspaceLoadError &&
-    decision === null &&
-    usableOptions.length === 1
-      ? usableOptions[0]?.value
-      : undefined;
-
-  useEffect(() => {
-    if (!autoApproveWorkspaceId || !normalizedSubmittedCode) return;
-    if (autoApprovedCode.current === normalizedSubmittedCode) return;
-
-    autoApprovedCode.current = normalizedSubmittedCode;
-    allow.mutate(autoApproveWorkspaceId);
-  }, [allow, autoApproveWorkspaceId, normalizedSubmittedCode]);
 
   if (session.isPending) return <DeviceLoading />;
   if (!session.data) return <SignIn />;
@@ -524,8 +498,9 @@ export const OAuthDevicePage = () => {
     );
   }
 
-  if (loadingWorkspaces || (autoApproveWorkspaceId && !allow.isError))
-    return <DeviceLoading />;
+  // Approval always takes a click on Allow. Anyone can start a device request
+  // and send its link, so approving on page load would hand them a token.
+  if (loadingWorkspaces) return <DeviceLoading />;
 
   const name = device.data.client_name;
   const failure = allow.error ?? deny.error ?? me.error;

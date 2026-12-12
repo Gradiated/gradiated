@@ -1,0 +1,814 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Hearth & Honey Bakery · Fresh bread on Maple Street</title>
+<meta name="description" content="Slow-fermented sourdough, laminated pastries and celebration cakes, hand-shaped every morning on Maple Street." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Fraunces:ital,opsz,wght@0,9..144,400..800;1,9..144,400..800&display=swap" rel="stylesheet" />
+
+<style>
+  :root{
+    --cream:#FBF5EC; --paper:#FFFDF9; --espresso:#2A1A10; --crust:#B8692B;
+    --caramel:#E9A95E; --sage:#6F8364; --muted:#7D6B5D; --line:#EBDFCD;
+    --shadow:0 30px 60px -30px rgba(42,26,16,.45);
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  [hidden]{display:none !important}
+  html{scroll-behavior:smooth;scroll-padding-top:90px}
+  body{font-family:'DM Sans',system-ui,sans-serif;background:var(--cream);color:var(--espresso);line-height:1.6;overflow-x:hidden;-webkit-font-smoothing:antialiased}
+  h1,h2,h3,h4{font-family:'Fraunces',Georgia,serif;font-weight:600;line-height:1.05;letter-spacing:-.02em}
+  h1 em,h2 em{font-style:italic;color:var(--crust);font-weight:500}
+  a{color:inherit;text-decoration:none}
+  button,input,select{font:inherit;color:inherit}
+  button{cursor:pointer;background:none;border:0}
+  input,select{background:var(--paper)}
+  svg{display:block;max-width:100%}
+  :focus-visible{outline:3px solid var(--caramel);outline-offset:3px;border-radius:8px}
+
+  /* film grain over everything */
+  body::after{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;opacity:.045;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E")}
+
+  .container{width:min(1160px,92%);margin-inline:auto}
+  section{padding:110px 0;position:relative}
+  .eyebrow{display:inline-block;font-size:.78rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--crust);margin-bottom:1rem}
+  .section-head{max-width:640px;margin-bottom:56px}
+  .section-head p,.muted{color:var(--muted);margin-top:1rem;font-size:1.05rem}
+  .card{background:var(--paper);border-radius:28px;padding:40px;box-shadow:0 1px 0 var(--line),0 24px 40px -32px rgba(42,26,16,.35)}
+
+  /* buttons */
+  .btn{display:inline-flex;align-items:center;justify-content:center;gap:.5rem;padding:.95rem 1.6rem;border-radius:999px;font-weight:700;transition:transform .25s,box-shadow .25s,background .25s,color .25s}
+  .btn-dark{background:var(--espresso);color:var(--cream)}
+  .btn-dark:hover{transform:translateY(-2px);box-shadow:0 14px 28px -12px rgba(42,26,16,.6)}
+  .btn-line{box-shadow:inset 0 0 0 1.5px var(--espresso)}
+  .btn-line:hover{background:var(--espresso);color:var(--cream)}
+
+  /* scroll reveal (only when JS is on) */
+  .js .reveal{opacity:0;transform:translateY(28px);transition:opacity .9s cubic-bezier(.2,.7,.2,1),transform .9s cubic-bezier(.2,.7,.2,1)}
+  .js .reveal.in{opacity:1;transform:none}
+  .js .reveal.d1{transition-delay:.15s}
+
+  /* ---------- NAV ---------- */
+  .nav{position:fixed;top:0;left:0;right:0;z-index:50;padding:18px 0;transition:padding .3s}
+  .nav::before{content:"";position:absolute;inset:0;background:rgba(251,245,236,.82);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 1px 0 var(--line);opacity:0;transition:opacity .3s;z-index:-1}
+  .nav.scrolled{padding:12px 0}
+  .nav.scrolled::before{opacity:1}
+  .nav-inner{display:flex;align-items:center;gap:32px}
+  .logo{display:flex;align-items:center;gap:10px;font-family:'Fraunces',serif;font-weight:700;font-size:1.25rem}
+  .logo-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:var(--crust);color:var(--cream);font-size:.8rem}
+  .links{display:flex;gap:28px;margin-left:auto;font-weight:500}
+  .links a{position:relative}
+  .links a::after{content:"";position:absolute;left:0;bottom:-4px;width:0;height:2px;background:var(--crust);transition:width .3s}
+  .links a:hover::after{width:100%}
+  .basket-btn{display:flex;align-items:center;gap:10px;padding:.6rem 1.1rem;border-radius:999px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line);font-weight:700}
+  .badge{min-width:24px;height:24px;padding:0 6px;border-radius:99px;background:var(--crust);color:#fff;font-size:.8rem;display:grid;place-items:center;transition:transform .3s}
+  .badge.bump{transform:scale(1.4)}
+  .burger{display:none;width:44px;height:44px;position:relative;z-index:2}
+  .burger span{position:absolute;left:10px;right:10px;height:2px;background:var(--espresso);transition:transform .3s,opacity .3s}
+  .burger span:nth-child(1){top:16px}
+  .burger span:nth-child(2){top:26px}
+  .menu-open .burger span:nth-child(1){transform:translateY(5px) rotate(45deg)}
+  .menu-open .burger span:nth-child(2){transform:translateY(-5px) rotate(-45deg)}
+
+  /* ---------- HERO ---------- */
+  .hero{min-height:100vh;display:flex;align-items:center;padding:140px 0 90px}
+  .hero-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:60px;align-items:center}
+  .hero h1{font-size:clamp(3rem,7vw,5.6rem);margin:.4rem 0 1.4rem}
+  .lead{font-size:1.15rem;color:var(--muted);max-width:520px}
+  .cta-row{display:flex;flex-wrap:wrap;gap:14px;margin-top:2.2rem}
+  .status{display:inline-flex;align-items:center;gap:10px;margin-top:2rem;padding:.55rem 1rem;border-radius:99px;background:var(--paper);box-shadow:inset 0 0 0 1px var(--line);font-size:.92rem;font-weight:500}
+  .dot{width:9px;height:9px;border-radius:50%;background:#B9B0A5}
+  .status.open .dot{background:#4E9A5B;animation:pulse 2s infinite}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(78,154,91,.6)}100%{box-shadow:0 0 0 12px rgba(78,154,91,0)}}
+
+  .hero-art{position:relative;width:100%;max-width:500px;aspect-ratio:1/1;justify-self:center}
+  .blob{position:absolute;inset:6%;background:linear-gradient(135deg,#F6DDB0,#E9A95E);border-radius:42% 58% 63% 37%/45% 42% 58% 55%;animation:morph 12s ease-in-out infinite}
+  @keyframes morph{50%{border-radius:58% 42% 37% 63%/55% 58% 42% 45%}}
+  .loaf-wrap{position:absolute;left:10%;right:10%;top:20%;animation:float 6s ease-in-out infinite;filter:drop-shadow(0 30px 28px rgba(42,26,16,.28))}
+  .steam path{fill:none;stroke:#fff;stroke-width:6;stroke-linecap:round;opacity:0;animation:steam 3.2s ease-out infinite;transform-box:fill-box;transform-origin:center}
+  .steam path:nth-child(2){animation-delay:1s}
+  .steam path:nth-child(3){animation-delay:2s}
+  @keyframes steam{0%{opacity:0;transform:translateY(12px)}30%{opacity:.9}100%{opacity:0;transform:translateY(-16px)}}
+  @keyframes float{50%{transform:translateY(-14px)}}
+
+  .float{position:absolute;background:var(--paper);border-radius:18px;padding:14px 18px;box-shadow:var(--shadow);animation:float 5s ease-in-out infinite}
+  .float small{display:block;font-size:.8rem;color:var(--muted)}
+  .float strong{display:block;font-family:'Fraunces',serif;font-size:1.7rem;font-variant-numeric:tabular-nums}
+  .f1{left:-4%;bottom:10%}
+  .f2{right:-2%;top:8%;animation-delay:-2.5s}
+
+  /* ---------- TICKER ---------- */
+  .ticker-wrap{overflow:hidden;padding:20px 0 0}
+  .ticker{background:var(--crust);color:var(--cream);transform:rotate(-2deg);padding:20px 0;width:110%;margin-left:-5%}
+  .ticker-track{display:flex;width:max-content;animation:ticker 28s linear infinite;font-family:'Fraunces',serif;font-size:1.5rem;font-style:italic}
+  .ticker-track span{white-space:nowrap}
+  .ticker-track span::after{content:"✦";margin:0 40px;font-style:normal;color:var(--espresso)}
+  @keyframes ticker{to{transform:translateX(-50%)}}
+
+  /* ---------- MENU ---------- */
+  .tabs{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:40px}
+  .tab{padding:.6rem 1.25rem;border-radius:99px;box-shadow:inset 0 0 0 1.5px var(--line);font-weight:500;transition:background .25s,color .25s,box-shadow .25s}
+  .tab:hover{box-shadow:inset 0 0 0 1.5px var(--crust)}
+  .tab.active{background:var(--espresso);color:var(--cream);box-shadow:none}
+  .menu-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:24px}
+  .item{position:relative;display:flex;flex-direction:column;background:var(--paper);border-radius:26px;padding:26px;box-shadow:0 1px 0 var(--line);transition:transform .35s,box-shadow .35s;animation:pop .6s cubic-bezier(.2,.7,.2,1) backwards}
+  @keyframes pop{from{opacity:0;transform:translateY(18px) scale(.97)}}
+  .item:hover{transform:translateY(-6px);box-shadow:var(--shadow)}
+  .item-icon{width:76px;height:76px;border-radius:24px;display:grid;place-items:center;font-size:2.2rem;background:linear-gradient(145deg,#F7E6CB,#F1D0A0);transition:transform .4s}
+  .item:hover .item-icon{transform:rotate(-8deg) scale(1.08)}
+  .tag{position:absolute;top:22px;right:22px;font-size:.72rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:.3rem .7rem;border-radius:99px;background:#E7EFE2;color:var(--sage)}
+  .item h3{font-size:1.45rem;margin:20px 0 6px}
+  .item p{color:var(--muted);font-size:.95rem;flex:1}
+  .item-foot{display:flex;align-items:center;justify-content:space-between;margin-top:20px}
+  .price{font-family:'Fraunces',serif;font-size:1.45rem;font-weight:600}
+  .add{width:46px;height:46px;border-radius:50%;background:var(--espresso);color:var(--cream);font-size:1.4rem;display:grid;place-items:center;transition:transform .25s,background .25s}
+  .add:hover{transform:rotate(90deg);background:var(--crust)}
+  .add.added{background:var(--sage);transform:none}
+
+  /* ---------- STORY ---------- */
+  .story{background:var(--espresso);color:var(--cream)}
+  .story h2{color:var(--cream)}
+  .story h2 em{color:var(--caramel)}
+  .story .eyebrow{color:var(--caramel)}
+  .story-grid{display:grid;grid-template-columns:1fr 1fr;gap:80px;align-items:center}
+  .story p{color:#D9CBBB;font-size:1.08rem;margin-top:1.1rem}
+  .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:48px}
+  .stat{border-top:1px solid rgba(255,255,255,.15);padding-top:18px}
+  .stat b{display:block;font-family:'Fraunces',serif;font-size:clamp(1.8rem,3vw,2.4rem);color:var(--caramel);font-weight:600;font-variant-numeric:tabular-nums}
+  .stat span{font-size:.88rem;color:#BFAE9C}
+  .timeline-card{background:rgba(255,255,255,.04);border:1px solid rgba(255,255,255,.1);border-radius:28px;padding:44px}
+  .timeline{list-style:none;position:relative;padding-left:34px}
+  .timeline::before{content:"";position:absolute;left:8px;top:8px;bottom:8px;width:2px;background:rgba(255,255,255,.15)}
+  .timeline li{position:relative;padding-bottom:30px}
+  .timeline li:last-child{padding-bottom:0}
+  .timeline li::before{content:"";position:absolute;left:-32px;top:6px;width:14px;height:14px;border-radius:50%;background:var(--caramel);box-shadow:0 0 0 5px rgba(42,26,16,1)}
+  .timeline small{color:var(--caramel);font-weight:700;letter-spacing:.12em;text-transform:uppercase;font-size:.75rem}
+  .timeline h4{font-size:1.4rem;margin:4px 0 6px}
+  .timeline p{margin:0;font-size:.98rem}
+
+  /* ---------- REVIEWS ---------- */
+  .reviews-wrap{display:grid;grid-template-columns:.8fr 1.2fr;gap:70px;align-items:center}
+  .score .big{font-family:'Fraunces',serif;font-size:6rem;line-height:1;font-weight:600;margin:14px 0 6px}
+  .stars{color:var(--caramel);letter-spacing:4px;font-size:1.2rem}
+  .bars{margin-top:24px}
+  .bars div{display:grid;grid-template-columns:34px 1fr 44px;align-items:center;gap:12px;font-size:.9rem;margin-top:10px}
+  .bars b{font-weight:500;color:var(--muted);text-align:right}
+  .bars i{height:8px;border-radius:99px;background:var(--line);position:relative;overflow:hidden}
+  .bars i::after{content:"";position:absolute;inset:0;width:var(--w);background:var(--caramel);border-radius:inherit;transform:scaleX(0);transform-origin:left;transition:transform 1.4s cubic-bezier(.2,.7,.2,1)}
+  .score.in .bars i::after{transform:scaleX(1)}
+  .quote-stage{position:relative;min-height:280px;margin-top:14px}
+  .quote{position:absolute;inset:0;opacity:0;transform:translateY(16px);transition:opacity .6s,transform .6s;pointer-events:none}
+  .quote.active{opacity:1;transform:none;pointer-events:auto}
+  .quote blockquote{font-family:'Fraunces',serif;font-size:clamp(1.6rem,3vw,2.3rem);line-height:1.3;font-style:italic;font-weight:400}
+  .quote cite{display:block;margin-top:24px;font-style:normal;font-weight:700}
+  .quote cite span{font-weight:400;color:var(--muted)}
+  .controls{display:flex;gap:12px;align-items:center;margin-top:32px}
+  .arrow{width:52px;height:52px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--espresso);font-size:1.2rem;transition:background .25s,color .25s}
+  .arrow:hover{background:var(--espresso);color:var(--cream)}
+  .dots{display:flex;gap:8px;margin-left:12px}
+  .dots button{width:10px;height:10px;border-radius:99px;background:var(--line);transition:width .3s,background .3s}
+  .dots button.on{width:30px;background:var(--crust)}
+
+  /* ---------- VISIT ---------- */
+  .visit-grid{display:grid;grid-template-columns:.9fr 1.1fr;gap:32px;align-items:stretch}
+  .visit-card h3{font-size:2rem}
+  .visit-card .muted{margin:8px 0 22px}
+  .visit-card .phone{font-weight:700;font-size:1.1rem;display:inline-block;margin-bottom:24px;border-bottom:2px solid var(--caramel)}
+  .hours-title{font-size:1.3rem;margin:36px 0 6px}
+  .hours{width:100%;border-collapse:collapse}
+  .hours td{padding:10px 0;border-bottom:1px dashed var(--line)}
+  .hours td:last-child{text-align:right;font-variant-numeric:tabular-nums}
+  .hours tr.today td{color:var(--crust);font-weight:700}
+  .map{position:relative;border-radius:28px;overflow:hidden;min-height:480px;background:#EFE6D6;box-shadow:0 1px 0 var(--line)}
+  .map svg{position:absolute;inset:0;width:100%;height:100%}
+  .pin{position:absolute;left:50%;top:50%;transform:translate(-50%,-100%);display:flex;flex-direction:column;align-items:center;animation:float 4s ease-in-out infinite}
+  .pin-bubble{background:var(--espresso);color:var(--cream);padding:10px 18px;border-radius:14px;font-weight:700;box-shadow:var(--shadow);white-space:nowrap}
+  .pin-tip{width:0;height:0;border:9px solid transparent;border-top-color:var(--espresso);border-bottom:0}
+
+  /* ---------- DRAWER / TOAST ---------- */
+  .overlay{position:fixed;inset:0;background:rgba(42,26,16,.45);opacity:0;pointer-events:none;transition:opacity .3s;z-index:60}
+  .overlay.show{opacity:1;pointer-events:auto}
+  .drawer{position:fixed;top:0;right:0;bottom:0;width:min(440px,100%);background:var(--paper);z-index:70;transform:translateX(105%);transition:transform .45s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column;box-shadow:var(--shadow)}
+  .drawer.open{transform:none}
+  .drawer-head{display:flex;justify-content:space-between;align-items:center;padding:24px 28px;border-bottom:1px solid var(--line)}
+  .drawer-head h3{font-size:1.7rem}
+  .close{width:40px;height:40px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line)}
+  .lines{list-style:none;flex:1;overflow:auto;padding:4px 28px}
+  .line{display:flex;align-items:center;gap:14px;padding:16px 0;border-bottom:1px dashed var(--line)}
+  .line-icon{width:50px;height:50px;border-radius:15px;background:#F7E6CB;display:grid;place-items:center;font-size:1.5rem}
+  .line-info{flex:1}
+  .line-info small{color:var(--muted);font-variant-numeric:tabular-nums}
+  .qty{display:flex;align-items:center;gap:10px;font-weight:700}
+  .qty button{width:32px;height:32px;border-radius:50%;box-shadow:inset 0 0 0 1px var(--line);transition:background .2s,color .2s}
+  .qty button:hover{background:var(--espresso);color:var(--cream)}
+  .empty{color:var(--muted);padding:60px 0;text-align:center;font-size:1.05rem}
+  .drawer-foot{padding:24px 28px 28px;border-top:1px solid var(--line)}
+  .total{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:18px}
+  .total strong{font-family:'Fraunces',serif;font-size:1.8rem}
+  .checkout{display:grid;gap:12px}
+  .checkout label{display:grid;gap:6px;font-size:.85rem;font-weight:500;color:var(--muted)}
+  .checkout input,.checkout select{padding:.8rem 1rem;border-radius:14px;border:1.5px solid var(--line);background:var(--cream);font-size:1rem}
+  .checkout input:focus,.checkout select:focus{outline:none;border-color:var(--crust)}
+  .success{background:#E7EFE2;border-radius:18px;padding:18px 20px}
+  .success p{color:#4B5A41;margin-top:4px}
+  .toast{position:fixed;left:50%;bottom:28px;transform:translate(-50%,200%);background:var(--espresso);color:var(--cream);padding:14px 22px;border-radius:99px;z-index:90;transition:transform .5s cubic-bezier(.2,.8,.2,1);font-weight:500;box-shadow:var(--shadow);max-width:90%;text-align:center}
+  .toast.show{transform:translate(-50%,0)}
+
+  /* ---------- FOOTER ---------- */
+  footer{background:#F3EADB;padding:70px 0 30px}
+  .footer-top{display:flex;justify-content:space-between;align-items:center;gap:40px;padding-bottom:50px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .footer-top h3{font-size:2rem}
+  .footer-top p{color:var(--muted);margin-top:.5rem;max-width:460px}
+  .news{display:flex;gap:10px;flex-wrap:wrap}
+  .news input{padding:1rem 1.3rem;border-radius:99px;border:1.5px solid var(--line);width:300px;max-width:100%}
+  .news input:focus{outline:none;border-color:var(--crust)}
+  .news input[aria-invalid="true"]{border-color:#C0392B}
+  .footer-bottom{display:flex;justify-content:space-between;flex-wrap:wrap;gap:12px;padding-top:26px;font-size:.9rem;color:var(--muted)}
+
+  /* ---------- RESPONSIVE ---------- */
+  @media (max-width:900px){
+    section{padding:80px 0}
+    .hero{padding-top:120px;min-height:auto}
+    .hero-grid,.story-grid,.reviews-wrap,.visit-grid{grid-template-columns:1fr;gap:56px}
+    .hero-art{max-width:420px}
+    .burger{display:block}
+    .basket-btn{margin-left:auto}
+    .links{position:fixed;top:76px;left:0;right:0;flex-direction:column;align-items:flex-start;gap:22px;padding:28px 6%;background:var(--cream);font-family:'Fraunces',serif;font-size:1.6rem;margin:0;opacity:0;pointer-events:none;transform:translateY(-12px);transition:opacity .3s,transform .3s;box-shadow:0 30px 40px -30px rgba(0,0,0,.25)}
+    .menu-open .links{opacity:1;pointer-events:auto;transform:none}
+    .map{min-height:360px}
+  }
+  @media (max-width:560px){
+    .stats{grid-template-columns:1fr 1fr 1fr;gap:10px}
+    .card,.timeline-card{padding:28px}
+    .news,.news input{width:100%}
+    .score .big{font-size:4.5rem}
+  }
+  @media (prefers-reduced-motion:reduce){
+    *,*::before,*::after{animation:none !important;transition:none !important;scroll-behavior:auto !important}
+    .js .reveal{opacity:1;transform:none}
+  }
+</style>
+</head>
+
+<body>
+
+<!-- ============ NAV ============ -->
+<header class="nav" id="nav">
+  <div class="container nav-inner">
+    <a href="#top" class="logo"><span class="logo-mark">H&amp;H</span>Hearth &amp; Honey</a>
+    <nav class="links" aria-label="Primary">
+      <a href="#menu">Menu</a>
+      <a href="#story">Our story</a>
+      <a href="#reviews">Reviews</a>
+      <a href="#visit">Visit</a>
+    </nav>
+    <button class="basket-btn" id="basketBtn" aria-label="Open basket">🧺 Basket <span class="badge" id="cartCount">0</span></button>
+    <button class="burger" id="burger" aria-label="Toggle menu" aria-expanded="false"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- ============ HERO ============ -->
+<section class="hero">
+  <div class="container hero-grid">
+    <div class="hero-copy reveal">
+      <span class="eyebrow">Neighborhood bakery · Since 2014</span>
+      <h1>Bread that wakes <em>the whole street</em> up.</h1>
+      <p class="lead">Slow-fermented sourdough, flaky laminated pastries and celebration cakes, hand-shaped on Maple Street every single morning.</p>
+      <div class="cta-row">
+        <a href="#menu" class="btn btn-dark">Browse the menu →</a>
+        <a href="#visit" class="btn btn-line">Find us</a>
+      </div>
+      <div class="status" id="status"><span class="dot"></span><span id="statusText">Checking hours…</span></div>
+    </div>
+
+    <div class="hero-art reveal d1" aria-hidden="true">
+      <div class="blob"></div>
+      <div class="loaf-wrap">
+        <svg viewBox="0 0 400 320">
+          <defs>
+            <linearGradient id="crust" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#D98B43"/>
+              <stop offset="1" stop-color="#7A3F17"/>
+            </linearGradient>
+            <radialGradient id="sheen" cx=".35" cy=".3" r=".55">
+              <stop offset="0" stop-color="#fff" stop-opacity=".4"/>
+              <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+            </radialGradient>
+          </defs>
+          <g class="steam" opacity=".85">
+            <path d="M135 90 q-18 -28 0 -56"/>
+            <path d="M200 80 q-18 -30 0 -62"/>
+            <path d="M265 90 q-18 -28 0 -56"/>
+          </g>
+          <path d="M40 220 C40 140 110 110 200 110 C290 110 360 140 360 220 C360 262 290 282 200 282 C110 282 40 262 40 220Z" fill="url(#crust)"/>
+          <path d="M40 220 C40 140 110 110 200 110 C290 110 360 140 360 220 C360 262 290 282 200 282 C110 282 40 262 40 220Z" fill="url(#sheen)"/>
+          <path d="M108 172 C150 128 250 128 294 170" fill="none" stroke="#F5CF97" stroke-width="16" stroke-linecap="round" opacity=".92"/>
+          <path d="M130 200 C170 178 230 178 268 198" fill="none" stroke="#F5CF97" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+          <g fill="#F7DDB0" opacity=".55">
+            <circle cx="92" cy="232" r="2.5"/><circle cx="150" cy="250" r="2"/><circle cx="252" cy="246" r="2.5"/>
+            <circle cx="318" cy="226" r="2"/><circle cx="204" cy="262" r="2"/>
+          </g>
+        </svg>
+      </div>
+      <div class="float f1">
+        <small>Next out of the oven · <b id="batchName">Sourdough</b></small>
+        <strong id="countdown">--:--:--</strong>
+      </div>
+      <div class="float f2">
+        <span class="stars">★ 4.9</span>
+        <small>from 1,200+ reviews</small>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="ticker-wrap" aria-hidden="true">
+  <div class="ticker">
+    <div class="ticker-track">
+      <span>Sourdough</span><span>Croissants</span><span>Birthday cakes</span><span>Flat whites</span><span>Focaccia Fridays</span><span>Rye &amp; walnut</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ MENU ============ -->
+<section id="menu">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="eyebrow">The menu</span>
+      <h2>Today's <em>bake list</em></h2>
+      <p>Everything is made in-house, from scratch, the same day. When it's gone, it's gone. We're sorry, not sorry.</p>
+    </div>
+    <div class="tabs" id="tabs"></div>
+    <div class="menu-grid" id="menuGrid"></div>
+  </div>
+</section>
+
+<!-- ============ STORY ============ -->
+<section id="story" class="story">
+  <div class="container story-grid">
+    <div class="reveal">
+      <span class="eyebrow">Our story</span>
+      <h2>Started in a garage, <em>raised by the neighborhood.</em></h2>
+      <p>In 2014, Elena and Tomas Reyes turned a secondhand deck oven and a rented garage into a bakery. They wanted one thing: bread you could tear in half and smell from the sidewalk.</p>
+      <p>Eleven years later we still mill our own flour on Tuesdays, and we know most of our regulars by their dogs' names.</p>
+      <div class="stats">
+        <div class="stat"><b data-count="96000" data-suffix="+">96,000+</b><span>loaves baked last year</span></div>
+        <div class="stat"><b data-count="11">11</b><span>years on Maple Street</span></div>
+        <div class="stat"><b data-count="14">14</b><span>local farms we buy from</span></div>
+      </div>
+    </div>
+    <div class="timeline-card reveal d1">
+      <ol class="timeline">
+        <li><small>2014</small><h4>The garage years</h4><p>Sixty loaves a day, sold out of a wagon at the farmers market.</p></li>
+        <li><small>2017</small><h4>A storefront on Maple</h4><p>One bench, one espresso machine and a very loud brass bell.</p></li>
+        <li><small>2021</small><h4>The wood-fired oven</h4><p>We built it by hand. The sourdough has never tasted better.</p></li>
+        <li><small>Today</small><h4>Your Sunday morning</h4><p>Pick up a warm loaf at 7:30, say hello to the dog, stay for coffee.</p></li>
+      </ol>
+    </div>
+  </div>
+</section>
+
+<!-- ============ REVIEWS ============ -->
+<section id="reviews">
+  <div class="container reviews-wrap">
+    <div class="score card reveal">
+      <span class="eyebrow">Happy neighbors</span>
+      <div class="big">4.9</div>
+      <div class="stars">★★★★★</div>
+      <p class="muted">Averaged from 1,200+ reviews</p>
+      <div class="bars">
+        <div><span>5★</span><i style="--w:92%"></i><b>92%</b></div>
+        <div><span>4★</span><i style="--w:6%"></i><b>6%</b></div>
+        <div><span>3★</span><i style="--w:2%"></i><b>2%</b></div>
+        <div><span>2★</span><i style="--w:0%"></i><b>0%</b></div>
+        <div><span>1★</span><i style="--w:0%"></i><b>0%</b></div>
+      </div>
+    </div>
+
+    <div class="reveal d1">
+      <span class="eyebrow">Kind words</span>
+      <div class="quote-stage" id="stage">
+        <figure class="quote active">
+          <blockquote>“The cardamom buns are a religion in our house. My kids now ask for ‘the bakery bread’ by name.”</blockquote>
+          <cite>Priya N. <span>· Regular since 2016</span></cite>
+        </figure>
+        <figure class="quote">
+          <blockquote>“I ordered a lemon cake for my mom's 80th and the whole room went quiet at the first bite. Worth every mile.”</blockquote>
+          <cite>Marcus T. <span>· Celebration order</span></cite>
+        </figure>
+        <figure class="quote">
+          <blockquote>“Best flat white on the block, and the baker will happily tell you about her starter if you ask. You should ask.”</blockquote>
+          <cite>Dana L. <span>· Morning commuter</span></cite>
+        </figure>
+        <figure class="quote">
+          <blockquote>“We live on the rosemary focaccia. Every Friday at 4:30 my family has a tiny, delicious standoff over the last piece.”</blockquote>
+          <cite>Hannah B. <span>· Focaccia devotee</span></cite>
+        </figure>
+      </div>
+      <div class="controls">
+        <button class="arrow" id="prev" aria-label="Previous review">←</button>
+        <button class="arrow" id="next" aria-label="Next review">→</button>
+        <div class="dots" id="dots"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ VISIT ============ -->
+<section id="visit">
+  <div class="container">
+    <div class="section-head reveal">
+      <span class="eyebrow">Visit us</span>
+      <h2>Come in before <em>the sun does.</em></h2>
+    </div>
+    <div class="visit-grid">
+      <div class="card visit-card reveal">
+        <h3>214 Maple Street</h3>
+        <p class="muted">Millbrook · Corner of Maple &amp; 3rd, next to the bookshop</p>
+        <a class="phone" href="tel:+15555550142">(555) 014-2200</a><br />
+        <a class="btn btn-line" href="https://maps.google.com/?q=214+Maple+Street+Millbrook" target="_blank" rel="noopener">Get directions ↗</a>
+        <h4 class="hours-title">Hours</h4>
+        <table class="hours" id="hours"></table>
+      </div>
+
+      <div class="map reveal d1" role="img" aria-label="Map showing Hearth & Honey Bakery on Maple Street">
+        <svg viewBox="0 0 600 500" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+          <rect width="600" height="500" fill="#EFE6D6"/>
+          <rect x="60" y="300" width="190" height="120" rx="16" fill="#D9E3CF"/>
+          <rect x="430" y="330" width="120" height="110" rx="16" fill="#D9E3CF"/>
+          <rect x="330" y="200" width="86" height="72" rx="8" fill="#E4D6BF"/>
+          <rect x="440" y="200" width="110" height="72" rx="8" fill="#E4D6BF"/>
+          <rect x="90" y="60" width="120" height="90" rx="8" fill="#E4D6BF"/>
+          <g fill="none" stroke="#fff" stroke-linecap="round">
+            <path d="M0 170 H600" stroke-width="28"/>
+            <path d="M300 0 V500" stroke-width="28"/>
+            <path d="M0 370 C150 340 300 410 600 350" stroke-width="20"/>
+            <path d="M420 0 L520 500" stroke-width="16"/>
+          </g>
+          <text x="20" y="160" font-size="14" letter-spacing="3" fill="#7D6B5D" font-family="DM Sans, sans-serif">MAPLE ST</text>
+          <text x="312" y="24" font-size="14" letter-spacing="3" fill="#7D6B5D" font-family="DM Sans, sans-serif">3RD AVE</text>
+        </svg>
+        <div class="pin">
+          <div class="pin-bubble">🥖 Hearth &amp; Honey</div>
+          <div class="pin-tip"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- ============ FOOTER ============ -->
+<footer>
+  <div class="container">
+    <div class="footer-top">
+      <div>
+        <h3>The Sunday list</h3>
+        <p>First look at seasonal bakes and a recipe from the baker's notebook. Once a week. Never spam.</p>
+      </div>
+      <form id="newsletter" class="news" novalidate>
+        <input type="email" name="email" placeholder="you@example.com" aria-label="Email address" />
+        <button class="btn btn-dark" type="submit">Subscribe</button>
+      </form>
+    </div>
+    <div class="footer-bottom">
+      <span>© <span id="year"></span> Hearth &amp; Honey Bakery</span>
+      <span>214 Maple Street · Millbrook</span>
+      <span>Instagram · Facebook · Newsletter</span>
+    </div>
+  </div>
+</footer>
+
+<!-- ============ BASKET DRAWER ============ -->
+<div class="overlay" id="overlay"></div>
+<aside class="drawer" id="drawer" aria-label="Basket" aria-hidden="true">
+  <header class="drawer-head">
+    <h3>Your basket</h3>
+    <button class="close" id="closeDrawer" aria-label="Close basket">✕</button>
+  </header>
+  <ul class="lines" id="lines"></ul>
+  <div class="drawer-foot">
+    <div class="total"><span>Total</span><strong id="total">$0.00</strong></div>
+    <form id="checkout" class="checkout">
+      <label>Name for pickup
+        <input name="customer" required minlength="2" placeholder="e.g. Jordan" />
+      </label>
+      <label>Pickup time
+        <select name="slot" id="timeSelect"></select>
+      </label>
+      <button class="btn btn-dark" type="submit" style="width:100%">Place pre-order</button>
+    </form>
+    <div class="success" id="success" hidden>
+      <strong>Order received! 🥐</strong>
+      <p id="successMsg"></p>
+    </div>
+  </div>
+</aside>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+  document.documentElement.classList.add('js');
+  const $  = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  /* ---------- Nav ---------- */
+  const nav = $('#nav');
+  const onScroll = () => nav.classList.toggle('scrolled', scrollY > 40);
+  addEventListener('scroll', onScroll, { passive: true });
+  onScroll();
+
+  $('#burger').addEventListener('click', () => {
+    const open = nav.classList.toggle('menu-open');
+    $('#burger').setAttribute('aria-expanded', open);
+  });
+  $$('.links a').forEach(a => a.addEventListener('click', () => nav.classList.remove('menu-open')));
+
+  /* ---------- Scroll reveal ---------- */
+  const revealIO = new IntersectionObserver(entries => entries.forEach(en => {
+    if (en.isIntersecting) { en.target.classList.add('in'); revealIO.unobserve(en.target); }
+  }), { threshold: .15 });
+  $$('.reveal').forEach(el => revealIO.observe(el));
+
+  /* ---------- Count-up stats ---------- */
+  const countIO = new IntersectionObserver(entries => entries.forEach(en => {
+    if (!en.isIntersecting) return;
+    countIO.unobserve(en.target);
+    const el = en.target, end = +el.dataset.count, suffix = el.dataset.suffix || '';
+    const start = performance.now();
+    const step = t => {
+      const p = Math.min((t - start) / 1600, 1);
+      el.textContent = Math.round(end * (1 - Math.pow(1 - p, 3))).toLocaleString() + suffix;
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }), { threshold: .6 });
+  $$('[data-count]').forEach(el => countIO.observe(el));
+
+  /* ---------- Ticker: duplicate track for a seamless loop ---------- */
+  const track = $('.ticker-track');
+  track.innerHTML += track.innerHTML;
+
+  /* ---------- Opening hours (index 0 = Sunday) ---------- */
+  const DAYS = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+  const HOURS = [
+    { open: '07:00', close: '14:00' }, // Sun
+    { open: '06:30', close: '18:00' }, // Mon
+    { open: '06:30', close: '18:00' }, // Tue
+    { open: '06:30', close: '18:00' }, // Wed
+    { open: '06:30', close: '18:00' }, // Thu
+    { open: '06:30', close: '18:00' }, // Fri
+    { open: '07:00', close: '16:00' }, // Sat
+  ];
+  const at  = (base, days, hhmm) => {
+    const d = new Date(base);
+    d.setDate(d.getDate() + days);
+    const [h, m] = hhmm.split(':').map(Number);
+    d.setHours(h, m, 0, 0);
+    return d;
+  };
+  const fmt = d => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+
+  function renderStatus() {
+    const now = new Date(), today = HOURS[now.getDay()];
+    const open = at(now, 0, today.open), close = at(now, 0, today.close);
+    const pill = $('#status'), label = $('#statusText');
+    if (now >= open && now < close) {
+      pill.classList.add('open');
+      label.textContent = `Open now · closes ${fmt(close)}`;
+      return;
+    }
+    pill.classList.remove('open');
+    for (let i = 0; i < 8; i++) {
+      const day = at(now, i, '12:00');
+      const next = at(now, i, HOURS[day.getDay()].open);
+      if (next > now) {
+        const when = i === 0 ? 'today' : i === 1 ? 'tomorrow' : DAYS[day.getDay()];
+        label.textContent = `Closed · opens ${when} at ${fmt(next)}`;
+        return;
+      }
+    }
+  }
+
+  // Weekly hours table, Monday first, today highlighted
+  $('#hours').innerHTML = [1,2,3,4,5,6,0].map(d => `
+    <tr data-day="${d}">
+      <td>${DAYS[d]}</td>
+      <td>${fmt(at(new Date(), 0, HOURS[d].open))} – ${fmt(at(new Date(), 0, HOURS[d].close))}</td>
+    </tr>`).join('');
+  $$('#hours tr').forEach(tr => tr.classList.toggle('today', +tr.dataset.day === new Date().getDay()));
+
+  renderStatus();
+  setInterval(renderStatus, 30000);
+
+  /* ---------- "Next batch out of the oven" countdown ---------- */
+  const BATCHES = [['06:30','Sourdough'],['09:00','Croissants'],['11:30','Brioche'],['14:00','Cakes'],['16:30','Focaccia']];
+  function nextBatch(now) {
+    for (let i = 0; i < 2; i++)
+      for (const [t, name] of BATCHES) {
+        const when = at(now, i, t);
+        if (when > now) return { name, when };
+      }
+  }
+  function tickCountdown() {
+    const now = new Date();
+    const { name, when } = nextBatch(now);
+    const s = Math.max(0, Math.floor((when - now) / 1000));
+    const pad = n => String(n).padStart(2, '0');
+    $('#countdown').textContent = `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s % 3600 / 60))}:${pad(s % 60)}`;
+    $('#batchName').textContent = name;
+  }
+  tickCountdown();
+  setInterval(tickCountdown, 1000);
+
+  /* ---------- Menu ---------- */
+  const MENU = [
+    { cat:'Bread',  name:'Country Sourdough',      desc:'72-hour cold ferment, blistered crust, custardy open crumb.', price:9,    icon:'🍞', tag:'Bestseller' },
+    { cat:'Bread',  name:'Rye & Walnut Batard',    desc:'Dark, malty rye studded with toasted walnuts.',               price:8.5,  icon:'🥖' },
+    { cat:'Bread',  name:'Honey Brioche Loaf',     desc:'Pillowy, buttery and gently sweet. Ideal for French toast.',  price:8,    icon:'🍞' },
+    { cat:'Pastry', name:'Butter Croissant',       desc:'27 layers of cultured butter. Shatters on contact.',           price:4.25, icon:'🥐', tag:'Bestseller' },
+    { cat:'Pastry', name:'Pain au Chocolat',       desc:'Two bars of 70% dark chocolate in a laminated shell.',         price:4.5,  icon:'🥐' },
+    { cat:'Pastry', name:'Salted Caramel Doughnut',desc:'Fried to order, filled with house caramel and flaky salt.',    price:4,    icon:'🍩', tag:'New' },
+    { cat:'Cakes',  name:'Lemon Olive Oil Cake',   desc:'Bright, tender and moist. Served with whipped mascarpone.',    price:5.5,  icon:'🍰' },
+    { cat:'Cakes',  name:'Dark Chocolate Tart',    desc:'Silky ganache in a sablé crust. Dangerously rich.',            price:6,    icon:'🥧' },
+    { cat:'Cakes',  name:'Celebration Cake (8")',  desc:'Custom designs with 48 hours notice. Ask about flavors.',      price:48,   icon:'🎂' },
+    { cat:'Coffee', name:'Flat White',             desc:'Double ristretto with microfoam from a local roaster.',        price:4,    icon:'☕' },
+    { cat:'Coffee', name:'Iced Honey Latte',       desc:'Cold brew, wildflower honey, oat or whole milk.',              price:5,    icon:'🧋' },
+    { cat:'Coffee', name:'Oat Cortado',            desc:'Small, strong and silky. The regulars’ favorite.',             price:4.25, icon:'☕' },
+  ];
+  const CATS = ['All','Bread','Pastry','Cakes','Coffee'];
+  const grid = $('#menuGrid');
+
+  $('#tabs').innerHTML = CATS.map((c, i) =>
+    `<button class="tab${i === 0 ? ' active' : ''}" data-cat="${c}">${c}</button>`).join('');
+
+  function renderMenu(cat) {
+    const items = MENU.map((m, i) => ({ ...m, i })).filter(m => cat === 'All' || m.cat === cat);
+    grid.innerHTML = items.map((m, n) => `
+      <article class="item" style="animation-delay:${n * 60}ms">
+        <div class="item-icon" aria-hidden="true">${m.icon}</div>
+        ${m.tag ? `<span class="tag">${m.tag}</span>` : ''}
+        <h3>${m.name}</h3>
+        <p>${m.desc}</p>
+        <div class="item-foot">
+          <span class="price">$${m.price.toFixed(2)}</span>
+          <button class="add" data-add="${m.i}" aria-label="Add ${m.name} to basket">+</button>
+        </div>
+      </article>`).join('');
+  }
+  renderMenu('All');
+
+  $('#tabs').addEventListener('click', e => {
+    const btn = e.target.closest('.tab');
+    if (!btn) return;
+    $$('.tab').forEach(t => t.classList.toggle('active', t === btn));
+    renderMenu(btn.dataset.cat);
+  });
+
+  /* ---------- Toast ---------- */
+  const toastEl = $('#toast');
+  let toastTimer;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => toastEl.classList.remove('show'), 2400);
+  }
+
+  /* ---------- Basket ---------- */
+  const cart = new Map(); // menu index -> quantity
+  const badge = $('#cartCount');
+
+  function bumpBadge() {
+    badge.classList.remove('bump');
+    void badge.offsetWidth;
+    badge.classList.add('bump');
+    setTimeout(() => badge.classList.remove('bump'), 300);
+  }
+
+  function updateCart() {
+    const count = [...cart.values()].reduce((a, b) => a + b, 0);
+    const total = [...cart].reduce((sum, [i, q]) => sum + MENU[i].price * q, 0);
+    badge.textContent = count;
+    $('#total').textContent = `$${total.toFixed(2)}`;
+    $('#checkout').hidden = !count;
+    if (count) $('#success').hidden = true;
+    $('#lines').innerHTML = count
+      ? [...cart].map(([i, q]) => `
+        <li class="line">
+          <span class="line-icon" aria-hidden="true">${MENU[i].icon}</span>
+          <div class="line-info"><b>${MENU[i].name}</b><br><small>$${(MENU[i].price * q).toFixed(2)}</small></div>
+          <div class="qty">
+            <button data-dec="${i}" aria-label="Remove one">−</button>
+            <span>${q}</span>
+            <button data-inc="${i}" aria-label="Add one">+</button>
+          </div>
+        </li>`).join('')
+      : `<li class="empty">Your basket is empty.<br>Something golden is waiting 🥐</li>`;
+  }
+
+  grid.addEventListener('click', e => {
+    const btn = e.target.closest('[data-add]');
+    if (!btn) return;
+    const i = +btn.dataset.add;
+    cart.set(i, (cart.get(i) || 0) + 1);
+    btn.classList.add('added');
+    btn.textContent = '✓';
+    setTimeout(() => { btn.classList.remove('added'); btn.textContent = '+'; }, 700);
+    updateCart();
+    bumpBadge();
+    toast(`${MENU[i].name} added to your basket`);
+  });
+
+  $('#lines').addEventListener('click', e => {
+    const btn = e.target.closest('button');
+    if (!btn) return;
+    const inc = btn.dataset.inc !== undefined;
+    const i = +(inc ? btn.dataset.inc : btn.dataset.dec);
+    const q = (cart.get(i) || 0) + (inc ? 1 : -1);
+    if (q > 0) cart.set(i, q); else cart.delete(i);
+    updateCart();
+  });
+
+  // Pickup slots, every 30 minutes from 7:00 to 16:00
+  const slots = [];
+  for (let t = 7 * 60; t <= 16 * 60; t += 30) {
+    const d = new Date(); d.setHours(0, t, 0, 0); slots.push(fmt(d));
+  }
+  $('#timeSelect').innerHTML = slots.map(s => `<option>${s}</option>`).join('');
+
+  const toggleDrawer = open => {
+    $('#drawer').classList.toggle('open', open);
+    $('#overlay').classList.toggle('show', open);
+    $('#drawer').setAttribute('aria-hidden', !open);
+    document.body.style.overflow = open ? 'hidden' : '';
+  };
+  $('#basketBtn').addEventListener('click', () => toggleDrawer(true));
+  $('#closeDrawer').addEventListener('click', () => toggleDrawer(false));
+  $('#overlay').addEventListener('click', () => toggleDrawer(false));
+  addEventListener('keydown', e => { if (e.key === 'Escape') toggleDrawer(false); });
+
+  $('#checkout').addEventListener('submit', e => {
+    e.preventDefault();
+    const f = e.target;
+    const count = [...cart.values()].reduce((a, b) => a + b, 0);
+    const total = $('#total').textContent;
+    const name = f.customer.value.trim();
+    const slot = f.slot.value;
+    cart.clear();
+    updateCart();
+    $('#successMsg').textContent =
+      `Thanks, ${name}! ${count} item${count > 1 ? 's' : ''} (${total}) will be waiting at the counter for ${slot}.`;
+    $('#success').hidden = false;
+    f.reset();
+    toast('Pre-order placed. See you soon! 🥖');
+  });
+
+  updateCart();
+
+  /* ---------- Reviews carousel ---------- */
+  const quotes = $$('.quote');
+  const dotWrap = $('#dots');
+  let qi = 0, qTimer;
+  quotes.forEach((_, i) => {
+    const b = document.createElement('button');
+    b.setAttribute('aria-label', `Review ${i + 1}`);
+    b.addEventListener('click', () => { show(i); restart(); });
+    dotWrap.append(b);
+  });
+  const dots = $$('button', dotWrap);
+  function show(n) {
+    qi = (n + quotes.length) % quotes.length;
+    quotes.forEach((q, i) => q.classList.toggle('active', i === qi));
+    dots.forEach((d, i) => d.classList.toggle('on', i === qi));
+  }
+  function restart() {
+    clearInterval(qTimer);
+    qTimer = setInterval(() => show(qi + 1), 6500);
+  }
+  $('#prev').addEventListener('click', () => { show(qi - 1); restart(); });
+  $('#next').addEventListener('click', () => { show(qi + 1); restart(); });
+  show(0);
+  restart();
+
+  /* ---------- Newsletter ---------- */
+  $('#newsletter').addEventListener('submit', e => {
+    e.preventDefault();
+    const input = e.target.email;
+    const ok = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.value.trim());
+    input.setAttribute('aria-invalid', String(!ok));
+    if (!ok) { toast('That email looks a little off. Mind checking it?'); input.focus(); return; }
+    input.value = '';
+    input.removeAttribute('aria-invalid');
+    toast('Welcome to the Sunday list 🥖');
+  });
+
+  $('#year').textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

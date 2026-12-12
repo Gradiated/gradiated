@@ -1,0 +1,87 @@
+---
+title: "Qwen 4 35B"
+description: "The latest Qwen and N-grams."
+author: Charley Carriero
+path: /library/qwen-4-35b/
+category: notes
+status: published
+publishedAt: "2026-12-14"
+image: /brand/library/qwen4-35b.jpg
+---
+
+import { Callout } from "../../src/components/handbook/Callout";
+import { Expandable } from "../../src/components/design/Expandable";
+import { QwenYear } from "../../src/components/articles/qwen4-35b/QwenYear";
+import { ChristmasAscii } from "../../src/components/articles/qwen4-35b/ChristmasAscii";
+import { ParamSplit } from "../../src/components/articles/qwen4-35b/ParamSplit";
+import { NgramLookup } from "../../src/components/articles/qwen4-35b/NgramLookup";
+
+## The latest
+
+The first open-weight model in the Qwen 4 family is here. It's a small model (35B), and it accepts text, images and video.
+
+Models that you can run with limited compute are becoming increasingly capable, and Qwen 4 35B now leads the class of models that can be run on one GPU. Its memory-efficient architecture allows it to run on a laptop, and it's leaps ahead of the last model they released at this size. Details below.
+
+## Qwen in context
+
+There have been so many Qwens this year (18 and counting). Qwen is one of the only model families to exist at pretty much every size, hence all the releases. The smallest Qwen (0.6B) and a small-to-mid-sized Qwen (27B) are the most popular. Their performance for their size has made them not just popular amongst Qwens, but actually they are the [most fine-tuned models](https://huggingface.co/blog/huggingface/state-of-os-hf-fall-2026#derivatives-and-model-building) of any model family.
+
+This year's Qwens fall into two categories, those that were built off the Qwen 3.5 architecture and those that use the new Qwen 4 architecture. This release is the first small model with the new architecture, but early announcements pre-released the architecture details.
+
+The Qwen team has earned a lot of goodwill from the public, not only for producing accessible model sizes, but for actually involving the community in their development.
+
+> We are again releasing the architectural changes early, so that the community can examine them before the full Qwen4 model family is built on top of them.
+>
+> [Qwen, 2026](https://www.alibabacloud.com/blog/qwen-3-8-flash-next-a-new-architecture-towards-ultimate-cost-efficiency_603501)
+
+The Qwen team is part of Alibaba, which mentions they've focused their AI efforts towards [ultimate cost efficiency](https://www.alibabacloud.com/blog/qwen-3-8-flash-next-a-new-architecture-towards-ultimate-cost-efficiency_603501). All the efficiency gains they cite in this release make the model cheap per token, but from initial use and [independent analysis](https://artificialanalysis.ai/models/qwen4-35b-a3b) it appears the model is very verbose. This means that while it may be cheap per token, it's probably not cheap per task.
+
+Its closest competitor is [Inkling 2 Mini](https://thinkingmachines.ai/news/inkling-2-mini/), from Thinking Machines, also released just a few weeks ago. They have very different architectures and so it's interesting to see how their performance compares. Inkling 2 Mini has a [looped architecture](/library/inkling-2-mini) which helps it reason more than a model at this size typically would. Qwen 4 35B uses an N-gram table which bolsters the model's general knowledge without adding much extra compute or memory pressure.
+
+## Technically of note
+
+The full model name (Qwen4-35B-A3B) shares that there are 35 billion total parameters, and three billion active parameters. Active in this context indicates how many parameters are involved in processing one token. The active parameters tell us how compute-intensive running this model is, and the total parameters give a rough estimate of how much knowledge we can expect this model to have.
+
+The mixture-of-experts architecture decouples the two. By allowing some parameters to be selected dynamically, the model can be selective about what knowledge is provided to process a given token. This is clever because rather than using all the model weights in a given calculation, it only uses 9% of them, and those that are selected dynamically are presumed to be most relevant.
+
+<ParamSplit />
+
+It's hard to know what domain a given expert covers. The way models represent and organize information is certainly not intuitive or even interpretable to humans. What we do know is that this kind of architecture is computationally efficient and performs well. It is worth mentioning of course that all 35 billion of the model parameters do still need to sit in GPU memory. Any of those experts can be called at any time, and therefore need to be accessible.
+
+#### N-grams
+
+There are other components to this model apart from the listed parameter count. Qwen 4 35B also has an N-gram table. This is part of the architecture that is unique to the Qwen 4 family.
+
+The concept here is that models that look up tokens one token at a time will need to re-derive known facts. For example, in Qwen 4 35B's vocabulary there are separate tokens for "New", "York" and "City". Looking at these tokens together can communicate more context without more compute. N-grams work by looking up an embedding that represents the token and N previous tokens together. This Qwen model looks for bigrams and trigrams, meaning it looks up a vector that represents two-token or three-token phrases.
+
+<NgramLookup />
+
+The lookups here can happen before any computation starts which means the N-gram table doesn't need to be stored in GPU memory. This is in contrast to the expert weights which are chosen layer by layer as a token passes through the model. The expert weights can't be determined in advance of computation and therefore need to sit on the GPU.
+
+The effect of using such a table is described in the [DeepSeek](https://arxiv.org/abs/2601.07372) work that Qwen builds on. They state that while N-grams are expected to bolster model knowledge, they also noticed an improvement in reasoning. Their hypothesis is that by freeing early layers of the model from needing to re-construct basic patterns, the network effectively becomes deeper.
+
+## How to run it
+
+Both [vLLM](https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B) and [SGLang](https://docs.sglang.io/cookbook/autoregressive/Qwen/Qwen4-35B-A3B) were day zero partners for the launch and have recipes for serving the model. There are many customizations that can be made here, the main ones being which quantization is used and where the N-gram table sits.
+
+The full precision model is in BF16 and both vLLM and SGLang default to one model replica per GPU. The official release also includes a quantized version of the model in FP8. There's no public analysis yet on how much quality FP8 loses.
+
+More interestingly, Alibaba officially recommends using 4-bit precision for the KV cache. It was trained to use a cache with this precision which is unique given most models use 8 or 16-bit precision for this cache. This helps a lot with long contexts and conversations.
+
+Both vLLM and SGLang choose to store the N-gram table off the GPU. The table itself is 41 GB in BF16. SGLang shares the difference in speed is very small according to their internal measurements: 204 tokens/second on chip, vs 200 tokens/second off-chip.
+
+## A practical frame
+
+In an attempt to proxy visual taste and how the model sounds, we've asked the latest Qwen to make an ASCII Christmas drawing and describe it. We've also asked its closest open-weight competitor Inkling 2 Mini, Anthropic's Haiku, and OpenAI's GPT-6 Luna to do the same. All models were run with default reasoning.
+
+Qwen 4 35B really went for it here. It thought for about 3 minutes and generated around 55,000 output tokens. None of the other models chose to dedicate a similar level of thought. It's true that Qwen defaults to `high` levels of reasoning, but so does Inkling 2 Mini. Haiku and GPT-6 Luna default to `medium`, and perhaps if Haiku spent more time thinking it would have generated a less frightening snowman.
+
+Qwen spent the most time reasoning, the most money, and took the longest, but it also chose to respond in a way that yielded a nice Christmas scene. This was not so for the other models.
+
+<ChristmasAscii />
+
+## License summary
+
+[Apache 2.0](https://huggingface.co/Qwen/Qwen4-35B-A3B/blob/main/LICENSE).
+
+The model is free to host, fine-tune, modify, redistribute, and use in commercial products, including proprietary applications. Redistribution requires retaining the original license and copyright notices.

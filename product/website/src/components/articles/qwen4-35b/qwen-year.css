@@ -1,0 +1,334 @@
+.qy {
+  --qy-accent: var(--color-kiln-500);
+
+  container-type: inline-size;
+  margin: 4em 0;
+  padding: 1.25em 1.4em 1.1em;
+  border: 1px solid var(--color-rule);
+  background:
+    radial-gradient(var(--color-rule) 1px, transparent 1px) 0 0 / 14px 14px,
+    var(--color-module);
+  font-size: 0.85em;
+  line-height: 1.3;
+}
+
+.gr-root .gr-prose > .qy {
+  margin-block: 4em;
+}
+
+.gr-root .qy :where(p, li) {
+  color: inherit;
+}
+
+.qy-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25em 1em;
+  margin-block-end: 1.2em;
+}
+
+.qy-title {
+  font-family: var(--font-title);
+  font-size: 1.25em;
+  font-weight: 600;
+}
+
+.qy-when,
+.qy-month,
+.qy-label-meaning,
+.qy-detail-meta,
+.qy-source,
+.qy-key,
+.qy-badge {
+  font-family: var(--font-code);
+  color: var(--color-text-muted);
+}
+
+.qy-when {
+  font-size: 0.85em;
+}
+
+/* -- the grid: a label column, then one column per release month -------- */
+
+.qy-grid {
+  display: grid;
+  gap: 0;
+}
+
+.qy-row {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: start;
+  gap: 0.45em 0.4em;
+  padding-block: 0.6em 0.75em;
+  border-block-start: 1px solid var(--color-rule);
+}
+
+.qy-months {
+  padding-block: 0 0.4em;
+  border-block-start: 0;
+}
+
+.qy-month {
+  font-size: 0.75em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.qy-label {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2em 0.8em;
+}
+
+.qy-label-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  font-weight: 600;
+}
+
+.qy-label-meaning {
+  font-size: 0.75em;
+}
+
+.qy-meter {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.qy-step {
+  width: 4px;
+  height: 9px;
+  background: var(--color-rule);
+}
+
+.qy-step--on {
+  background: var(--color-text);
+}
+
+.qy-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.3em;
+}
+
+.qy-empty {
+  grid-column: 1 / -1;
+  font-family: var(--font-code);
+  font-size: 0.75em;
+  color: var(--color-text-muted);
+}
+
+/* -- chips ---------------------------------------------------------------- */
+
+.qy-chip {
+  position: relative;
+  padding: 0.35em 0.3em;
+  border: 1px solid var(--color-text);
+  background: var(--color-panel);
+  color: var(--color-text);
+  font-family: var(--font-code);
+  font-size: 0.72em;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 160ms ease,
+    color 160ms ease,
+    opacity 160ms ease;
+}
+
+.qy-chip-month {
+  display: none;
+}
+
+.qy-chip--current {
+  background: var(--color-text);
+  color: var(--color-inverse);
+}
+
+.qy-chip--replaced {
+  border-style: dashed;
+  border-color: var(--color-text-muted);
+  background: transparent;
+  color: var(--color-text-muted);
+  opacity: 0.75;
+}
+
+.qy-chip--featured {
+  font-weight: 700;
+}
+
+.qy-chip--impact::after {
+  content: "";
+  position: absolute;
+  inset-block-start: -4px;
+  inset-inline-end: -4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--qy-accent);
+}
+
+.qy-chip:hover {
+  opacity: 1;
+  border-style: solid;
+  border-color: var(--color-text);
+}
+
+.qy-chip[aria-pressed="true"] {
+  outline: 2px solid var(--qy-accent);
+  outline-offset: 2px;
+  opacity: 1;
+}
+
+.qy-chip:focus-visible {
+  outline: 2px solid var(--color-interactive);
+  outline-offset: 2px;
+}
+
+/* -- the selected release ------------------------------------------------- */
+
+.qy-detail {
+  margin-block-start: 1em;
+  padding: 0.9em 1em;
+  border: 1px solid var(--color-rule);
+  background: var(--color-panel);
+}
+
+.qy-detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.4em 0.8em;
+}
+
+.qy-detail-name {
+  font-family: var(--font-title);
+  font-size: 1.1em;
+  font-weight: 600;
+}
+
+.qy-badge {
+  padding: 0.1em 0.5em;
+  border: 1px solid currentcolor;
+  font-size: 0.72em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.qy-badge--current {
+  border-color: var(--color-text);
+  background: var(--color-text);
+  color: var(--color-inverse);
+}
+
+.qy-badge--useful {
+  color: var(--color-text);
+}
+
+.qy-detail-meta {
+  margin: 0.35em 0 0;
+  font-size: 0.78em;
+}
+
+.qy-detail-note,
+.qy-detail-impact {
+  margin: 0.6em 0 0;
+}
+
+.qy-detail-impact {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5em;
+}
+
+.qy-detail-impact a {
+  white-space: nowrap;
+}
+
+.qy-impact-mark {
+  flex: none;
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--qy-accent);
+}
+
+/* -- key and note ------------------------------------------------------- */
+
+.qy-foot {
+  margin-block-start: 1em;
+}
+
+.qy-key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4em 1.2em;
+  margin: 0;
+  font-size: 0.75em;
+}
+
+.qy-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+}
+
+.qy-swatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border: 1px solid var(--color-text);
+  background: var(--color-panel);
+}
+
+.qy-swatch--current {
+  background: var(--color-text);
+}
+
+.qy-swatch--replaced {
+  border-style: dashed;
+  border-color: var(--color-text-muted);
+  background: transparent;
+}
+
+.qy-source {
+  margin: 0.6em 0 0;
+  font-size: 0.72em;
+}
+
+/* -- narrow: each size becomes a block of chips that carry their month --- */
+
+@container (max-width: 34em) {
+  .qy-months {
+    display: none;
+  }
+
+  .qy-row {
+    grid-template-columns: 1fr;
+    gap: 0.5em;
+  }
+
+  .qy-row > .qy-cell {
+    display: contents;
+  }
+
+  .qy-row:has(.qy-chip) {
+    grid-template-columns: repeat(auto-fill, minmax(7.5em, 1fr));
+  }
+
+  .qy-chip-month {
+    display: inline;
+    color: inherit;
+    opacity: 0.7;
+  }
+}

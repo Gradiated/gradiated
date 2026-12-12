@@ -1,0 +1,461 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>The Golden Crumb — Artisan Bakery</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..900&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cream: #faf5ec;
+    --flour: #fffdf8;
+    --crust: #8b5a2b;
+    --dark: #2a1f14;
+    --amber: #d4873f;
+    --ember: #c05e2b;
+    --sage: #7a7a52;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+
+  body {
+    font-family: 'Inter', sans-serif;
+    background: var(--cream);
+    color: var(--dark);
+    overflow-x: hidden;
+  }
+
+  h1, h2, h3, .serif { font-family: 'Fraunces', serif; }
+
+  /* ============ NAV ============ */
+  nav {
+    position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 1.4rem 5vw;
+    transition: all 0.4s ease;
+  }
+  nav.scrolled {
+    background: rgba(250, 245, 236, 0.92);
+    backdrop-filter: blur(12px);
+    padding: 0.8rem 5vw;
+    box-shadow: 0 2px 20px rgba(42, 31, 20, 0.08);
+  }
+  .logo {
+    font-family: 'Fraunces', serif;
+    font-weight: 700; font-size: 1.4rem;
+    text-decoration: none; color: var(--dark);
+    display: flex; align-items: center; gap: 0.5rem;
+  }
+  .logo svg { width: 28px; height: 28px; }
+  .nav-links { display: flex; gap: 2.2rem; align-items: center; }
+  .nav-links a {
+    text-decoration: none; color: var(--dark);
+    font-size: 0.9rem; font-weight: 500;
+    position: relative;
+  }
+  .nav-links a:not(.btn)::after {
+    content: ''; position: absolute; bottom: -4px; left: 0;
+    width: 0; height: 2px; background: var(--ember);
+    transition: width 0.3s ease;
+  }
+  .nav-links a:not(.btn):hover::after { width: 100%; }
+  .btn {
+    background: var(--dark); color: var(--flour) !important;
+    padding: 0.65rem 1.4rem; border-radius: 100px;
+    transition: all 0.3s ease;
+  }
+  .btn:hover { background: var(--ember); transform: translateY(-2px); }
+
+  /* ============ HERO ============ */
+  .hero {
+    min-height: 100vh;
+    display: grid; place-items: center;
+    text-align: center; position: relative;
+    padding: 6rem 5vw 4rem;
+  }
+  .hero-bg {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      radial-gradient(ellipse 60% 50% at 20% 20%, rgba(212,135,63,0.15), transparent),
+      radial-gradient(ellipse 50% 60% at 85% 75%, rgba(192,94,43,0.12), transparent);
+  }
+  .eyebrow {
+    display: inline-flex; align-items: center; gap: 0.5rem;
+    font-size: 0.8rem; font-weight: 600; letter-spacing: 0.15em;
+    text-transform: uppercase; color: var(--ember);
+    border: 1px solid rgba(192,94,43,0.3);
+    padding: 0.5rem 1.2rem; border-radius: 100px;
+    margin-bottom: 1.8rem;
+  }
+  .eyebrow::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--ember);
+    animation: pulse 2s infinite; }
+  @keyframes pulse { 50% { opacity: 0.3; } }
+
+  .hero h1 {
+    font-size: clamp(3rem, 8.5vw, 7.5rem);
+    font-weight: 600; line-height: 1.02;
+    letter-spacing: -0.02em; max-width: 16ch; margin: 0 auto 1.5rem;
+  }
+  .hero h1 em {
+    font-style: italic; font-weight: 400;
+    background: linear-gradient(120deg, var(--ember), var(--amber));
+    -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .hero p {
+    font-size: 1.15rem; color: #6b5d4d; max-width: 46ch;
+    margin: 0 auto 2.5rem; line-height: 1.7;
+  }
+  .hero-cta { display: flex; gap: 1rem; justify-content: center; flex-wrap: wrap; }
+  .btn-lg { padding: 0.95rem 2.2rem; font-size: 1rem; }
+  .btn-outline {
+    background: transparent; color: var(--dark) !important;
+    border: 1.5px solid rgba(42,31,20,0.25);
+  }
+  .btn-outline:hover { border-color: var(--dark); background: transparent; }
+
+  .hero-float {
+    position: absolute; font-size: 2.5rem; opacity: 0.85;
+    animation: floaty 6s ease-in-out infinite;
+    filter: drop-shadow(0 8px 12px rgba(42,31,20,0.15));
+    pointer-events: none;
+  }
+  @keyframes floaty {
+    0%, 100% { transform: translateY(0) rotate(-6deg); }
+    50% { transform: translateY(-18px) rotate(6deg); }
+  }
+
+  /* ============ TICKER ============ */
+  .ticker {
+    background: var(--dark); color: var(--cream);
+    padding: 1rem 0; overflow: hidden; white-space: nowrap;
+    transform: rotate(-1deg) scale(1.02);
+  }
+  .ticker-track {
+    display: inline-flex; gap: 3rem;
+    animation: scroll 28s linear infinite;
+    font-family: 'Fraunces', serif; font-size: 1.05rem;
+  }
+  .ticker-track span { display: flex; align-items: center; gap: 3rem; }
+  .ticker-track i { font-style: normal; color: var(--amber); }
+  @keyframes scroll { to { transform: translateX(-50%); } }
+
+  /* ============ SECTIONS ============ */
+  section { padding: 7rem 5vw; }
+  .section-head { text-align: center; margin-bottom: 4rem; }
+  .section-head h2 {
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+    font-weight: 600; letter-spacing: -0.01em;
+  }
+  .section-head h2 em { font-style: italic; color: var(--ember); font-weight: 400; }
+  .section-head p { color: #6b5d4d; margin-top: 0.8rem; font-size: 1.05rem; }
+
+  /* ============ MENU ============ */
+  .menu-grid {
+    display: grid; gap: 1.5rem;
+    grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
+    max-width: 1200px; margin: 0 auto;
+  }
+  .card {
+    background: var(--flour); border-radius: 24px;
+    padding: 2.2rem; position: relative; overflow: hidden;
+    border: 1px solid rgba(139,90,43,0.1);
+    transition: transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.4s ease;
+  }
+  .card:hover {
+    transform: translateY(-8px) rotate(-0.5deg);
+    box-shadow: 0 24px 48px -16px rgba(139,90,43,0.25);
+  }
+  .card::before {
+    content: ''; position: absolute; top: 0; left: 0; right: 0; height: 4px;
+    background: linear-gradient(90deg, var(--amber), var(--ember));
+    transform: scaleX(0); transform-origin: left;
+    transition: transform 0.4s ease;
+  }
+  .card:hover::before { transform: scaleX(1); }
+  .card-icon {
+    width: 64px; height: 64px; border-radius: 18px;
+    background: linear-gradient(135deg, #f5e6d3, #ecd9c0);
+    display: grid; place-items: center; font-size: 1.9rem;
+    margin-bottom: 1.4rem;
+    transition: transform 0.4s ease;
+  }
+  .card:hover .card-icon { transform: scale(1.12) rotate(-8deg); }
+  .card-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .card h3 { font-size: 1.4rem; font-weight: 600; }
+  .price { font-family: 'Fraunces', serif; font-weight: 700; color: var(--ember); font-size: 1.2rem; }
+  .card p { color: #6b5d4d; line-height: 1.65; margin-top: 0.7rem; font-size: 0.95rem; }
+  .badge {
+    display: inline-block; margin-top: 1.1rem;
+    font-size: 0.72rem; font-weight: 600; letter-spacing: 0.08em;
+    text-transform: uppercase; color: var(--sage);
+    background: rgba(122,122,82,0.1); padding: 0.35rem 0.8rem; border-radius: 100px;
+  }
+
+  /* ============ STORY ============ */
+  .story {
+    background: var(--dark); color: var(--cream);
+    border-radius: 40px; margin: 0 3vw;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4rem;
+    align-items: center;
+  }
+  .story h2 { font-size: clamp(2rem, 4vw, 3.2rem); font-weight: 600; margin-bottom: 1.5rem; }
+  .story h2 em { font-style: italic; color: var(--amber); font-weight: 400; }
+  .story p { color: #c9bca8; line-height: 1.8; margin-bottom: 1.2rem; }
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1rem; margin-top: 2.5rem; }
+  .stat b {
+    font-family: 'Fraunces', serif; font-size: 2.4rem;
+    color: var(--amber); display: block; font-weight: 700;
+  }
+  .stat span { font-size: 0.85rem; color: #c9bca8; }
+  .story-visual {
+    aspect-ratio: 4/5; border-radius: 28px;
+    background:
+      radial-gradient(circle at 30% 30%, rgba(212,135,63,0.35), transparent 55%),
+      radial-gradient(circle at 75% 70%, rgba(192,94,43,0.3), transparent 50%),
+      linear-gradient(160deg, #3a2c1c, #241a10);
+    display: grid; place-items: center; font-size: 6rem;
+    position: relative; overflow: hidden;
+  }
+  .story-visual::after {
+    content: 'est. 1987'; position: absolute; bottom: 1.5rem; right: 1.8rem;
+    font-family: 'Fraunces', serif; font-style: italic;
+    color: rgba(250,245,236,0.5); font-size: 1.1rem;
+  }
+
+  /* ============ TESTIMONIALS ============ */
+  .quotes { display: grid; gap: 1.5rem; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); max-width: 1200px; margin: 0 auto; }
+  .quote {
+    background: var(--flour); border-radius: 24px; padding: 2rem;
+    border: 1px solid rgba(139,90,43,0.1);
+  }
+  .stars { color: var(--amber); letter-spacing: 3px; margin-bottom: 1rem; }
+  .quote p { font-family: 'Fraunces', serif; font-size: 1.1rem; font-style: italic; line-height: 1.6; }
+  .quote footer { margin-top: 1.2rem; font-size: 0.85rem; color: #6b5d4d; font-weight: 600; }
+
+  /* ============ VISIT ============ */
+  .visit { text-align: center; }
+  .visit-grid {
+    display: grid; gap: 1.5rem; margin-top: 3rem;
+    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    max-width: 900px; margin-inline: auto;
+  }
+  .visit-card { background: var(--flour); border-radius: 24px; padding: 2rem; border: 1px solid rgba(139,90,43,0.1); }
+  .visit-card h3 { font-size: 1.2rem; margin-bottom: 0.8rem; }
+  .visit-card p { color: #6b5d4d; line-height: 1.9; font-size: 0.95rem; }
+  .hours-row { display: flex; justify-content: space-between; }
+  .hours-row b { color: var(--ember); }
+
+  footer.site {
+    text-align: center; padding: 3rem 5vw;
+    color: #8a7a66; font-size: 0.85rem;
+  }
+
+  /* ============ REVEAL ANIMATION ============ */
+  .reveal {
+    opacity: 0; transform: translateY(36px);
+    transition: opacity 0.8s ease, transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .reveal.visible { opacity: 1; transform: none; }
+
+  @media (max-width: 820px) {
+    .nav-links a:not(.btn) { display: none; }
+    .story { grid-template-columns: 1fr; margin: 0 4vw; padding: 3rem 2rem; }
+    section { padding: 4.5rem 5vw; }
+  }
+</style>
+</head>
+<body>
+
+<nav id="nav">
+  <a class="logo" href="#">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#c05e2b" stroke-width="1.8">
+      <path d="M12 3c-4 0-8 2.5-8 7 0 5 4 11 8 11s8-6 8-11c0-4.5-4-7-8-7z"/>
+      <path d="M8 8c1 2 2 3 4 3s3-1 4-3"/>
+    </svg>
+    The Golden Crumb
+  </a>
+  <div class="nav-links">
+    <a href="#menu">Menu</a>
+    <a href="#story">Our Story</a>
+    <a href="#visit">Visit</a>
+    <a href="#visit" class="btn">Order Ahead</a>
+  </div>
+</nav>
+
+<header class="hero">
+  <div class="hero-bg"></div>
+  <span class="hero-float" style="top:18%; left:12%; animation-delay:0s;">🥐</span>
+  <span class="hero-float" style="top:30%; right:10%; animation-delay:1.2s;">🥖</span>
+  <span class="hero-float" style="bottom:22%; left:18%; animation-delay:0.6s;">🍞</span>
+  <span class="hero-float" style="bottom:15%; right:20%; animation-delay:1.8s;">🥨</span>
+
+  <div>
+    <span class="eyebrow">Fresh from the oven, daily from 6am</span>
+    <h1>Bread worth <em>getting up</em> for.</h1>
+    <p>A family-run corner bakery in the heart of Maplewood. Slow-fermented sourdough, laminated pastries, and the smell of warm butter — every morning, without fail.</p>
+    <div class="hero-cta">
+      <a href="#menu" class="btn btn-lg">See Today's Menu</a>
+      <a href="#story" class="btn btn-lg btn-outline">Our Story</a>
+    </div>
+  </div>
+</header>
+
+<div class="ticker">
+  <div class="ticker-track" id="ticker">
+    <span>
+      🥐 Almond croissants <i>✦</i> 🍞 Country sourdough <i>✦</i> 🥧 Seasonal galettes <i>✦</i>
+      🥖 Basque cheesecake <i>✦</i> 🧈 Kouign-amann <i>✦</i> 🍩 Pain au chocolat <i>✦</i>
+    </span>
+  </div>
+</div>
+
+<section id="menu">
+  <div class="section-head reveal">
+    <h2>Baked <em>before dawn</em>, gone by noon.</h2>
+    <p>Our lineup changes with the seasons. Here's what's always in the case.</p>
+  </div>
+  <div class="menu-grid">
+    <div class="card reveal">
+      <div class="card-icon">🥐</div>
+      <div class="card-top"><h3>Butter Croissant</h3><span class="price">$4.50</span></div>
+      <p>27 layers of French butter laminated over three days. Shatteringly crisp, cloud-soft inside.</p>
+      <span class="badge">Best Seller</span>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">🍞</div>
+      <div class="card-top"><h3>Country Sourdough</h3><span class="price">$9.00</span></div>
+      <p>36-hour cold ferment with our 1987 starter, "Bubbles." Blistered crust, custardy crumb.</p>
+      <span class="badge">Vegan · Wood-Fired</span>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">🥨</div>
+      <div class="card-top"><h3>Pretzel Bun</h3><span class="price">$3.75</span></div>
+      <p>Bavarian-style, lye-bathed and salted. The stuff sandwich legends are made of.</p>
+      <span class="badge">Weekend Special</span>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">🥧</div>
+      <div class="card-top"><h3>Seasonal Galette</h3><span class="price">$6.50</span></div>
+      <p>Rustic, free-form, and always whatever the farmers market gave us this week. Ask inside.</p>
+      <span class="badge">Changes Weekly</span>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">🧈</div>
+      <div class="card-top"><h3>Kouign-Amann</h3><span class="price">$5.25</span></div>
+      <p>Breton caramelized pastry — croissant dough meet candied sugar. Risky to try on a diet.</p>
+      <span class="badge">Limited Batch</span>
+    </div>
+    <div class="card reveal">
+      <div class="card-icon">🍫</div>
+      <div class="card-top"><h3>Pain au Chocolat</h3><span class="price">$4.75</span></div>
+      <p>Two batons of 70% Valrhona dark chocolate wrapped in the same 27 layers of joy.</p>
+      <span class="badge">Customer Favorite</span>
+    </div>
+  </div>
+</section>
+
+<section class="story reveal" id="story">
+  <div>
+    <h2>Three generations, <em>one starter.</em></h2>
+    <p>In 1987, Rosa Marchetti started feeding a jar of flour and water on her kitchen sill in Maplewood. That same culture — known to the family as "Bubbles" — has leavened every loaf we've made since.</p>
+    <p>We still mix by hand, still fire the oven at 4am, and still give day-old bread to the shelter on Alder Street. Some things shouldn't scale.</p>
+    <div class="stats">
+      <div class="stat"><b data-count="38">0</b><span>Years baking</span></div>
+      <div class="stat"><b data-count="1200">0</b><span>Loaves daily</span></div>
+      <div class="stat"><b data-count="1">0</b><span>Old starter</span></div>
+    </div>
+  </div>
+  <div class="story-visual">🥖</div>
+</section>
+
+<section>
+  <div class="section-head reveal">
+    <h2>Word on <em>the street</em>.</h2>
+  </div>
+  <div class="quotes">
+    <div class="quote reveal">
+      <div class="stars">★★★★★</div>
+      <p>"I moved across the country and still order sourdough from here. Send help. And loaves."</p>
+      <footer>— Dana K., transplanted loyalist</footer>
+    </div>
+    <div class="quote reveal">
+      <div class="stars">★★★★★</div>
+      <p>"The croissants made me cry. In a good way? A buttery, flaky way."</p>
+      <footer>— Marcus T., regular since 2019</footer>
+    </div>
+    <div class="quote reveal">
+      <div class="stars">★★★★★</div>
+      <p>"Got there at 7:15 and they still had the pretzel buns. This place is a sunrise ritual."</p>
+      <footer>— Priya S., 5am club member</footer>
+    </div>
+  </div>
+</section>
+
+<section class="visit" id="visit">
+  <div class="section-head reveal">
+    <h2>Come say <em>hi.</em></h2>
+    <p>247 Alder Street, Maplewood — two blocks from the fountain.</p>
+  </div>
+  <div class="visit-grid">
+    <div class="visit-card reveal">
+      <h3>🕐 Hours</h3>
+      <div class="hours-row"><span>Mon – Fri</span><b>6am – 4pm</b></div>
+      <div class="hours-row"><span>Sat – Sun</span><b>7am – 3pm</b></div>
+      <div class="hours-row"><span>Holidays</span><b>8am – 12pm</b></div>
+    </div>
+    <div class="visit-card reveal">
+      <h3>📍 Find Us</h3>
+      <p>247 Alder Street<br>Maplewood, OR 97214<br>Street parking on Elm Ave</p>
+    </div>
+    <div class="visit-card reveal">
+      <h3>☎️ Orders</h3>
+      <p>(503) 555-0187<br>hello@goldencrumb.com<br>Cakes & catering by 72hr notice</p>
+    </div>
+  </div>
+</section>
+
+<footer class="site">
+  © 1987–2025 The Golden Crumb · Baked with patience on Alder Street
+</footer>
+
+<script>
+  // Sticky nav
+  const nav = document.getElementById('nav');
+  addEventListener('scroll', () => nav.classList.toggle('scrolled', scrollY > 40));
+
+  // Seamless ticker (duplicate content)
+  const track = document.getElementById('ticker');
+  track.innerHTML += track.innerHTML;
+
+  // Scroll-reveal with stagger
+  const io = new IntersectionObserver(entries => {
+    entries.forEach((e, i) => {
+      if (e.isIntersecting) {
+        setTimeout(() => e.target.classList.add('visible'), (i % 3) * 120);
+        io.unobserve(e.target);
+      }
+    });
+  }, { threshold: 0.15 });
+  document.querySelectorAll('.reveal').forEach(el => io.observe(el));
+
+  // Animated counters
+  const counterIO = new IntersectionObserver(entries => {
+    entries.forEach(e => {
+      if (!e.isIntersecting) return;
+      const el = e.target, target = +el.dataset.count;
+      const start = performance.now();
+      (function tick(now) {
+        const p = Math.min((now - start) / 1600, 1);
+        el.textContent = Math.round(target * (1 - Math.pow(1 - p, 3))).toLocaleString();
+        if (p < 1) requestAnimationFrame(tick);
+      })(start);
+      counterIO.unobserve(el);
+    });
+  }, { threshold: 0.6 });
+  document.querySelectorAll('[data-count]').forEach(el => counterIO.observe(el));
+</script>
+</body>
+</html>

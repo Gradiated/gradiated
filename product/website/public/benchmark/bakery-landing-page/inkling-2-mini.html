@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Butter & Ember — Local Bakery</title>
+<meta name="description" content="Small-batch breads, pastries, and cakes baked daily in the heart of town." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root{
+    --cream:#fff8ef; --cream-2:#fdeed7; --paper:#fffdf8;
+    --ink:#2b1d14; --muted:#6f5a4a; --brown:#3a2417; --caramel:#c47a2b;
+    --amber:#f0a63a; --rose:#e98a7a; --green:#3f6b4f; --line:#ead9c6;
+    --shadow:0 22px 60px rgba(58,36,23,.16);
+    --shadow-sm:0 10px 26px rgba(58,36,23,.12);
+    --radius:22px; --radius-sm:14px;
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;font-family:Inter,system-ui,sans-serif;background:var(--cream);color:var(--ink);line-height:1.6;overflow-x:hidden}
+  h1,h2,h3,.display{font-family:Fraunces,serif;line-height:1.05;letter-spacing:-.02em;color:var(--brown)}
+  a{color:inherit;text-decoration:none}
+  img{max-width:100%;display:block}
+  .container{width:min(1120px,92vw);margin:0 auto}
+  .grain{position:fixed;inset:0;pointer-events:none;opacity:.28;z-index:60;mix-blend-mode:multiply;background-image:radial-gradient(rgba(80,50,25,.14) 1px, transparent 1.4px);background-size:6px 6px}
+  .skip{position:absolute;left:1rem;top:-4rem;background:var(--brown);color:#fff;padding:.6rem .9rem;border-radius:10px;z-index:100}
+  .skip:focus{top:1rem}
+
+  .nav{position:sticky;top:0;z-index:50;backdrop-filter:blur(14px);background:rgba(255,248,239,.78);border-bottom:1px solid rgba(234,217,198,.7)}
+  .nav-inner{display:flex;align-items:center;justify-content:space-between;padding:.9rem 0}
+  .brand{display:flex;align-items:center;gap:.65rem;font-family:Fraunces,serif;font-weight:700;font-size:1.35rem;color:var(--brown)}
+  .brand-mark{width:42px;height:42px;border-radius:12px;background:linear-gradient(145deg,var(--amber),var(--caramel));display:grid;place-items:center;color:#fff;box-shadow:var(--shadow-sm)}
+  .nav-links{display:flex;gap:1.25rem;align-items:center}
+  .nav-links a{font-size:.95rem;color:var(--muted);font-weight:600}
+  .nav-links a:hover{color:var(--caramel)}
+  .btn{display:inline-flex;align-items:center;gap:.5rem;border:0;cursor:pointer;font-weight:700;border-radius:999px;padding:.9rem 1.35rem;transition:transform .25s ease, box-shadow .25s ease, background .25s ease}
+  .btn:active{transform:translateY(1px) scale(.99)}
+  .btn-primary{background:var(--brown);color:#fff;box-shadow:var(--shadow-sm)}
+  .btn-primary:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+  .btn-ghost{background:transparent;color:var(--brown);border:1px solid var(--line)}
+  .btn-ghost:hover{background:var(--paper);transform:translateY(-2px)}
+  .burger{display:none;border:0;background:none;font-size:1.6rem;color:var(--brown);cursor:pointer}
+
+  .hero{position:relative;padding:5.2rem 0 4.5rem;overflow:hidden;background:
+    radial-gradient(900px 480px at 80% -10%, rgba(240,166,58,.32), transparent 60%),
+    radial-gradient(700px 420px at 10% 110%, rgba(233,138,122,.28), transparent 60%),
+    var(--cream)}
+  .hero-grid{display:grid;grid-template-columns:1.08fr .92fr;gap:3rem;align-items:center}
+  .eyebrow{display:inline-flex;align-items:center;gap:.5rem;font-size:.78rem;text-transform:uppercase;letter-spacing:.18em;color:var(--caramel);font-weight:800}
+  .hero h1{font-size:clamp(3rem,7vw,5.4rem);margin:.8rem 0 1.1rem}
+  .hero p.sub{max-width:34rem;font-size:1.18rem;color:var(--muted);margin:0 0 1.5rem}
+  .hero-cta{display:flex;gap:.8rem;flex-wrap:wrap;margin-bottom:1.4rem}
+  .trust{display:flex;gap:1.1rem;flex-wrap:wrap;color:var(--muted);font-size:.9rem}
+  .trust b{color:var(--brown)}
+  .hero-card{position:relative}
+  .tray{height:100%;min-height:420px;border-radius:34px;background:linear-gradient(160deg,#2f1b10,#5b3420 55%,#8b4a24);box-shadow:var(--shadow);padding:1.3rem;display:flex;flex-direction:column;justify-content:space-between;position:relative;overflow:hidden}
+  .tray:after{content:"";position:absolute;inset:18px;border:1px dashed rgba(255,248,239,.28);border-radius:24px;pointer-events:none}
+  .tray-top{display:flex;align-items:center;justify-content:space-between;color:var(--cream);position:relative;z-index:1}
+  .tray-top span{font-size:.78rem;letter-spacing:.16em;text-transform:uppercase;opacity:.85}
+  .cake{font-size:7.4rem;text-align:center;filter:drop-shadow(0 18px 20px rgba(0,0,0,.35));animation:float 5s ease-in-out infinite}
+  @keyframes float{0%,100%{transform:translateY(0) rotate(-3deg)}50%{transform:translateY(-18px) rotate(3deg)}}
+  .tray-note{background:rgba(255,248,239,.12);border:1px solid rgba(255,248,239,.2);border-radius:18px;padding:1rem;color:#fff;position:relative;z-index:1;backdrop-filter:blur(5px)}
+  .tray-note strong{font-family:Fraunces,serif;display:block;font-size:1.25rem;margin-bottom:.25rem}
+
+  .strip{background:var(--brown);color:var(--cream);overflow:hidden;border-block:1px solid rgba(255,248,239,.14)}
+  .strip-track{display:flex;gap:2.5rem;width:max-content;padding:1rem 0;animation:marquee 22s linear infinite}
+  @keyframes marquee{to{transform:translateX(-50%)}}
+  .strip span{white-space:nowrap;font-family:Fraunces,serif;font-size:1.05rem;opacity:.9}
+
+  section{padding:5rem 0}
+  .section-head{display:flex;align-items:end;justify-content:space-between;gap:1.5rem;margin-bottom:2.1rem}
+  .section-head h2{font-size:clamp(2.1rem,4.5vw,3.35rem);margin:.35rem 0 0}
+  .section-head p{color:var(--muted);max-width:28rem;margin:.45rem 0 0}
+
+  .about-grid{display:grid;grid-template-columns:.95fr 1.05fr;gap:2.4rem;align-items:center}
+  .about-art{position:relative;min-height:360px;border-radius:30px;background:var(--cream-2);overflow:hidden;box-shadow:var(--shadow-sm)}
+  .about-art img{height:100%;width:100%;object-fit:cover}
+  .about-copy p{color:var(--muted);font-size:1.08rem}
+  .badge-row{display:grid;grid-template-columns:repeat(3,1fr);gap:.9rem;margin-top:1.4rem}
+  .badge{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius-sm);padding:1rem;box-shadow:var(--shadow-sm)}
+  .badge b{display:block;font-family:Fraunces,serif;font-size:1.55rem;color:var(--caramel)}
+  .badge small{color:var(--muted)}
+
+  .menu-filters{display:flex;gap:.6rem;flex-wrap:wrap;margin:0 0 1.4rem}
+  .chip{border:1px solid var(--line);background:var(--paper);color:var(--muted);border-radius:999px;padding:.55rem 1rem;font-weight:700;cursor:pointer;transition:.2s ease}
+  .chip:hover{transform:translateY(-2px);color:var(--brown)}
+  .chip.active{background:var(--brown);color:#fff;border-color:var(--brown)}
+  .menu-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:var(--radius);padding:1.25rem;box-shadow:var(--shadow-sm);transition:transform .3s ease, box-shadow .3s ease;display:flex;flex-direction:column;min-height:265px}
+  .card:hover{transform:translateY(-7px) rotate(-.4deg);box-shadow:var(--shadow)}
+  .card.hide{display:none}
+  .card-icon{font-size:2.35rem;line-height:1;margin-bottom:.7rem}
+  .card h3{font-size:1.35rem;margin:.2rem 0 .55rem}
+  .card p{color:var(--muted);font-size:.95rem;margin:0 0 1rem;flex:1}
+  .card-row{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);padding-top:.9rem}
+  .price{font-family:Fraunces,serif;font-weight:700;color:var(--caramel);font-size:1.25rem}
+  .tag{font-size:.7rem;text-transform:uppercase;letter-spacing:.12em;color:var(--green);background:rgba(63,107,79,.1);border-radius:999px;padding:.35rem .6rem;font-weight:800}
+
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem;align-items:stretch}
+  .accent{background:var(--brown);color:var(--cream);border-radius:30px;padding:2.1rem;position:relative;overflow:hidden;box-shadow:var(--shadow)}
+  .accent h2{color:#fff}
+  .accent p{color:#f2dfce}
+  .accent .big{font-family:Fraunces,serif;font-size:3.2rem;line-height:1;color:var(--amber)}
+  .accent ul{display:grid;gap:.7rem;padding:0;margin:1.2rem 0 0;list-style:none}
+  .accent li{display:flex;gap:.65rem;align-items:center}
+  .accent li:before{content:"✓";color:var(--amber);font-weight:900}
+
+  .hours{display:grid;gap:.75rem}
+  .hour-row{display:flex;justify-content:space-between;gap:1rem;padding:.85rem 0;border-bottom:1px solid rgba(255,248,239,.18)}
+  .hour-row:last-child{border:0}
+
+  .testimonials{background:var(--paper);border-block:1px solid var(--line)}
+  .quotes{display:grid;grid-template-columns:repeat(3,1fr);gap:1.1rem}
+  .quote{border-left:4px solid var(--amber);background:var(--cream);border-radius:0 var(--radius-sm) var(--radius-sm) 0;padding:1.1rem 1.2rem}
+  .quote p{margin:0 0 .8rem;color:var(--ink)}
+  .quote strong{display:block;color:var(--brown)}
+  .quote small{color:var(--muted)}
+
+  .newsletter{border-radius:30px;background:linear-gradient(145deg,#f6b548,#e07145);padding:2rem;display:grid;grid-template-columns:1.2fr .8fr;gap:1.4rem;align-items:center;box-shadow:var(--shadow);color:#2a1710}
+  .newsletter h2{color:#24120a;margin:.3rem 0 .7rem}
+  .newsletter p{margin:0;color:#4d2a1a}
+  .form{display:flex;gap:.55rem;flex-wrap:wrap}
+  .form input{flex:1;min-width:210px;border:0;border-radius:14px;padding:.95rem 1rem;font:inherit;box-shadow:inset 0 0 0 1px rgba(43,29,20,.1)}
+  .form button{background:#2b1d14;color:#fff}
+  .form-note{margin-top:.55rem;font-size:.85rem;color:#5a3220;display:none}
+
+  .footer{background:#24140c;color:#d8c7b6;padding:3.2rem 0 1.5rem}
+  .footer-grid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:2rem;margin-bottom:2rem}
+  .footer h3{color:#fff;font-size:1.15rem;margin:0 0 .7rem}
+  .footer a{display:block;padding:.28rem 0;color:#d8c7b6}
+  .footer a:hover{color:var(--amber)}
+  .social{display:flex;gap:.7rem;flex-wrap:wrap}
+  .social a{background:rgba(255,248,239,.08);border:1px solid rgba(255,248,239,.16);border-radius:999px;padding:.5rem .8rem}
+  .fine{border-top:1px solid rgba(255,248,239,.14);padding-top:1.2rem;display:flex;justify-content:space-between;gap:1rem;flex-wrap:wrap;font-size:.88rem}
+
+  .reveal{opacity:0;transform:translateY(28px);transition:opacity .7s ease, transform .7s ease}
+  .reveal.in{opacity:1;transform:none}
+  @media (max-width:900px){
+    .nav-links{display:none;position:absolute;top:100%;right:0;width:100%;background:var(--cream);flex-direction:column;align-items:flex-start;padding:1rem 4vw 1.4rem;border-bottom:1px solid var(--line);box-shadow:var(--shadow-sm)}
+    .nav-links.open{display:flex}
+    .burger{display:block}
+    .hero-grid,.about-grid,.split,.newsletter,.footer-grid{grid-template-columns:1fr}
+    .menu-grid,.quotes{grid-template-columns:1fr}
+    .section-head{align-items:flex-start;flex-direction:column}
+    .tray{min-height:360px}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<div class="grain" aria-hidden="true"></div>
+
+<header class="nav">
+  <div class="container nav-inner">
+    <a class="brand" href="#top" aria-label="Butter and Ember home">
+      <span class="brand-mark">🥖</span>
+      <span>Butter & Ember</span>
+    </a>
+    <nav class="nav-links" id="navLinks" aria-label="Primary">
+      <a href="#menu">Menu</a>
+      <a href="#about">About</a>
+      <a href="#visit">Visit</a>
+      <a href="#contact">Contact</a>
+      <a class="btn btn-primary" href="#visit">Book a table</a>
+    </nav>
+    <button class="burger" id="burger" aria-expanded="false" aria-controls="navLinks" aria-label="Toggle menu">☰</button>
+  </div>
+</header>
+
+<main id="main">
+  <section class="hero" id="top">
+    <div class="container hero-grid">
+      <div>
+        <span class="eyebrow">🥐 Baked fresh daily since 2012</span>
+        <h1>Warm bread, honest pastry, neighborhood comfort.</h1>
+        <p class="sub">A cozy local bakery pouring yeast, butter, and small-batch courage into every loaf, croissant, tart, and celebration cake.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#menu">Explore the menu <span aria-hidden="true">→</span></a>
+          <a class="btn btn-ghost" href="#visit">Find us</a>
+        </div>
+        <div class="trust">
+          <span><b>4.9★</b> local rating</span>
+          <span><b>38</b> daily loaves</span>
+          <span><b>0</b> preservatives</span>
+        </div>
+      </div>
+      <div class="hero-card">
+        <div class="tray" aria-hidden="true">
+          <div class="tray-top"><span>Today’s shelf</span><strong>08:00 – 20:00</strong></div>
+          <div class="cake">🎂</div>
+          <div class="tray-note">
+            <strong>Fresh from the oven</strong>
+            <span>Sourdough, brioche, seasonal tarts and celebration cakes — baked in small pans each morning.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <div class="strip" aria-hidden="true">
+    <div class="strip-track">
+      <span>Sourdough loaves</span><span>·</span><span>Brown butter croissants</span><span>·</span><span>Cardamom buns</span><span>·</span><span>Seasonal tarts</span><span>·</span><span>Custom cakes</span><span>·</span><span>Hot coffee & cider</span><span>·</span>
+      <span>Sourdough loaves</span><span>·</span><span>Brown butter croissants</span><span>·</span><span>Cardamom buns</span><span>·</span><span>Seasonal tarts</span><span>·</span><span>Custom cakes</span><span>·</span><span>Hot coffee & cider</span><span>·</span>
+    </div>
+  </div>
+
+  <section id="about">
+    <div class="container about-grid">
+      <div class="reveal"><h2>A bakery with a pulse.</h2></div>
+      <div class="reveal">
+        <div class="about-art" role="img" aria-label="Warm illustration of pastries and bread on a bakery shelf">
+          <img src="https://images.unsplash.com/photo-1509440159596-0249088772ff?auto=format&fit=crop&w=1200&q=80" alt="Assorted bread and pastries on a shelf" />
+        </div>
+      </div>
+    </div>
+    <div class="container about-grid" style="margin-top:2rem">
+      <div class="reveal">
+        <div class="badge-row">
+          <div class="badge"><b>2012</b><small>Neighborhood origins</small></div>
+          <div class="badge"><b>100%</b><small>Whole-grain sourdough</small></div>
+          <div class="badge"><b>72h</b><small>Slow fermentation</small></div>
+        </div>
+      </div>
+      <div class="about-copy reveal">
+        <p>Butter & Ember started with one wood-fired oven and a stubborn belief that good baking should feel personal. Today our tiny kitchen still fills the block with the scent of butter, coffee, and caramelizing sugar.</p>
+        <p>From morning sourdough to weekend celebration cakes, every order is made with local flour, farm butter, and ingredients chosen for taste — not trend.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="menu">
+    <div class="container">
+      <div class="section-head reveal">
+        <div><span class="eyebrow">Current menu</span><h2>Pick something warm.</h2></div>
+        <p>Filter the shelf and choose your moment. All pastries are made daily; prices may shift with seasonal produce.</p>
+      </div>
+      <div class="menu-filters reveal" role="group" aria-label="Filter menu items">
+        <button class="chip active" data-filter="all">All</button>
+        <button class="chip" data-filter="bread">Bread</button>
+        <button class="chip" data-filter="pastry">Pastry</button>
+        <button class="chip" data-filter="tart">Tarts</button>
+        <button class="chip" data-filter="cake">Cakes</button>
+      </div>
+      <div class="menu-grid" id="menuGrid">
+        <article class="card reveal" data-category="bread"><div class="card-icon" aria-hidden="true">🥯</div><span class="tag">Bestseller</span><h3>Slow-ferment sourdough</h3><p>Deep crumb, crackling crust, toasted in-house with sea salt and a little honey butter.</p><div class="card-row"><span class="price">$9</span><span aria-hidden="true">🔥</span></div></article>
+        <article class="card reveal" data-category="pastry"><div class="card-icon" aria-hidden="true">🥐</div><span class="tag">Fresh 8am</span><h3>Brown butter croissant</h3><p>Flaky, nutty, and buttery — brushed at the last minute for a glossy shell.</p><div class="card-row"><span class="price">$5</span><span aria-hidden="true">🥐</span></div></article>
+        <article class="card reveal" data-category="pastry"><div class="card-icon" aria-hidden="true">🧁</div><span class="tag">Seasonal</span><h3>Cardamom bun</h3><p>Soft brioche, gentle spice, cardamom sugar, and a touch of orange blossom.</p><div class="card-row"><span class="price">$4.50</span><span aria-hidden="true">✨</span></div></article>
+        <article class="card reveal" data-category="tart"><div class="card-icon" aria-hidden="true">🥧</div><span class="tag">Seasonal</span><h3>Apple & walnut tart</h3><p>Crisp pastry, caramelized apples, walnuts, and a faint cinnamon ribbon.</p><div class="card-row"><span class="price">$7</span><span aria-hidden="true">🍂</span></div></article>
+        <article class="card reveal" data-category="tart"><div class="card-icon" aria-hidden="true">🫐</div><span class="tag">Fresh weekly</span><h3>Blueberry clafoutis</h3><p>Silky custard packed with blueberries, served warm with whipped cream.</p><div class="card-row"><span class="price">$6.50</span><span aria-hidden="true">🫐</span></div></article>
+        <article class="card reveal" data-category="cake"><div class="card-icon" aria-hidden="true">🎂</div><span class="tag">Made to order</span><h3>Celebration cake</h3><p>Small-batch vanilla, chocolate, or honey almond cakes for birthdays and toasts.</p><div class="card-row"><span class="price">from $28</span><span aria-hidden="true">🎉</span></div></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="visit" class="split" style="padding-top:0">
+    <div class="accent reveal">
+      <span class="eyebrow" style="color:#f3c975">Visit the counter</span>
+      <h2>Drop in for a slice of morning.</h2>
+      <div class="big">5–6<span style="font-size:1.7rem">/7 days</span></div>
+      <p>Open for breakfast, lunch, and late-day coffee. Regulars get the first bag, first loaf.</p>
+      <ul>
+        <li>18 Maple Lane, Old Town</li>
+        <li>Walk-ins welcome · cakes by reservation</li>
+        <li>Dog-friendly patio, window seats, warm milk left for you if you ask</li>
+      </ul>
+    </div>
+    <div class="reveal">
+      <div class="accent" style="background:#fffdf8;color:var(--ink);border:1px solid var(--line)">
+        <span class="eyebrow" style="color:var(--caramel)">Hours</span>
+        <h2>Current hours</h2>
+        <div class="hours">
+          <div class="hour-row"><strong>Mon–Fri</strong><span>7:30am – 6:30pm</span></div>
+          <div class="hour-row"><strong>Saturday</strong><span>8:00am – 7:00pm</span></div>
+          <div class="hour-row"><strong>Sunday</strong><span>8:30am – 4:30pm</span></div>
+          <div class="hour-row"><strong>Holidays</strong><span>Closed major holidays</span></div>
+        </div>
+        <a class="btn btn-primary" href="#contact" style="margin-top:1.4rem">Reserve ahead <span aria-hidden="true">↗</span></a>
+      </div>
+    </div>
+  </section>
+
+  <section class="testimonials" id="stories">
+    <div class="container">
+      <div class="section-head reveal">
+        <div><span class="eyebrow">Neighborhood love</span><h2>People come back because it feels like home.</h2></div>
+      </div>
+      <div class="quotes">
+        <blockquote class="quote reveal"><p>“The sourdough is worth the five-minute walk. It’s crackly outside, soft inside, and tastes like the bakery has something for you.”</p><strong>Maya</strong><small>Local regular</small></blockquote>
+        <blockquote class="quote reveal"><p>“We ordered a birthday cake and the whole place felt like a celebration. The frosting had butterscotch, not shortcuts.”</p><strong>Jordan & Priya</strong><small>Regulars & clients</small></blockquote>
+        <blockquote class="quote reveal"><p>“Their croissants are perfection. If you’re not a believer, this is the bakery to convert you.”</p><strong>Sam</strong><small>Morning walker</small></blockquote>
+      </div>
+    </div>
+  </section>
+
+  <section id="contact">
+    <div class="container newsletter reveal">
+      <div>
+        <span class="eyebrow" style="color:#5a2f17">Newsletter</span>
+        <h2>Get the first bag.</h2>
+        <p>Weekly drops: new pastries, seasonal tarts, baking tips, and a small offer before the weekend rush.</p>
+      </div>
+      <form class="form" id="newsletterForm" aria-label="Subscribe to newsletter">
+        <label for="email" class="skip">Email</label>
+        <input id="email" type="email" name="email" placeholder="you@example.com" required />
+        <button class="btn" type="submit">Join inbox</button>
+        <p class="form-note" id="formNote" role="status"></p>
+      </form>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container footer-grid">
+    <div>
+      <h3>Butter & Ember</h3>
+      <p>Small-batch bakery in Old Town. Bread, pastry, tart, and confectionery made daily for people who prefer feeling looked after.</p>
+      <div class="social">
+        <a href="#top" aria-label="Instagram">📸 Instagram</a>
+        <a href="#top" aria-label="Facebook">📘 Facebook</a>
+        <a href="#top" aria-label="Email">✉️ Email</a>
+      </div>
+    </div>
+    <div>
+      <h3>Visit</h3>
+      <a href="#visit">18 Maple Lane, Old Town</a>
+      <a href="#visit">Mon–Sun hours</a>
+      <a href="tel:+10000000000">(555) 014-2018</a>
+    </div>
+    <div>
+      <h3>Order</h3>
+      <a href="#menu">Today’s menu</a>
+      <a href="#contact">Gift cards</a>
+      <a href="#contact">Cakes & events</a>
+    </div>
+  </div>
+  <div class="container fine">
+    <span>© <span id="year"></span> Butter & Ember Bakery. All rights reserved.</span>
+    <span>Made with butter, flour, and care.</span>
+  </div>
+</footer>
+
+<script>
+  // Mobile menu
+  const burger = document.getElementById('burger');
+  const navLinks = document.getElementById('navLinks');
+  burger.addEventListener('click', () => {
+    const open = navLinks.classList.toggle('open');
+    burger.setAttribute('aria-expanded', String(open));
+    burger.textContent = open ? '✕' : '☰';
+  });
+  navLinks.addEventListener('click', e => {
+    if (e.target.tagName === 'A') {
+      navLinks.classList.remove('open');
+      burger.setAttribute('aria-expanded', 'false');
+      burger.textContent = '☰';
+    }
+  });
+
+  // Scroll reveals
+  const reveal = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('in');
+        reveal.unobserve(entry.target);
+      }
+    });
+  }, {threshold: .12, rootMargin: '0px 0px -40px 0px'});
+  document.querySelectorAll('.reveal').forEach(el => reveal.observe(el));
+
+  // Menu filter
+  const chips = document.querySelectorAll('.chip');
+  const cards = document.querySelectorAll('#menuGrid .card');
+  chips.forEach(chip => {
+    chip.addEventListener('click', () => {
+      chips.forEach(c => c.classList.remove('active'));
+      chip.classList.add('active');
+      const filter = chip.dataset.filter;
+      cards.forEach(card => {
+        card.classList.toggle('hide', filter !== 'all' && card.dataset.category !== filter);
+      });
+    });
+  });
+
+  // Newsletter fake submit
+  const form = document.getElementById('newsletterForm');
+  const note = document.getElementById('formNote');
+  form.addEventListener('submit', e => {
+    e.preventDefault();
+    const email = document.getElementById('email').value.trim();
+    note.style.display = 'block';
+    if (!email.includes('@')) {
+      note.textContent = 'Please enter a valid email.';
+      return;
+    }
+    note.textContent = 'Welcome to the first bag. Check your inbox soon.';
+    form.reset();
+    setTimeout(() => { note.style.display = 'none'; }, 4000);
+  });
+
+  // Dynamic year
+  document.getElementById('year').textContent = new Date().getFullYear();
+</script>
+</body>
+</html>

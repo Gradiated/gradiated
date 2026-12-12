@@ -1,0 +1,92 @@
+.gr-root .gr-prose > .ng {
+  margin-block: 4em;
+}
+
+.ng {
+  --ng-ink: var(--color-cloud-blue);
+
+  display: grid;
+  gap: 2em;
+  padding: 2.25em 2em;
+  border-radius: 0.75rem;
+  background: var(--color-panel);
+  font-size: 0.9em;
+  line-height: 1.4;
+}
+
+.ng-sentence {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.35em;
+}
+
+.gr-root .ng-token {
+  padding: 0.35em 0.7em;
+  border: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--ng-ink) 10%, transparent);
+  font: inherit;
+  font-family: var(--font-code);
+  color: inherit;
+  cursor: pointer;
+  transition:
+    background 0.35s,
+    color 0.35s,
+    opacity 0.35s;
+}
+
+.gr-root .ng-token:disabled {
+  cursor: default;
+}
+
+.gr-root .ng-token--gram {
+  background: color-mix(in srgb, var(--ng-ink) 35%, transparent);
+}
+
+.gr-root .ng-token--now {
+  background: var(--ng-ink);
+  color: var(--color-zinc-50);
+}
+
+.gr-root .ng-token--later {
+  opacity: 0.35;
+}
+
+.ng-lookups {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.25em;
+}
+
+.ng-lookup {
+  display: grid;
+  grid-template-areas:
+    "kind"
+    "phrase";
+  row-gap: 0.5em;
+  padding: 1em 1.1em 1.1em;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--ng-ink) 8%, transparent);
+}
+
+.ng-kind {
+  font-size: 0.8em;
+  color: var(--color-text-muted);
+}
+
+.ng-kind {
+  grid-area: kind;
+}
+
+.ng-phrase {
+  grid-area: phrase;
+  font-family: var(--font-code);
+  font-size: 1.05em;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gr-root .ng-token {
+    transition: none;
+  }
+}

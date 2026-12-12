@@ -1,0 +1,5 @@
+.gr-root .lp.lp--qwen {
+  background:
+    radial-gradient(rgb(9 9 11 / 0.09) 1px, transparent 1px) 0 0 / 14px 14px,
+    var(--color-cloud-ice);
+}

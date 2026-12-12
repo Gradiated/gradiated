@@ -21,20 +21,23 @@ const ID = "i-0123456789abcdef0";
 type Sent = { name: string; input: Record<string, unknown> };
 
 const setup = (
-  answer: (sent: Sent) => unknown = () => ({}),
+  answer: (sent: Sent, signal?: AbortSignal) => unknown = () => ({}),
   clock?: { sleep: (ms: number) => Promise<void>; now: () => number },
 ): { sent: Sent[]; client: ReturnType<typeof createAwsGpuClient> } => {
   const sent: Sent[] = [];
   const ec2 = new EC2Client({ region: "us-east-1" });
   const secrets = new SecretsManagerClient({ region: "us-east-1" });
   for (const client of [ec2, secrets])
-    vi.spyOn(client, "send").mockImplementation((async (command: {
-      constructor: { name: string };
-      input: Record<string, unknown>;
-    }) => {
+    vi.spyOn(client, "send").mockImplementation((async (
+      command: {
+        constructor: { name: string };
+        input: Record<string, unknown>;
+      },
+      options?: { abortSignal?: AbortSignal },
+    ) => {
       const call = { name: command.constructor.name, input: command.input };
       sent.push(call);
-      return answer(call);
+      return answer(call, options?.abortSignal);
     }) as never);
   return {
     sent,
@@ -573,18 +576,44 @@ describe("EC2 GPU hosts", () => {
 
   it("does not grant bootstrap access when cancelled during profile lookup", async () => {
     const stop = new AbortController();
-    const { sent, client } = setup(() => {
+    const unverified = vi.fn();
+    const { sent, client } = setup((_, signal) => {
+      expect(signal).toBe(stop.signal);
       stop.abort();
       return { IamInstanceProfileAssociations: [] };
     });
 
     await expect(
-      client.associateBootstrapProfile(ID, stop.signal),
+      client.associateBootstrapProfile(ID, stop.signal, unverified),
     ).rejects.toMatchObject({ name: "AbortError" });
+    expect(unverified).not.toHaveBeenCalled();
     expect(sent.map((call) => call.name)).toEqual([
       "DescribeIamInstanceProfileAssociationsCommand",
     ]);
   });
+
+  it.each(["lookup", "attach", "missing ID"])(
+    "reports uncertainty only for a submitted attach (%s)",
+    async (stage) => {
+      const unverified = vi.fn();
+      const { client } = setup(({ name }) => {
+        if (
+          stage === "lookup" ||
+          (stage === "attach" && name === "AssociateIamInstanceProfileCommand")
+        )
+          throw new Error("transport failure");
+        return {};
+      });
+      await expect(
+        client.associateBootstrapProfile(ID, undefined, unverified),
+      ).rejects.toThrow(
+        stage === "missing ID"
+          ? "Missing EC2 profile association ID"
+          : "transport failure",
+      );
+      expect(unverified).toHaveBeenCalledTimes(stage === "lookup" ? 0 : 1);
+    },
+  );
 
   it("associates the bootstrap profile only when the instance has none, and removes only that one", async () => {
     let associated: {

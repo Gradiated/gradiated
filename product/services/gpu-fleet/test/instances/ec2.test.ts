@@ -142,12 +142,33 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
   });
 
+  it("does not report a possible attach for a profile preflight refusal", async () => {
+    const ec2 = fakeEc2({ launched: true, profile: false });
+    vi.spyOn(ec2.client, "associateBootstrapProfile").mockRejectedValueOnce(
+      new Error("still detaching"),
+    );
+    const s = setup(ec2);
+    await expect(
+      s.provider.bootstrap(
+        await s.provider.describe(INSTANCE),
+        image,
+        payload,
+        { allowReset: true },
+      ),
+    ).rejects.toThrow("still detaching");
+    expect(s.audit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ event: "aws_bootstrap_profile_unverified" }),
+    );
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+  });
+
   it("flags an unconfirmed attach without minting credentials or detaching an unknown association", async () => {
     const ec2 = fakeEc2({ launched: true, profile: false });
     const attach = ec2.client.associateBootstrapProfile;
     vi.spyOn(ec2.client, "associateBootstrapProfile").mockImplementation(
-      async (id) => {
+      async (id, _signal, unverified) => {
         await attach(id);
+        unverified?.();
         throw new Error("Missing EC2 profile association ID");
       },
     );

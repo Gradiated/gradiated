@@ -164,8 +164,8 @@ export const createRunPodProvider = ({
         }
         const deadline = Date.now() + 30 * 60 * 1000;
         while (Date.now() < deadline) {
-          // A submitted reset/start can still be booting. After cancellation
-          // only observe the peer until it joins or the original deadline.
+          // Keep the key available while a submitted reset or start can still
+          // boot. A transient lookup failure does not establish a terminal state.
           if (signal?.aborted) {
             if (!joining) signal.throwIfAborted();
 
@@ -173,6 +173,13 @@ export const createRunPodProvider = ({
               () => null,
             );
             if (peer) signal.throwIfAborted();
+
+            const observed = await pod(current.id).catch(() => null);
+            if (
+              observed?.desiredStatus === "ERROR" ||
+              observed?.desiredStatus === "TERMINATED"
+            )
+              signal.throwIfAborted();
 
             await retryDelay();
             continue;

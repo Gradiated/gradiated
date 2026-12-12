@@ -325,6 +325,44 @@ describe("RunPod Kubernetes enrollment", () => {
   );
 
   it.each(["ERROR", "TERMINATED"])(
+    "ends cancellation observation when a reset reaches %s",
+    async (status) => {
+      vi.useFakeTimers();
+      try {
+        const stop = new AbortController();
+        const base = fakeRunPod(running);
+        const revoke = vi.fn(async () => {});
+        const run = vi.fn<RunSsh>();
+        const provider = createRunPodProvider({
+          apiKey: "test",
+          signal: stop.signal,
+          bootstrapKey: async () => ({ key: "test", revoke }),
+          tailnet: { run, status: async () => ({ Peer: {} }) },
+          fetch: async (input, init) => {
+            if (init?.method === "PATCH") stop.abort();
+            else if (stop.signal.aborted)
+              return Response.json(
+                v2Pod({ ...running, desiredStatus: status }),
+              );
+            return base.fetch(input, init);
+          },
+        });
+        const result = expect(
+          provider.bootstrap(await provider.describe("pod1"), image, payload, {
+            allowReset: true,
+          }),
+        ).rejects.toMatchObject({ name: "AbortError" });
+        await vi.advanceTimersByTimeAsync(1000);
+        expect(revoke).toHaveBeenCalledOnce();
+        expect(run).not.toHaveBeenCalled();
+        await result;
+      } finally {
+        vi.useRealTimers();
+      }
+    },
+  );
+
+  it.each(["ERROR", "TERMINATED"])(
     "stops bootstrap polling when v2 reports %s",
     async (status) => {
       let patched = false;

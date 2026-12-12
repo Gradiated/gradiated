@@ -439,8 +439,9 @@ export const createAwsGpuClient = ({
     associateBootstrapProfile: async (
       instanceId: string,
       signal?: AbortSignal,
+      onUnverified?: () => void,
     ) => {
-      const current = await associations(instanceId);
+      const current = await associations(instanceId, signal);
       const other = current.find(
         (association) =>
           !isBootstrapProfile(association.IamInstanceProfile?.Arn),
@@ -456,16 +457,23 @@ export const createAwsGpuClient = ({
       if (current.length) return;
 
       signal?.throwIfAborted();
-      const result = await compute.send(
-        new AssociateIamInstanceProfileCommand({
-          InstanceId: id(instanceId),
-          IamInstanceProfile: { Name: access.bootstrapInstanceProfile },
-        }),
-      );
-      const associationId = result.IamInstanceProfileAssociation?.AssociationId;
-      if (!associationId) throw new Error("Missing EC2 profile association ID");
+      const attach = new AssociateIamInstanceProfileCommand({
+        InstanceId: id(instanceId),
+        IamInstanceProfile: { Name: access.bootstrapInstanceProfile },
+      });
+      // Once submitted, a lost response can hide a successful attach.
+      try {
+        const result = await compute.send(attach);
+        const associationId =
+          result.IamInstanceProfileAssociation?.AssociationId;
+        if (!associationId)
+          throw new Error("Missing EC2 profile association ID");
 
-      return associationId;
+        return associationId;
+      } catch (error) {
+        onUnverified?.();
+        throw error;
+      }
     },
 
     // Removes only the bootstrap profile, leaving the enrolled host with none

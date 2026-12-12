@@ -1,0 +1,566 @@
+{
+  "tag": "27b_v3",
+  "dataset": "env_sim_packed_v3_worldcond.jsonl",
+  "base_model": "qwen/qwen3.8-27b",
+  "sft_weights": "artifact:bild-env-sim-qwen38-27b-v3-worldcond@2026-12-10-1",
+  "n_probes": 48,
+  "n_eval_convs": 163,
+  "n_eval_users": 21,
+  "n_train_real_convs": 1883,
+  "n_train_users": 124,
+  "user_overlap": 0,
+  "labels": {
+    "search_hardware_sku": 4,
+    "inspect_hardware_config": 4,
+    "update_todo": 4,
+    "get_doors": 4,
+    "configure_hardware_item": 4,
+    "list_available_catalogs": 4,
+    "get_hardware_sets": 4,
+    "validate_door_configuration": 4,
+    "edit_doors": 4,
+    "ask_user": 4,
+    "edit_hardware_sets": 4,
+    "search_document": 4
+  },
+  "tool_groups": {
+    "state_ack": [
+      "update_todo",
+      "configure_hardware_item",
+      "edit_doors",
+      "edit_hardware_sets"
+    ],
+    "lookup": [
+      "search_hardware_sku",
+      "inspect_hardware_config",
+      "get_doors",
+      "list_available_catalogs",
+      "get_hardware_sets",
+      "validate_door_configuration"
+    ],
+    "open_user": [
+      "ask_user",
+      "search_document"
+    ]
+  },
+  "usage": {
+    "tokens": 5487535,
+    "cost_usd": 5.487535,
+    "prompt_tokens": 5178129,
+    "sampled_tokens": 309406
+  },
+  "models": {
+    "base": {
+      "metrics": {
+        "greedy/sim_gt": 0.5698,
+        "greedy/exact": 0.25,
+        "greedy/first_line_match": 0.2708,
+        "greedy/valid_json": 0.6087,
+        "greedy/key_jaccard": 0.5113,
+        "greedy/len_ratio_median": 1.0,
+        "greedy/cut_at_max_tokens": 0.1042,
+        "collapse/swap_changed": 0.9375,
+        "collapse/swap_sim_to_own_output": 0.4841,
+        "collapse/cross_call_sim_outputs": 0.257,
+        "collapse/cross_call_sim_real": 0.3565,
+        "collapse/copy_ctx_ge_0.9": 0.2083,
+        "collapse/copy_ctx_ge_0.9_real": 0.25,
+        "collapse/train_cov": 0.4456,
+        "collapse/train_cov_real": 0.6731,
+        "collapse/longest_train_run_max": 665,
+        "collapse/longest_train_run_real_max": 1784,
+        "collapse/greedy_rep_loops": "1/48",
+        "collapse/sampled_rep_loops": "5/384",
+        "var/distinct_frac": 0.8359,
+        "var/pairwise_sim": 0.5191,
+        "var/sample_len_cv": 0.5808,
+        "var/sample_sim_gt_mean": 0.4804,
+        "var/sample_sim_gt_best": 0.6219,
+        "var/sample_exact_any": 0.2292,
+        "var/sample_cut_frac": 0.0729,
+        "calib/spearman_agreement_vs_greedy_sim_gt": 0.7313
+      },
+      "tools": {
+        "search_hardware_sku": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.313,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.331,
+          "best_of_8_sim_gt": 0.413,
+          "cross_call_sim": 0.262,
+          "cross_call_sim_real": 0.193,
+          "greedy_rep_loops": 0
+        },
+        "inspect_hardware_config": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.81,
+          "first_line": 0.5,
+          "exact": 0.5,
+          "distinct_frac": 0.781,
+          "pairwise_sim": 0.617,
+          "best_of_8_sim_gt": 0.793,
+          "cross_call_sim": 0.683,
+          "cross_call_sim_real": 0.614,
+          "greedy_rep_loops": 0
+        },
+        "update_todo": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.532,
+          "first_line": 0.5,
+          "exact": 0.5,
+          "distinct_frac": 0.969,
+          "pairwise_sim": 0.48,
+          "best_of_8_sim_gt": 0.626,
+          "cross_call_sim": 0.135,
+          "cross_call_sim_real": 0.276,
+          "greedy_rep_loops": 0
+        },
+        "get_doors": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.638,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.535,
+          "best_of_8_sim_gt": 0.647,
+          "cross_call_sim": 0.179,
+          "cross_call_sim_real": 0.222,
+          "greedy_rep_loops": 1
+        },
+        "configure_hardware_item": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.563,
+          "first_line": 0.25,
+          "exact": 0.25,
+          "distinct_frac": 0.781,
+          "pairwise_sim": 0.514,
+          "best_of_8_sim_gt": 0.649,
+          "cross_call_sim": 0.31,
+          "cross_call_sim_real": 0.824,
+          "greedy_rep_loops": 0
+        },
+        "list_available_catalogs": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.034,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 0.812,
+          "pairwise_sim": 0.302,
+          "best_of_8_sim_gt": 0.112,
+          "cross_call_sim": 0.142,
+          "cross_call_sim_real": 0.291,
+          "greedy_rep_loops": 0
+        },
+        "get_hardware_sets": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.47,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.46,
+          "best_of_8_sim_gt": 0.495,
+          "cross_call_sim": 0.217,
+          "cross_call_sim_real": 0.169,
+          "greedy_rep_loops": 0
+        },
+        "validate_door_configuration": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.8,
+          "first_line": 0.5,
+          "exact": 0.5,
+          "distinct_frac": 0.562,
+          "pairwise_sim": 0.697,
+          "best_of_8_sim_gt": 0.819,
+          "cross_call_sim": 0.307,
+          "cross_call_sim_real": 0.542,
+          "greedy_rep_loops": 0
+        },
+        "edit_doors": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.594,
+          "first_line": 0.5,
+          "exact": 0.5,
+          "distinct_frac": 0.656,
+          "pairwise_sim": 0.573,
+          "best_of_8_sim_gt": 0.71,
+          "cross_call_sim": 0.179,
+          "cross_call_sim_real": 0.257,
+          "greedy_rep_loops": 0
+        },
+        "ask_user": {
+          "category": "open_user",
+          "n": 4,
+          "greedy_sim_gt": 0.8,
+          "first_line": 0.75,
+          "exact": 0.75,
+          "distinct_frac": 0.469,
+          "pairwise_sim": 0.749,
+          "best_of_8_sim_gt": 0.809,
+          "cross_call_sim": 0.281,
+          "cross_call_sim_real": 0.228,
+          "greedy_rep_loops": 0
+        },
+        "edit_hardware_sets": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.746,
+          "first_line": 0.25,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.564,
+          "best_of_8_sim_gt": 0.802,
+          "cross_call_sim": 0.173,
+          "cross_call_sim_real": 0.263,
+          "greedy_rep_loops": 0
+        },
+        "search_document": {
+          "category": "open_user",
+          "n": 4,
+          "greedy_sim_gt": 0.539,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.406,
+          "best_of_8_sim_gt": 0.587,
+          "cross_call_sim": 0.217,
+          "cross_call_sim_real": 0.399,
+          "greedy_rep_loops": 0
+        }
+      },
+      "list_fallback_audit": {
+        "get_hardware_sets": {
+          "real_rows": [
+            4,
+            null,
+            1,
+            3
+          ],
+          "greedy_rows": [
+            4,
+            null,
+            9,
+            null
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        },
+        "search_hardware_sku": {
+          "real_rows": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "greedy_rows": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        },
+        "get_doors": {
+          "real_rows": [
+            2,
+            24,
+            26,
+            15
+          ],
+          "greedy_rows": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        }
+      },
+      "closed_loop": {
+        "edit_doors->get_doors": {
+          "pass": 3,
+          "total": 3
+        },
+        "add_hardware_items->get_hardware_sets": {
+          "pass": 1,
+          "total": 3
+        },
+        "create_hardware_sets->get_hardware_sets": {
+          "pass": 2,
+          "total": 3
+        }
+      }
+    },
+    "sft": {
+      "metrics": {
+        "greedy/sim_gt": 0.7379,
+        "greedy/exact": 0.3333,
+        "greedy/first_line_match": 0.3958,
+        "greedy/valid_json": 0.6087,
+        "greedy/key_jaccard": 0.5789,
+        "greedy/len_ratio_median": 1.0,
+        "greedy/cut_at_max_tokens": 0.2292,
+        "collapse/swap_changed": 0.9375,
+        "collapse/swap_sim_to_own_output": 0.4741,
+        "collapse/cross_call_sim_outputs": 0.3409,
+        "collapse/cross_call_sim_real": 0.3565,
+        "collapse/copy_ctx_ge_0.9": 0.25,
+        "collapse/copy_ctx_ge_0.9_real": 0.25,
+        "collapse/train_cov": 0.5587,
+        "collapse/train_cov_real": 0.6731,
+        "collapse/longest_train_run_max": 1444,
+        "collapse/longest_train_run_real_max": 1784,
+        "collapse/greedy_rep_loops": "3/48",
+        "collapse/sampled_rep_loops": "4/384",
+        "var/distinct_frac": 0.651,
+        "var/pairwise_sim": 0.7113,
+        "var/sample_len_cv": 0.3146,
+        "var/sample_sim_gt_mean": 0.7033,
+        "var/sample_sim_gt_best": 0.8596,
+        "var/sample_exact_any": 0.4375,
+        "var/sample_cut_frac": 0.1536,
+        "calib/spearman_agreement_vs_greedy_sim_gt": 0.7419
+      },
+      "tools": {
+        "search_hardware_sku": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.313,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.246,
+          "best_of_8_sim_gt": 0.4,
+          "cross_call_sim": 0.245,
+          "cross_call_sim_real": 0.193,
+          "greedy_rep_loops": 0
+        },
+        "inspect_hardware_config": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.916,
+          "first_line": 0.75,
+          "exact": 0.75,
+          "distinct_frac": 0.375,
+          "pairwise_sim": 0.934,
+          "best_of_8_sim_gt": 0.939,
+          "cross_call_sim": 0.558,
+          "cross_call_sim_real": 0.614,
+          "greedy_rep_loops": 0
+        },
+        "update_todo": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.848,
+          "first_line": 1.0,
+          "exact": 0.75,
+          "distinct_frac": 0.25,
+          "pairwise_sim": 0.887,
+          "best_of_8_sim_gt": 1.0,
+          "cross_call_sim": 0.229,
+          "cross_call_sim_real": 0.276,
+          "greedy_rep_loops": 0
+        },
+        "get_doors": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.881,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 0.781,
+          "pairwise_sim": 0.732,
+          "best_of_8_sim_gt": 0.9,
+          "cross_call_sim": 0.194,
+          "cross_call_sim_real": 0.222,
+          "greedy_rep_loops": 1
+        },
+        "configure_hardware_item": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.945,
+          "first_line": 0.25,
+          "exact": 0.25,
+          "distinct_frac": 0.656,
+          "pairwise_sim": 0.836,
+          "best_of_8_sim_gt": 0.955,
+          "cross_call_sim": 0.854,
+          "cross_call_sim_real": 0.824,
+          "greedy_rep_loops": 0
+        },
+        "list_available_catalogs": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.5,
+          "first_line": 0.5,
+          "exact": 0.25,
+          "distinct_frac": 0.656,
+          "pairwise_sim": 0.571,
+          "best_of_8_sim_gt": 0.891,
+          "cross_call_sim": 0.231,
+          "cross_call_sim_real": 0.291,
+          "greedy_rep_loops": 1
+        },
+        "get_hardware_sets": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.644,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 0.969,
+          "pairwise_sim": 0.562,
+          "best_of_8_sim_gt": 0.842,
+          "cross_call_sim": 0.229,
+          "cross_call_sim_real": 0.169,
+          "greedy_rep_loops": 0
+        },
+        "validate_door_configuration": {
+          "category": "lookup",
+          "n": 4,
+          "greedy_sim_gt": 0.954,
+          "first_line": 0.5,
+          "exact": 0.5,
+          "distinct_frac": 0.5,
+          "pairwise_sim": 0.876,
+          "best_of_8_sim_gt": 0.996,
+          "cross_call_sim": 0.494,
+          "cross_call_sim_real": 0.542,
+          "greedy_rep_loops": 0
+        },
+        "edit_doors": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.816,
+          "first_line": 0.75,
+          "exact": 0.75,
+          "distinct_frac": 0.406,
+          "pairwise_sim": 0.826,
+          "best_of_8_sim_gt": 0.834,
+          "cross_call_sim": 0.245,
+          "cross_call_sim_real": 0.257,
+          "greedy_rep_loops": 0
+        },
+        "ask_user": {
+          "category": "open_user",
+          "n": 4,
+          "greedy_sim_gt": 0.789,
+          "first_line": 0.75,
+          "exact": 0.75,
+          "distinct_frac": 0.312,
+          "pairwise_sim": 0.831,
+          "best_of_8_sim_gt": 0.805,
+          "cross_call_sim": 0.334,
+          "cross_call_sim_real": 0.228,
+          "greedy_rep_loops": 0
+        },
+        "edit_hardware_sets": {
+          "category": "state_ack",
+          "n": 4,
+          "greedy_sim_gt": 0.748,
+          "first_line": 0.25,
+          "exact": 0.0,
+          "distinct_frac": 0.906,
+          "pairwise_sim": 0.752,
+          "best_of_8_sim_gt": 0.931,
+          "cross_call_sim": 0.222,
+          "cross_call_sim_real": 0.263,
+          "greedy_rep_loops": 0
+        },
+        "search_document": {
+          "category": "open_user",
+          "n": 4,
+          "greedy_sim_gt": 0.501,
+          "first_line": 0.0,
+          "exact": 0.0,
+          "distinct_frac": 1.0,
+          "pairwise_sim": 0.484,
+          "best_of_8_sim_gt": 0.823,
+          "cross_call_sim": 0.256,
+          "cross_call_sim_real": 0.399,
+          "greedy_rep_loops": 1
+        }
+      },
+      "list_fallback_audit": {
+        "get_hardware_sets": {
+          "real_rows": [
+            4,
+            null,
+            1,
+            3
+          ],
+          "greedy_rows": [
+            null,
+            7,
+            null,
+            null
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        },
+        "search_hardware_sku": {
+          "real_rows": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "greedy_rows": [
+            10,
+            10,
+            10,
+            10
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        },
+        "get_doors": {
+          "real_rows": [
+            2,
+            24,
+            26,
+            15
+          ],
+          "greedy_rows": [
+            null,
+            null,
+            null,
+            null
+          ],
+          "empty_real_calls": 0,
+          "empty_greedy_invented": 0,
+          "empty_sampled_invented": "0/0"
+        }
+      },
+      "closed_loop": {
+        "edit_doors->get_doors": {
+          "pass": 3,
+          "total": 3
+        },
+        "add_hardware_items->get_hardware_sets": {
+          "pass": 2,
+          "total": 3
+        },
+        "create_hardware_sets->get_hardware_sets": {
+          "pass": 3,
+          "total": 3
+        }
+      }
+    }
+  }
+}

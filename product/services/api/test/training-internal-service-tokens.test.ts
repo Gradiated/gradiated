@@ -9,13 +9,11 @@ import {
   type AccessTokenClaims,
   type VerifyAccessToken,
 } from "../src/auth/credentials.js";
-import {
-  createTrainingInternalApp,
-  SERVICE_CHANNELS,
-  type ServiceChannel,
-} from "../src/training-internal.js";
+import type { ServiceChannel } from "../src/auth/oauth.js";
+import { createTrainingInternalApp } from "../src/training-internal.js";
 
 const staticToken = "training-internal-test-token-with-32-characters";
+const previousToken = "training-internal-previous-token-with-32-characters";
 const internal = "https://api.gradiated.com/internal";
 const workspaceId = "0198ae5a-2529-7c1a-801b-dc9d5f876a94";
 
@@ -26,7 +24,7 @@ const claims = (
   clientId: "service:grad",
   workspaceId: undefined,
   organizationId: undefined,
-  scopes: Object.values(SERVICE_CHANNELS),
+  scopes: ["billing:prices"],
   actor: undefined,
   tokenId: "jti",
   issuedAt: Math.floor(Date.now() / 1000),
@@ -34,9 +32,22 @@ const claims = (
   ...overrides,
 });
 
+const expectedScopes = {
+  "billing-check": "billing:check",
+  "usage-events": "billing:usage",
+  prices: "billing:prices",
+  integrations: "integrations:resolve",
+  actions: "actions:record",
+} satisfies Record<ServiceChannel, string>;
+const channels = Object.keys(expectedScopes) as ServiceChannel[];
+
 const tokens: Record<string, AccessTokenClaims> = {
-  grada_service: claims(),
-  grada_prices_only: claims({ scopes: ["billing:prices"] }),
+  ...Object.fromEntries(
+    Object.entries(expectedScopes).map(([channel, scope]) => [
+      `grada_${channel}`,
+      claims({ scopes: [scope] }),
+    ]),
+  ),
   grada_other_service: claims({
     subject: "service:inference",
     clientId: "service:inference",
@@ -68,9 +79,7 @@ const priceList = {
 };
 
 const testApp = (
-  staticChannels: ServiceChannel[] = Object.keys(
-    SERVICE_CHANNELS,
-  ) as ServiceChannel[],
+  staticChannels: ServiceChannel[] = channels,
   verify: VerifyAccessToken = verifier,
 ) => {
   const billing = {
@@ -88,7 +97,7 @@ const testApp = (
 
   return {
     app: createTrainingInternalApp({
-      tokens: [staticToken],
+      tokens: [staticToken, previousToken],
       billing: billing as unknown as TrainingBillingService,
       integrations:
         integrations as unknown as WorkspaceIntegrationService["internal"],
@@ -159,8 +168,6 @@ const send = (
   });
 };
 
-const channels = Object.keys(SERVICE_CHANNELS) as ServiceChannel[];
-
 describe("grad's service tokens on the training listener", () => {
   it.each(channels)(
     "%s takes the static token and the service token",
@@ -168,18 +175,17 @@ describe("grad's service tokens on the training listener", () => {
       const { app } = testApp();
 
       expect((await send(app, channel, staticToken)).status).toBeLessThan(300);
-      expect((await send(app, channel, "grada_service")).status).toBeLessThan(
-        300,
-      );
+      expect((await send(app, channel, `grada_${channel}`)).ok).toBe(true);
     },
   );
 
   it.each(channels)("%s needs its own scope", async (channel) => {
     const { app } = testApp();
-    const response = await send(app, channel, "grada_prices_only");
-
-    if (channel === "prices") expect(response.status).toBe(200);
-    else expect(response.status).toBe(403);
+    for (const other of channels) {
+      if (other === channel) continue;
+      const response = await send(app, channel, `grada_${other}`);
+      expect(response.status, other).toBe(403);
+    }
   });
 
   it.each([
@@ -204,14 +210,26 @@ describe("grad's service tokens on the training listener", () => {
       expect(fn).not.toHaveBeenCalled();
   });
 
-  it("retires the static token one channel at a time", async () => {
-    const { app } = testApp(["billing-check", "usage-events", "integrations"]);
+  it("retires both static tokens for prices alone", async () => {
+    const remaining = [
+      "billing-check",
+      "usage-events",
+      "integrations",
+      "actions",
+    ] satisfies ServiceChannel[];
+    const { app, billing } = testApp(remaining);
 
-    const prices = await send(app, "prices", staticToken);
-    expect(prices.status).toBe(401);
-    expect((await prices.json()).detail).toMatch(/service access token/);
-    expect((await send(app, "prices", "grada_service")).status).toBe(200);
-    expect((await send(app, "billing-check", staticToken)).status).toBe(200);
+    for (const bearer of [staticToken, previousToken]) {
+      const prices = await send(app, "prices", bearer);
+      expect(prices.status).toBe(401);
+      expect((await prices.json()).detail).toMatch(/service access token/);
+
+      for (const channel of remaining)
+        expect((await send(app, channel, bearer)).ok, channel).toBe(true);
+    }
+
+    expect(billing.priceList).not.toHaveBeenCalled();
+    expect((await send(app, "prices", "grada_prices")).status).toBe(200);
   });
 
   it("compares a static token that looks like an access token as a static token", async () => {
@@ -236,7 +254,7 @@ describe("grad's service tokens on the training listener", () => {
       throw new AccessTokenKeysUnavailable("down");
     });
 
-    expect((await send(app, "prices", "grada_service")).status).toBe(503);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(503);
     expect((await send(app, "prices", staticToken)).status).toBe(200);
   });
 
@@ -255,7 +273,7 @@ describe("grad's service tokens on the training listener", () => {
       },
     });
 
-    expect((await send(app, "prices", "grada_service")).status).toBe(200);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(200);
     expect((await send(app, "prices", staticToken)).status).toBe(401);
     expect((await send(app, "prices", "")).status).toBe(401);
   });
@@ -269,6 +287,6 @@ describe("grad's service tokens on the training listener", () => {
     });
 
     expect((await send(app, "prices", staticToken)).status).toBe(200);
-    expect((await send(app, "prices", "grada_service")).status).toBe(401);
+    expect((await send(app, "prices", "grada_prices")).status).toBe(401);
   });
 });

@@ -5,7 +5,7 @@ described Zod schemas and generate the OpenAPI document and browser clients.
 
 ## Training listener
 
-Grad calls a private listener for training billing and integrations. It starts
+The private listener serves billing, integrations and organization actions. It starts
 with `TRAINING_INTERNAL_TOKEN` (at least 32 characters) or with the service-account
 settings `SERVICE_ACCOUNT_ISSUER`, `SERVICE_ACCOUNT_JWKS_URL`, and
 `OAUTH_SERVICE_CLIENTS`. It listens on `TRAINING_INTERNAL_HOST:TRAINING_INTERNAL_PORT`
@@ -14,24 +14,30 @@ per-IP rate limit.
 
 Grad can mint an internal-audience `grada_` token as `service:grad` on
 `/api/auth/oauth2/token` using its projected service-account assertion.
-The bearer token needs that route's scope: `billing:prices`, `billing:check`,
-`billing:usage`, or `integrations:resolve`. The current static token and
-`TRAINING_INTERNAL_TOKEN_PREVIOUS` remain valid on the four channels listed in
-`TRAINING_INTERNAL_STATIC_CHANNELS` by default. Remove a channel from that
-list after its service token is working. This requires a mapped
-`service:grad` account and `OAUTH_LEGACY_TOKEN_ISSUANCE=false`.
+The issuer and listener share [one channel-to-scope map](src/auth/oauth.ts).
+Each service token carries one scope. The default `TRAINING_INTERNAL_STATIC_CHANNELS`
+still allows both the current and previous static token on prices, billing
+checks, usage events, integrations and organization actions. Remove each
+channel after verifying successful OAuth requests through a token renewal.
+Configure a mapped `service:grad` account and `OAUTH_LEGACY_TOKEN_ISSUANCE=false`
+first. Startup enforces this for the original four channels. For compatibility,
+an explicit `prices,billing-check,usage-events,integrations` list still boots
+without OAuth configured, but then organization actions have no working
+credential. An empty list requires OAuth on all five channels.
 
-- `GET /api/internal/v1/billing/prices?product=training[&price_version=…]`: the
-  current or named price-list version, with the version as the ETag.
-- `POST /api/internal/v1/billing/check`: a workspace and an estimate
+- `billing:prices` for `GET /api/internal/v1/billing/prices?product=training[&price_version=…]`
+  returns the current or named price-list version, with the version as the ETag.
+- `billing:check` for `POST /api/internal/v1/billing/check` takes a workspace and an estimate
   (`estimated_amount_nano_usd` or `estimated_cost_usd`) → `{allowed, reason?}`.
-- `POST /api/internal/v1/billing/usage-events`: up to 500 priced training
+- `billing:usage` for `POST /api/internal/v1/billing/usage-events` accepts up to 500 priced training
   events, billed once each by `event_id`.
-- `/api/internal/v1/training/workspaces/{ws}/integrations[/{id}]`: list
-  (`?provider=&name=&cursor=&limit=`), get, create, patch and delete the
-  workspace's training integrations, which grad proxies for its SDK and CLI;
-  they never return GitHub or Slack rows. Records carry a `version`, and a
-  PATCH must send the version it read (409 `integration_changed` when stale).
+- `actions:record` for `POST /api/internal/v1/organization-actions` records
+  organization actions for the supplied workspaces.
+- `integrations:resolve` for `/api/internal/v1/training/workspaces/{ws}/integrations[/{id}]`
+  covers listing (`?provider=&name=&cursor=&limit=`), reading, creating,
+  updating and deleting workspace training integrations. Grad proxies these
+  operations for its SDK and CLI. Results exclude GitHub and Slack rows.
+  Records carry a `version`, and a PATCH must send the version it read (409 `integration_changed` when stale).
   `POST …/{id}/resolve` `{use}` returns the integration with its credentials
   for one use and logs every call (`integration_resolved`, never suppressed).
 

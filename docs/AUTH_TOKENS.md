@@ -319,7 +319,7 @@ scanning partner program, and `grada_` once issued in volume:
 | `client_id`, `azp` | The OAuth client that obtained the token. `client_id` is required and non-empty: every verifier (both libraries and the gateway) refuses a token without it. |
 | `act` | Only on delegated tokens (RFC 8693 §4.1): `{"sub": "service:grad"}`. Nested `act` is refused. |
 | `org`, `ws` | UUIDs. Required on user and delegated tokens. Service tokens carry none; a service names the workspace per request (as `X-Gradiated-Workspace` does today) and its scope says it may. |
-| `scope` | Space-separated: `training`, `mcp`, `training:mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
+| `scope` | Space-separated: `training`, `mcp`, `training:mcp`, `models:deploy`, `models:read`, `billing:check`, `billing:usage`, `billing:prices`, `integrations:resolve`, `actions:record`. The product-to-grad channel migration adds `artifacts:resolve` and `integrations:callback` for issuer-signed `service:api` tokens with the training audience. `traces:pull` comes with the route that accepts it. `inference` and `inference:eval` come with the gateway (open question 13). |
 | `iat`, `exp` | Required; `exp - iat` ≤ 600. |
 | `jti`, `sid` | Audit only; not tracked for replay. |
 
@@ -446,6 +446,7 @@ only by exchange:
 | Billing check | internal | `billing:check` |
 | Usage events | internal | `billing:usage` |
 | Integrations (list, changes, resolve) | internal | `integrations:resolve` |
+| Organization actions | internal | `actions:record` |
 
 Tokens are cached until a minute before `exp`, per resource and scope.
 Traces (`traces:pull`, one workspace's gateway rows with no member acting)
@@ -787,22 +788,38 @@ and clients use `grad_` keys for inference, and the gateway's token stack
   401 within the TTL; `gradr_` → 401; through the proxy with relay on, a
   `grada_` request is forwarded, never relayed to a provider.
 
-**Step 4: grad's service calls move off `CLOUD_SERVICE_TOKEN`**, one channel at
-a time: prices, then billing check, then usage events, then integrations,
-then traces (once it exists).
+**Step 4. Move Grad service calls to OAuth**
 
-- For each: the product internal route accepts the client-credentials token
-  alongside the static token; grad-server sends the token behind a per-channel
-  setting; verify in prod (grad's billing and integration metrics, the
-  product's `training_internal_credential` log lines by channel and credential
-  kind); then the next channel. On the product, removing a channel from
-  `TRAINING_INTERNAL_STATIC_CHANNELS` (default `prices,billing-check,
-  usage-events,integrations`) requires the token there with no code change.
-  `integrations:resolve` covers the whole integrations channel (listing,
-  changes and resolution), as the static token does today.
-- When all five run on tokens for a week: remove `CLOUD_SERVICE_TOKEN` from
-  grad, then `TRAINING_INTERNAL_TOKEN` from the product, then the Terraform
-  secret. The training listener keeps running on service tokens alone.
+Use the existing private token endpoint and the projected Kubernetes account
+for `service:grad`. The [channel map](../product/services/api/src/auth/oauth.ts)
+defines both the client's allowed scopes and the listener's required scope.
+Member actions keep their delegated identity.
+
+- Migrate prices, billing checks, usage events, integrations and organization
+  actions separately. The integrations scope covers reads, writes and one-use
+  credential resolution. Enable OAuth on every caller for one channel while
+  the API still accepts the static token on that channel.
+- Verify successful calls from each caller replica through a token renewal.
+  Across all API replicas, aggregate `training_internal_credential` by route
+  and reason. Require fresh `service_token` calls and no `static_token` calls
+  for that channel. These events count accepted credentials only. Check
+  callers for failures as well. For prices, verify `grad_price_list_age_seconds`
+  resets every five minutes on each Grad replica for at least 20 minutes
+  without refresh warnings. Cached prices can hide a failed refresh.
+- Only then remove that channel from `TRAINING_INTERNAL_STATIC_CHANNELS`
+  through reviewed Git. Its default is
+  `prices,billing-check,usage-events,integrations,actions`. Confirm the API
+  canary passes and repeat the checks after rollout. On regression restore
+  the previous channel list through reviewed Git.
+- Migrate traces separately once the listener supports `traces:pull`.
+  Keep the shared secret while any trace or evaluation client needs it or
+  Grad still requires it to start in cloud mode. An empty channel list only
+  covers the five channels above.
+- Once those dependencies are gone and all callers have used OAuth for a
+  week, remove the static path and its rollout settings. Remove
+  `CLOUD_SERVICE_TOKEN` from Grad, then
+  `TRAINING_INTERNAL_TOKEN` and its rotation slot from the product, then
+  the Terraform secret. Keep the listener on service tokens alone.
 - **Product → grad** (artifact resolve and integration callbacks, today
   `signServiceToken` JWTs that grad's internal listener accepts while
   `GRAD_CLOUD_LEGACY_SERVICE_JWTS` is true):
@@ -820,7 +837,9 @@ then traces (once it exists).
   - Rollback: flip the channel's setting back; grad still accepts the legacy
     JWT until its step 3.
 - Restarts: grad-server and product API per channel. No client release.
-- Rollback: flip the channel's setting back to the static token.
+- For Grad calls to the product, restore server acceptance before reverting
+  a caller to static authentication. The OAuth client never falls back
+  automatically.
 - Security tests: a training-audience token refused on internal routes; a
   user token refused on service-only routes; the static token refused after
   removal.

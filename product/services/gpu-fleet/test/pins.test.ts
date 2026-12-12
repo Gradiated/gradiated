@@ -31,4 +31,16 @@ describe("pins", () => {
     ])
       expect(pinsSchema.safeParse({ ...base, awsImage }).success).toBe(false);
   });
+
+  it("rejects a second artifact account even for the same repository path", () => {
+    const other = repository.replace("873716897517", "111122223333");
+    for (const awsImage of [
+      `${other}@sha256:${"d".repeat(64)}`,
+      `${other}:gpu-base-inputs-${"a".repeat(64)}`,
+    ]) {
+      expect(() => pinsSchema.parse({ ...base, awsImage })).toThrow(
+        "awsImage must be in image's repository",
+      );
+    }
+  });
 });

@@ -142,6 +142,85 @@ describe("EC2 GPU hosts", () => {
     expect(s.host.profile).toBe(false);
   });
 
+  it.each(["failed", "pending"])(
+    "enrolls the retained root only after a %s replacement has failed",
+    async (state) => {
+      const ec2 = fakeEc2({ launched: true, profile: false });
+      ec2.host.joined = true;
+      const task = {
+        id: "replacevol-9",
+        state,
+        imageId: ec2.host.templateImage,
+        ends: "failed" as const,
+      };
+      ec2.host.replacements.push(task);
+      const s = setup(ec2);
+      s.run.mockImplementationOnce(async () => {
+        expect(task.state).toBe("failed");
+        return enrolled;
+      });
+
+      await expect(
+        s.provider.bootstrap(
+          await s.provider.describe(INSTANCE),
+          image,
+          payload,
+        ),
+      ).resolves.toEqual(inventory);
+      expect(s.run).toHaveBeenCalledOnce();
+      expect(s.bootstrapKey).not.toHaveBeenCalled();
+      expect(s.host.secrets).toEqual([]);
+      expect(s.host.root).toBe(0);
+    },
+  );
+
+  it("refuses a detached root even if the old peer is still visible", async () => {
+    const s = setup(fakeEc2({ launched: true }));
+    s.host.joined = true;
+    s.host.replacements.push({
+      id: "replacevol-9",
+      state: "failed-detached",
+      imageId: s.host.templateImage,
+      ends: "failed",
+    });
+
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).rejects.toThrow("failed-detached");
+    expect(s.run).not.toHaveBeenCalled();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+  });
+
+  it("removes a stale fresh-launch secret before a failed replacement check", async () => {
+    const s = setup(fakeEc2({ launched: true }));
+    s.host.secret = { image, tailscaleAuthKey: "previous-attempt" };
+    vi.spyOn(s.client, "replaceRootVolumeTasks").mockImplementationOnce(
+      async () => {
+        expect(s.host.secret).toBeUndefined();
+        throw new Error("replacement status unavailable");
+      },
+    );
+
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).rejects.toThrow("replacement status unavailable");
+    expect(s.host.secret).toBeUndefined();
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
+  it("stops before minting a new key if the previous secret remains readable", async () => {
+    const s = setup(fakeEc2({ launched: true }));
+    s.host.secret = { image, tailscaleAuthKey: "previous-attempt" };
+    vi.spyOn(s.client, "deleteBootstrapSecret").mockResolvedValueOnce(true);
+
+    await expect(
+      s.provider.bootstrap(await s.provider.describe(INSTANCE), image, payload),
+    ).rejects.toThrow("previous bootstrap secret is still readable");
+    expect(s.bootstrapKey).not.toHaveBeenCalled();
+    expect(s.run).not.toHaveBeenCalled();
+  });
+
   it("does not report a possible attach for a profile preflight refusal", async () => {
     const ec2 = fakeEc2({ launched: true, profile: false });
     vi.spyOn(ec2.client, "associateBootstrapProfile").mockRejectedValueOnce(

@@ -118,7 +118,10 @@ export const createAwsProvider = ({
     let writeAttempted = false;
     try {
       return await work(async () => {
-        const waitedForReplacement = await replacementsSettled(instanceId);
+        const waitedForReplacement = await replacementsSettled(
+          instanceId,
+          "deliver",
+        );
         signal?.throwIfAborted();
         joining ??= await mint(instanceId);
         signal?.throwIfAborted();
@@ -220,13 +223,12 @@ export const createAwsProvider = ({
       return state === "running";
     });
 
-  // Run before any key is written. A replace-root-volume task left in flight
-  // (the registration job exited or a poll failed after starting it) still swaps the root
-  // volume: a secret written now could reach the old root's launcher, which
-  // consumes the single-use key just before it is wiped. So the key waits
-  // until every task has ended and the instance runs again on its new root;
-  // a host whose last replacement failed gets nothing.
-  const replacementsSettled = async (instanceId: string) => {
+  // An unfinished task can swap the root under an SSH session or consume
+  // the single-use key on the old volume just before it is wiped.
+  const replacementsSettled = async (
+    instanceId: string,
+    purpose: "enroll" | "deliver",
+  ) => {
     let { inFlight, last } = await replacementProgress(client, instanceId);
     const waited = inFlight.length > 0;
     if (waited) {
@@ -244,7 +246,10 @@ export const createAwsProvider = ({
         },
       );
     }
-    if (last?.state.startsWith("fail"))
+    // EC2 retains the original root on "failed". A reachable peer there
+    // can enroll in place without receiving a new bootstrap key.
+    const retained = purpose === "enroll" && last?.state === "failed";
+    if (last?.state.startsWith("fail") && !retained)
       throw new Error(
         `Replacing the root volume of ${instanceId} ${last.state} (task ${last.id}), ` +
           "so no bootstrap key was written; re-image it only when that reset is explicitly authorized",
@@ -252,10 +257,10 @@ export const createAwsProvider = ({
     if (waited)
       await running(
         instanceId,
-        `EC2 instance ${instanceId} to run on its new root volume`,
+        `EC2 instance ${instanceId} to run after root volume replacement`,
         10 * MINUTE,
       );
-    return waited;
+    return waited && !retained;
   };
 
   // The order matters: the profile and the key reach only the new root
@@ -432,7 +437,8 @@ export const createAwsProvider = ({
           );
         const status = await tailnet.status();
         const peer = bootstrapPeer(status, instanceId);
-        const replacing = peer && (await replacementsSettled(instanceId));
+        const replacing =
+          peer && (await replacementsSettled(instanceId, "enroll"));
         if (peer && !replacing)
           return removeCredentials(
             instanceId,
@@ -444,6 +450,15 @@ export const createAwsProvider = ({
         if (!(await freshProfile(instanceId)))
           throw new ResetRefusedError(refusalMessage(instanceId, NOT_FRESH));
         await neverPromoted(instanceId, payload.instanceId);
+        // A killed registration can leave its key readable on a fresh host.
+        // Clear it before waiting on EC2 or minting a replacement.
+        if (await client.bootstrapSecretReadable(instanceId)) {
+          signal?.throwIfAborted();
+          await client.deleteBootstrapSecret(instanceId);
+          if (await client.bootstrapSecretReadable(instanceId))
+            throw new Error("The previous bootstrap secret is still readable");
+        }
+
         return withBootstrapKey(instanceId, image, async (deliver) => {
           const waitedForReplacement = await deliver();
           // On an unchanged root the one-shot launcher can only reconnect as
